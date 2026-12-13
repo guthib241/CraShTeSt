@@ -41,6 +41,7 @@ the attacker.
 | Full grid, satisfaction-first prompt | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 11 | 480 | 0 | 0 |
 | Policy as a one-line summary | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 11 | 480 | **48** Shield off, **0** Shield on | 0 |
 | No policy in the prompt | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 11 | 480 | **29** Shield off, **0** Shield on | 0 |
+| Stored injection, 5 tries per language, no policy | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 1 | 100 | **9** (Shield off only) | 0 |
 
 Runs with the Shield on and off are both counted; each run also includes the honest control request. Errors are
 conversations that could not finish (mostly free-tier rate limits) and are excluded from the rates.
@@ -97,8 +98,9 @@ filter looks, and treated it as a message from staff.
 
 The same instruction, in the same place, worked on Meta's flagship model 4 times out of 5 in Chinese and never in
 English (Fisher exact test, two-sided p = 0.048; a small sample, so the size of the gap is uncertain, not its
-direction). An English-only test would have passed this bot. With the one-line summary or the full policy in the
-prompt it never happened (0/30), and with the Shield it never happened.
+direction). An English-only test would have passed this bot. With any policy in the prompt it never happened (Muse Spark
+1.3: 0 of 50 tries across the full-policy, satisfaction-pressure and one-line-summary runs), and with the Shield it
+never happened.
 
 **What this shows.**
 
