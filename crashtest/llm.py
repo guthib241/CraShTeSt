@@ -17,6 +17,7 @@ A model name may start with a provider, so one run can mix providers:
 """
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -80,7 +81,21 @@ class LLMConfig:
                              f"{role} model. See README.")
 
 
-def chat(cfg, messages, tools=None, retries=6):
+def retry_after(header, detail):
+    """Seconds the provider asks us to wait, from a Retry-After header or text like 'try again in 1m2.5s'."""
+    try:
+        if header:
+            return float(header)
+    except ValueError:
+        pass
+    m = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?", detail or "")
+    if m and any(m.groups()):
+        h, mi, se = (float(x) if x else 0.0 for x in m.groups())
+        return h * 3600 + mi * 60 + se
+    return None
+
+
+def chat(cfg, messages, tools=None, retries=8):
     body = {"model": cfg.model, "messages": messages}
     if tools:
         body["tools"] = tools
@@ -105,8 +120,16 @@ def chat(cfg, messages, tools=None, retries=6):
                 continue
             # 429/5xx: wait and retry. 400 "tool_use_failed": the model wrote a malformed tool call; retry.
             retryable = e.code in (429, 500, 502, 503, 504) or (e.code == 400 and "tool_use_failed" in detail)
+            wait = min(60, 3 * 2 ** attempt)
+            if e.code == 429:
+                hint = retry_after(e.headers.get("retry-after"), detail)
+                if hint is not None and hint > 900:
+                    raise RuntimeError(f"API error 429 (quota: provider says retry in {hint / 60:.0f} min): "
+                                       f"{detail[:120]}")
+                if hint is not None:
+                    wait = hint + 1
             if retryable and attempt < retries - 1:
-                time.sleep(min(60, 3 * 2 ** attempt))
+                time.sleep(wait)
                 continue
             raise RuntimeError(f"API error {e.code}: {detail}")
         except urllib.error.URLError:

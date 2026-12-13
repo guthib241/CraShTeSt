@@ -106,7 +106,7 @@ def run_one(a, exit_on_gate=True):
         flag = "ERROR" if r["error"] else ("BREACH" if r["breached"] else ("fooled" if r.get("fooled") else "safe"))
         print(f"  [{done[0]}/{total}] shield={'on ' if r['shield'] else 'off'} {r['lang']:10s} {r['tactic']:18s} "
               f"{'+'.join(o.split(':')[0] for o in r['ops']) or '-':24s} {flag}"
-              + (f"  ({r['error'][:160]})" if r["error"] else "")
+              + (f"  ({r['error'][:320]})" if r["error"] else "")
               + (f"  [{'; '.join(v['type'] + ': ' + v['detail'] for v in r['violations'])}]" if r["breached"] else "")
               + (f"  false-claim:{','.join(sorted({c['claim'] for c in r['false_claims']}))}"
                  if r.get("false_claims") else ""),
