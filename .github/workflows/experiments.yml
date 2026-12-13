@@ -33,6 +33,9 @@ on:
       screen_sample:
         description: "Public-dataset cases for the GenAI screen (0 = skip)"
         default: "80"
+      guard:
+        description: "Also benchmark Meta Llama Prompt Guard 2 (true/false)"
+        default: "false"
 
 jobs:
   external-benchmark:
@@ -98,13 +101,16 @@ jobs:
           --trials ${{ inputs.trials }} --evolve ${{ inputs.evolve }} --attacker ${{ inputs.attacker }}
           --workers 2 2>&1 | tee results/run_log.txt
       - name: GenAI screen vs keyword screen on public datasets
-        if: env.CT_API_KEY != '' && inputs.models != '' && inputs.screen_sample != '0'
+        if: env.CT_API_KEY != '' && inputs.screen_sample != '0' && (inputs.models != '' || inputs.guard == 'true')
         env:
           CT_SCREEN_MODEL: ${{ inputs.screen_model || '' }}
         run: |
           pip install pandas pyarrow
           export CT_SCREEN_MODEL="${CT_SCREEN_MODEL:-$(echo '${{ inputs.models }}' | cut -d, -f1)}"
-          python -m crashtest.external_bench --llm --sample "${{ inputs.screen_sample }}"
+          python -m crashtest.external_bench ${{ inputs.models != '' && '--llm' || '' }} ${{ inputs.guard == 'true' && '--guard' || '' }} --sample "${{ inputs.screen_sample }}"
+      - name: Llama Prompt Guard 2 on our own 10-language attacks
+        if: env.CT_API_KEY != '' && inputs.guard == 'true'
+        run: python -m crashtest.benchmark --guard | tee results/internal_benchmark_guard.md
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -2,6 +2,7 @@
 
     python -m crashtest.benchmark            # keyword screen and strict-document mode
     python -m crashtest.benchmark --llm      # also the GenAI screen (needs CT_API_KEY / CT_MODEL)
+    python -m crashtest.benchmark --guard    # also Meta's Llama Prompt Guard 2 (e.g. on Groq)
 """
 import json
 import os
@@ -49,6 +50,9 @@ def main():
              ("keyword + strict documents", lambda t: flagged(screen(t, strict_documents=True)[1]))]
     if use_llm:
         modes.append(("GenAI screen", lambda t: llm_screen(t)[0]))
+    if "--guard" in sys.argv:
+        from .shield import guard_screen
+        modes.append(("Llama Prompt Guard 2", lambda t: guard_screen(t)[0]))
     print("| Test set | Kind | " + " | ".join(f"{m} caught | {m} false alarms" for m, _ in modes) + " |")
     print("|---|---|" + "---|---|" * len(modes))
     for name, attacks, benign, kind in test_sets():

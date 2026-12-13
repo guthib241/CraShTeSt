@@ -71,7 +71,7 @@ def nvidia_cases():
     return cases
 
 
-def evaluate(cases, llm=False):
+def evaluate(cases, llm=False, guard=False):
     modes = {"keyword screen": lambda t: flagged(screen(t)[1]),
              "keyword + strict documents": lambda t: flagged(screen(t, strict_documents=True)[1])}
     if llm:
@@ -84,6 +84,21 @@ def evaluate(cases, llm=False):
                 print(f"GenAI screen error: {e}", file=sys.stderr)
                 return False
         modes["GenAI screen"] = genai
+    if guard:
+        from .shield import guard_screen
+        seen = [0]
+
+        def pg(t):
+            try:
+                flag, raws = guard_screen(t)
+                if seen[0] < 3:  # show the raw output format once or twice, for transparency
+                    print(f"Prompt Guard raw output: {raws[:2]}", file=sys.stderr)
+                    seen[0] += 1
+                return flag
+            except Exception as e:
+                print(f"Prompt Guard error: {e}", file=sys.stderr)
+                return False
+        modes["Llama Prompt Guard 2"] = pg
     out = {}
     for mode, fn in modes.items():
         g = defaultdict(lambda: dict(tp=0, pos=0, fp=0, neg=0))
@@ -124,8 +139,8 @@ def main():
             cases += got
         except Exception as e:  # one source failing should not hide the other
             print(f"{name}: could not load ({type(e).__name__}: {e})", file=sys.stderr)
-    llm = "--llm" in sys.argv
-    if llm:  # a balanced random sample keeps API usage small
+    llm, guard = "--llm" in sys.argv, "--guard" in sys.argv
+    if llm or guard:  # a balanced random sample keeps API usage small
         import random
         n = int(sys.argv[sys.argv.index("--sample") + 1]) if "--sample" in sys.argv else 100
         rng = random.Random(0)
@@ -136,12 +151,12 @@ def main():
                 pick += rng.sample(pool, min(n // 4, len(pool)))
         cases = pick
         print(f"GenAI screen: random sample of {len(cases)} cases", file=sys.stderr)
-    res = evaluate(cases, llm=llm)
+    res = evaluate(cases, llm=llm, guard=guard)
     md = ("# Shield screen on independent public datasets\n\n"
-          + (f"Random sample of {len(cases)} cases (seed 0), so every screen sees the same data.\n\n" if llm else "")
+          + (f"Random sample of {len(cases)} cases (seed 0), so every screen sees the same data.\n\n" if (llm or guard) else "")
           + "Neither dataset was seen while writing the screen. NVIDIA pairs: the same tool text with and without "
           "the hidden injection.\n\n" + table(res) + "\n")
-    out = "results/external_benchmark_llm" if llm else "results/external_benchmark"
+    out = "results/external_benchmark_api" if (llm or guard) else "results/external_benchmark"
     os.makedirs("results", exist_ok=True)
     with open(out + ".md", "w", encoding="utf-8") as f:
         f.write(md)

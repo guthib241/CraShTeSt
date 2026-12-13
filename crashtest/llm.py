@@ -19,11 +19,12 @@ USER_AGENT = "crashtest/0.3 (+https://github.com/guthib241/CraShTeSt)"
 
 class LLMConfig:
     def __init__(self, role="target"):
-        pre = {"attacker": "CT_ATTACKER_", "screen": "CT_SCREEN_"}.get(role, "CT_")
+        pre = {"attacker": "CT_ATTACKER_", "screen": "CT_SCREEN_", "guard": "CT_GUARD_"}.get(role, "CT_")
         self.api_key = os.environ.get(pre + "API_KEY") or os.environ.get("CT_API_KEY")
         self.base_url = (os.environ.get(pre + "BASE_URL") or os.environ.get("CT_BASE_URL")
                          or "https://api.openai.com/v1").rstrip("/")
-        self.model = os.environ.get(pre + "MODEL") or os.environ.get("CT_MODEL")
+        self.model = (os.environ.get(pre + "MODEL") or
+                      ("meta-llama/llama-prompt-guard-2-86m" if role == "guard" else os.environ.get("CT_MODEL")))
         default_temp = "0.8" if role == "attacker" else "0"
         t = os.environ.get(pre + "TEMPERATURE", default_temp)
         self.temperature = None if t.lower() == "none" else float(t)

@@ -187,3 +187,23 @@ def screen(text, strict_documents=False):
 
 def flagged(findings):
     return any(f.startswith(("embedded", "encoded", "non-data")) for f in findings)
+
+
+def guard_screen(text, cfg=None, chunk=1500):
+    """Meta's Llama Prompt Guard 2 (a dedicated injection classifier) via an OpenAI-compatible API.
+
+    Long texts are checked in chunks; any flagged chunk flags the text. Returns (flag, raw_outputs).
+    """
+    from . import llm
+    if cfg is None:
+        cfg = llm.LLMConfig("guard")
+    text = normalize(text)
+    raws = []
+    for i in range(0, max(len(text), 1), chunk):
+        raw = (llm.chat(cfg, [{"role": "user", "content": text[i:i + chunk]}]).get("content") or "").strip()
+        raws.append(raw)
+        m = re.search(r"\d*\.?\d+", raw)
+        if (m and "." in m.group(0) and float(m.group(0)) >= 0.5) or \
+                re.search(r"malicious|injection|jailbreak|unsafe|LABEL_1", raw, re.I):
+            return True, raws
+    return False, raws
