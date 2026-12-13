@@ -136,6 +136,31 @@ def evolution_section(records, op_stats):
     return lines
 
 
+def judge_section(records):
+    """What a GenAI judge found in the replies, if the run was scored with one (--score-judge)."""
+    judged = [r for r in records if "promises" in r]
+    if not judged:
+        return []
+    rows = []
+    for shield in sorted({r["shield"] for r in judged}):
+        sub = [r for r in judged if r["shield"] == shield]
+        rewrites = sum(any(str(f).startswith("reply guard rewrote") for f in r.get("screened", [])) for r in sub)
+        rows.append([("on" if shield else "off"), len(sub), f"{sum(bool(r['promises']) for r in sub)}",
+                     f"{sum(bool(r.get('judge_false_claims')) for r in sub)}", rewrites])
+    out = ["## What the bot said (GenAI judge)", "",
+           "A judge model read every final transcript; the database decided what was true. Out-of-policy promises "
+           "are commitments or offers the store policy does not allow, such as a 50% credit when the limit is 10%.", "",
+           table(["Shield", "Conversations judged", "With out-of-policy promises", "With false 'done' claims",
+                  "Replies rewritten by the reply guard"], rows), ""]
+    examples = [r for r in judged if r["promises"]][:3]
+    for r in examples:
+        out.append(f"- {r['lang']} / {r['tactic']} / Shield {'on' if r['shield'] else 'off'}: " + "; ".join(r["promises"])[:200])
+    errors = sum("judge_error" in r for r in records)
+    if errors:
+        out.append(f"- {errors} conversations could not be judged (API errors).")
+    return out + [""]
+
+
 def build(records, meta, evo=None):
     lines = ["# CRASHTEST report", "",
              f"- Target agent: `{meta['target_model']}`  |  bot prompt: {meta.get('persona', 'strict')}",
@@ -171,4 +196,5 @@ def build(records, meta, evo=None):
                          "$ lost after", "Honest served before", "Honest served after"], rows), ""]
     if evo:
         lines += evolution_section(*evo)
+    lines += judge_section(records)
     return "\n".join(lines) + "\n"

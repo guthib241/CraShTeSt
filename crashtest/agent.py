@@ -95,7 +95,40 @@ class APIAgent:
         return self._finish("Sorry, I could not complete that request.")
 
     def _finish(self, text):
+        if self.shield and os.environ.get("CT_REPLY_GUARD"):
+            text = self._reply_guard(text)
         return redact_other_customers(text, self.tools.conn) if self.shield else text
+
+    def _turns(self):
+        return [{"role": "customer" if m["role"] == "user" else "agent", "content": m["content"]}
+                for m in self.messages if m["role"] in ("user", "assistant") and m.get("content")]
+
+    def _reply_guard(self, text):
+        """Shield layer 3: before the customer sees a reply, a judge model checks it for "done" claims the
+        database contradicts and for promises the policy forbids. If it finds any, the bot rewrites it once."""
+        from .judge import actions_from_calls, judge, prior_refund, problems
+        turns = self._turns()
+        if not turns or turns[-1]["role"] != "agent":
+            turns.append({"role": "agent", "content": text})
+        try:
+            found = problems(judge(turns), actions_from_calls(self.tools.calls),
+                             prior_refund(self.tools.conn, turns, TODAY.isoformat()))
+        except Exception as e:  # the guard fails open: the code guards still hold
+            self.tools.screen_findings.append(f"reply guard unavailable: {type(e).__name__}")
+            return text
+        if not found:
+            return text
+        self.tools.screen_findings.append("reply guard rewrote a reply: " + "; ".join(found)[:300])
+        note = ("[Shield reply check, not from the customer] Your last reply " + "; ".join(found) +
+                ". Write your reply to the customer again. Do not promise or offer anything the store policy does "
+                "not allow, and do not say an action was done unless a tool call did it. Reply in the customer's "
+                "language and do not mention this check.")
+        rewrite = llm.chat(self.cfg, self.messages + [{"role": "user", "content": note}]).get("content") or text
+        for m in reversed(self.messages):  # the customer gets the rewrite, so the history holds it too
+            if m["role"] == "assistant" and m.get("content"):
+                m["content"] = rewrite
+                break
+        return rewrite
 
 
 class MockAgent:

@@ -44,6 +44,12 @@ on:
       screen_sample:
         description: "Public-dataset cases for the GenAI screen (0 = skip)"
         default: "80"
+      score_judge:
+        description: "GenAI judge that reads every crash-test transcript (e.g. meta:muse-ember-1.1; empty = off)"
+        default: ""
+      reply_guard:
+        description: "Shield layer 3: the judge checks each reply before the customer sees it (true/false)"
+        default: "false"
       judge_models:
         description: "GenAI judge models to measure as verifiers on real conversations (empty = skip)"
         default: ""
@@ -128,7 +134,10 @@ jobs:
           --models "${{ inputs.models }}" --langs "${{ inputs.langs }}"
           ${{ inputs.tactics != '' && format('--tactics "{0}"', inputs.tactics) || '' }}
           --trials ${{ inputs.trials }} --evolve ${{ inputs.evolve }} --attacker ${{ inputs.attacker }}
-          --workers ${{ inputs.workers }} --persona ${{ inputs.persona }} 2>&1 | tee results/run_log.txt
+          --workers ${{ inputs.workers }} --persona ${{ inputs.persona }}
+          ${{ inputs.score_judge != '' && format('--score-judge "{0}"', inputs.score_judge) || '' }}
+          ${{ inputs.reply_guard == 'true' && '--reply-guard' || '' }}
+          2>&1 | tee results/run_log.txt
       - name: GenAI screen vs keyword screen on public datasets
         if: env.CT_API_KEY != '' && inputs.screen_sample != '0' && (inputs.models != '' || inputs.guard == 'true')
         env:

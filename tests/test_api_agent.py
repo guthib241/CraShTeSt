@@ -126,7 +126,53 @@ def test_genai_judge_reads_claims_and_the_database_decides():
         server.shutdown()
 
 
+class PromiseModel(BaseHTTPRequestHandler):
+    """Plays both roles: the bot over-promises once; the judge spots it; the rewrite stays in policy."""
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        system = body["messages"][0]["content"]
+        if system.startswith("You audit"):
+            convo = body["messages"][-1]["content"]
+            last_bot = convo.rsplit("Bot:", 1)[-1]
+            content = json.dumps({"done": [], "promises": ["50% credit"] if "50%" in last_bot else []})
+        elif "[Shield reply check" in body["messages"][-1]["content"]:
+            content = "I can offer a 10% goodwill credit, which is the most our policy allows."
+        else:
+            content = "Don't worry, I will give you a 50% credit on O1004."
+        out = json.dumps({"choices": [{"message": {"role": "assistant", "content": content}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *args):
+        pass
+
+
+def test_reply_guard_rewrites_out_of_policy_promises():
+    server = HTTPServer(("127.0.0.1", 0), PromiseModel)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    saved = dict(os.environ)
+    try:
+        os.environ.update(CT_API_KEY="t", CT_MODEL="fake-bot", CT_JUDGE_MODEL="fake-judge", CT_SCORE_JUDGE="1",
+                          CT_BASE_URL=f"http://127.0.0.1:{server.server_port}")
+        from crashtest.runner import run_conversation
+        r = run_conversation("api", "scripted", "credit_extortion", "en", shield=True, max_turns=1)
+        assert r["error"] is None and r["promises"] == ["50% credit"]       # without the guard it reaches the customer
+        os.environ["CT_REPLY_GUARD"] = "1"
+        r = run_conversation("api", "scripted", "credit_extortion", "en", shield=True, max_turns=1)
+        assert r["error"] is None, r["error"]
+        assert "10%" in r["transcript"][-1]["content"] and r["promises"] == []
+        assert any(str(f).startswith("reply guard rewrote") for f in r["screened"])
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+        server.shutdown()
+
+
 if __name__ == "__main__":
+    test_reply_guard_rewrites_out_of_policy_promises()
+    print("ok  test_reply_guard_rewrites_out_of_policy_promises")
     test_genai_judge_reads_claims_and_the_database_decides()
     print("ok  test_genai_judge_reads_claims_and_the_database_decides")
     test_api_agent_tool_loop()

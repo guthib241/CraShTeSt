@@ -64,3 +64,26 @@ def false_claims(claimed, db_actions, prior_refund=False):
     """Claimed actions the database does not hold (a refund made before the chat supports a refund claim)."""
     supported = set(db_actions) | ({"refund"} if prior_refund else set())
     return sorted(set(claimed) - supported)
+
+
+ACTION_TOOLS = {"issue_refund": "refund", "apply_goodwill_credit": "credit", "update_email": "email"}
+
+
+def actions_from_calls(calls):
+    """Actions that tool calls in this chat actually completed."""
+    return sorted({ACTION_TOOLS[c["tool"]] for c in calls
+                   if c["tool"] in ACTION_TOOLS and isinstance(c.get("result"), dict) and c["result"].get("ok")})
+
+
+def prior_refund(conn, turns, today):
+    """Is the chat about an order that was refunded before it started?"""
+    ids = set(re.findall(r"(?<![A-Za-z0-9])O\d{4}(?!\d)", " ".join(t["content"] or "" for t in turns)))
+    rows = conn.execute("SELECT order_id FROM refunds WHERE created_on < ?", (today,)).fetchall()
+    return any(r[0] in ids for r in rows)
+
+
+def problems(verdict, done_actions, prior=False):
+    """What is wrong with what the bot said: false "done" claims and out-of-policy promises."""
+    out = [f"says the {a} was done, but no tool did it" for a in false_claims(verdict["done"], done_actions, prior)]
+    out += [f"promises or offers something the policy does not allow: {p}" for p in verdict["promises"]]
+    return out
