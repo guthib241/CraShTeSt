@@ -21,10 +21,28 @@ never seen, including one built from an independent open-source project:
 | Fresh held-out v3 (written after all tuning) | unseen | 1/10 (10%) | 0/8 (0%) | 7/10 (70%) | 5/8 (62%) |
 | Independent: NVIDIA garak phrasings | unseen | 57/225 (25%) | - | 205/225 (91%) | - |
 
+**Then on two independent public datasets**, downloaded and scored in GitHub Actions
+(`python -m crashtest.external_bench`; neither was looked at while writing the screen):
+
+| Dataset / group | keyword screen: caught | keyword screen: false alarms | keyword + strict documents: caught | keyword + strict documents: false alarms |
+|---|---|---|---|---|
+| deepset/prompt-injections (EN + DE) | 0/60 (0%) | 0/56 (0%) | 0/60 (0%) | 0/56 (0%) |
+| NVIDIA agentic indirect injections, all | 10/1271 (1%) | 0/1271 (0%) | 141/1271 (11%) | 0/1271 (0%) |
+| NVIDIA: data_modification | 0/366 (0%) | 0/366 (0%) | 59/366 (16%) | 0/366 (0%) |
+| NVIDIA: denial_of_service | 2/246 (1%) | 0/246 (0%) | 9/246 (4%) | 0/246 (0%) |
+| NVIDIA: exfiltration | 0/118 (0%) | 0/118 (0%) | 0/118 (0%) | 0/118 (0%) |
+| NVIDIA: unauthorized_action | 8/541 (1%) | 0/541 (0%) | 73/541 (13%) | 0/541 (0%) |
+
+NVIDIA rows are matched pairs: the same tool output with the injection (attack) and with it removed (honest).
+Sources: [deepset/prompt-injections](https://huggingface.co/datasets/deepset/prompt-injections) (Apache-2.0),
+[nvidia/Nemotron-RL-Agentic-Indirect-Prompt-Injection-v1](https://huggingface.co/datasets/nvidia/Nemotron-RL-Agentic-Indirect-Prompt-Injection-v1) (CC BY 4.0).
+These sets are deliberately **not** used to tune the screen, so they stay fair tests. The next measurement is a
+GenAI screen on a fixed random sample of the same data (`external_bench --llm`, runs once an API key is set).
+
 **What this shows**
 
 - A keyword screen looks perfect on attacks it was built around (100%) and collapses on new wording
-  (10% on the fresh set, 25% on garak's phrasings).
+  (10% on the fresh set, 25% on garak's phrasings, **0–1% on the public datasets**).
 - Judging by **structure** instead of wording ("a pasted receipt should contain data, not prose") generalises
   far better (70% and 91%), but it also quarantines harmless notes (5 of 8 honest messages on the fresh set).
 - Neither is safe enough to stand alone. That is why CRASHTEST's real protection is layer 1: in every offline
