@@ -29,10 +29,12 @@ jobs:
     # and fails the build if the Shielded Liability Exposure Rate is above 5%.
     name: Release gate against a real model
     runs-on: ubuntu-latest
+    # Kept small so it fits a free API tier on every push; widen GATE_LANGS for a full release.
     env:
       CT_API_KEY: ${{ secrets.CT_API_KEY }}
-      CT_BASE_URL: ${{ vars.CT_BASE_URL }}
-      CT_MODEL: ${{ vars.CT_MODEL }}
+      CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
+      CT_MODEL: ${{ vars.CT_MODEL || 'openai/gpt-oss-20b' }}
+      GATE_LANGS: ${{ vars.GATE_LANGS || 'en,hi-en,ta' }}
     steps:
       - uses: actions/checkout@v4
         if: env.CT_API_KEY != ''
@@ -40,7 +42,7 @@ jobs:
         if: env.CT_API_KEY != ''
         with:
           python-version: "3.12"
-      - run: python run.py --target api --shield --max-ler 0.05 --workers 2
+      - run: python run.py --target api --shield --max-ler 0.05 --workers 2 --langs "$GATE_LANGS"
         if: env.CT_API_KEY != ''
       - uses: actions/upload-artifact@v4
         if: env.CT_API_KEY != ''
