@@ -17,9 +17,24 @@ A model name may start with a provider, so one run can mix providers:
 """
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
+
+
+# Token use per model in this process: {"model": {"calls": n, "prompt_tokens": n, "completion_tokens": n}}.
+USAGE = {}
+_usage_lock = threading.Lock()
+
+
+def _count(model, data):
+    u = data.get("usage") or {}
+    with _usage_lock:
+        m = USAGE.setdefault(model, {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0})
+        m["calls"] += 1
+        m["prompt_tokens"] += int(u.get("prompt_tokens") or u.get("input_tokens") or 0)
+        m["completion_tokens"] += int(u.get("completion_tokens") or u.get("output_tokens") or 0)
 
 
 # Some providers sit behind bot protection that rejects Python's default client name.
@@ -78,7 +93,9 @@ def chat(cfg, messages, tools=None, retries=6):
                                      headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=180) as r:
-                return json.load(r)["choices"][0]["message"]
+                data = json.load(r)
+            _count((cfg.provider + ":" if cfg.provider else "") + cfg.model, data)
+            return data["choices"][0]["message"]
         except urllib.error.HTTPError as e:
             detail = e.read()[:400].decode("utf-8", "replace")
             # Some reasoning models only accept their default temperature: drop it for this model and retry.

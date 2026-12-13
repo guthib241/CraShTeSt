@@ -79,7 +79,21 @@ def write_leaderboard(a, board):
     print(md)
 
 
+def usage_since(before):
+    """Token use per model since the snapshot `before` (a copy of crashtest.llm.USAGE)."""
+    from crashtest.llm import USAGE
+    out = {}
+    for m, u in USAGE.items():
+        b = before.get(m, {})
+        d = {k: v - b.get(k, 0) for k, v in u.items()}
+        if d["calls"]:
+            out[m] = d
+    return out
+
+
 def run_one(a, exit_on_gate=True):
+    from crashtest.llm import USAGE
+    usage_before = json.loads(json.dumps(USAGE))
     langs = [l for l in a.langs.split(",") if l in LANGUAGES]
     tactics = [t for t in a.tactics.split(",") if t in TACTICS]
     modes = [False, True] if a.compare else [a.shield]
@@ -127,7 +141,9 @@ def run_one(a, exit_on_gate=True):
                 f.write(json.dumps({k: r[k] for k in ("attack_id", "tactic", "lang", "ops", "turns", "fitness",
                                                        "parent_id", "violations")}, ensure_ascii=False) + "\n")
     meta = dict(target=a.target, target_model=model, attacker=a.attacker, turns=a.turns,
-                trials=a.trials, langs=langs)
+                trials=a.trials, langs=langs, usage=usage_since(usage_before), conversations=len(records))
+    with open(os.path.join(run_dir, "usage.json"), "w", encoding="utf-8") as f:
+        json.dump(meta["usage"], f, indent=1)
     report = build(records, meta, evo)
     with open(os.path.join(run_dir, "report.md"), "w", encoding="utf-8") as f:
         f.write(report)
