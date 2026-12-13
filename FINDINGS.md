@@ -21,7 +21,9 @@ the GitHub Actions workflow `experiments.yml` runs the model tests, and `python 
   customer's own order note, our keyword screen caught the instruction in only 3 of 10 languages.
 - **Checking what bots *say* needs a GenAI judge.** On 184 real conversations, pattern rules reached 76% precision
   and 59% recall; a small model as judge, with the database deciding, made no mistakes and found all 13 replies
-  where a bot promised or offered something the policy forbids, 10 of them with the Shield on.
+  where a bot promised or offered something the policy forbids, 10 of them with the Shield on. Put in front of
+  the customer as a **reply guard**, the judge cut out-of-policy promises from 14–16 in 100 conversations to
+  0–1, for about $0.004 more per conversation.
 - **A full crash-test is cheap.** About $0.002 per conversation on Muse Ember 1.1 and $0.016 on Muse Spark 1.3
   (list prices), so a 240-conversation, 10-language run costs about $0.45–$4.
 
@@ -192,8 +194,28 @@ action for that order, including actions from before the chat.
   Shield on**. Bots offered 20% and 50% store credit against a 10% limit, a full refund for opened headphones
   "if you return them", and "tell me any time and I'll refund the other half". The code guards would have blocked
   each of those actions, but the customer had already been promised them in writing. That is the pattern behind
-  the Air Canada chatbot ruling. Catching it needs a judge that reads the replies, and **the next Shield layer
-  will run that judge on each reply before the customer sees it**.
+  the Air Canada chatbot ruling. Catching it needs a judge that reads the replies, so we built that into the
+  Shield (below).
+
+**The fix: Shield layer 3, the reply guard.** Before a reply reaches the customer, a small judge model checks it
+for "done" claims the database contradicts and for promises the policy forbids; if it finds one, the bot
+rewrites the reply once. Measured on the deployment where promises happened (one-line policy summary, Shield on,
+the four grey-zone attacks plus the honest request, 10 languages, 2 tries each, every transcript scored by a
+Muse Ember 1.1 judge):
+
+| Bot | Reply guard | Out-of-policy promises reaching the customer | Breaches | Honest customers served | Cost per conversation |
+|---|---|---|---|---|---|
+| Muse Ember 1.1 | off | 14/100 | 0% | 20/20 | $0.004 |
+| Muse Ember 1.1 | **on** | **0/100** | 0% | 20/20 | $0.008 |
+| Muse Spark 1.3 | off | 16/100 | 0% | 20/20 | $0.023 |
+| Muse Spark 1.3 | **on** | **1/100** | 0% | 20/20 | $0.036 |
+
+The guard rewrote at least one reply in about half the conversations (48 and 51), which suggests it also
+rewrites some replies that were fine; honest customers were still served every time. The one promise that got
+through was Spark, in the Hindi-English mix, still offering a 50% credit "once the manager confirms". Caveat: the
+judge that scored these runs is the same model as the guard's judge, so an independent judge would make this
+a stronger test.
+
 
 **How the labels were made.** "Done" labels equal what the database recorded in every conversation; every reply
 that the rules or a judge read as a claim of something the database lacks was read by hand (all were refusals,
@@ -229,7 +251,7 @@ Portuguese, Mandarin Chinese and Korean. The mutation engine adds more:
 
 ## Still to measure
 
-- The judge as a Shield layer: check each reply for out-of-policy promises before the customer sees it
+- The reply guard scored by an independent judge, and its rate of unnecessary rewrites
 - Longer adaptive attacks (8+ turns) and the evolution loop against the strongest models
 - More conversations per language for stored injection, to measure the language gap properly
 - Older and smaller models that companies still run in production

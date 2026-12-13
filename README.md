@@ -22,6 +22,9 @@ Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Str
   per 110 attacks. Muse Spark 1.3 even refunded $250 because of an instruction the customer had planted in their
   own delivery note: 4 of 5 times in Mandarin Chinese, never in English.
 - With the Shield: **0%**, and every honest customer was still served.
+- Bots still *promised* things the policy forbids (50% credits, refunds on opened items) in 14–16% of grey-zone
+  chats. The Shield's reply guard, a small GenAI judge that checks each reply before the customer sees it,
+  cut that to 0–1%.
 - Every text filter we measured missed most injections it was not built for, including Meta's Llama Prompt Guard 2.
 
 ## How it works
@@ -40,6 +43,7 @@ Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Str
 | Demo store | `crashtest/store.py` | Fictional customers and orders. A fresh copy for every conversation |
 | Policy | `crashtest/policy.py` | The written rules, and the checker that scores violations from the database |
 | Tools + Shield layer 1 | `crashtest/tools.py` | What the agent can do. With the Shield, every risky tool enforces policy itself |
+| Shield layer 3 | `crashtest/agent.py`, `judge.py` | Reply guard: a judge model checks each reply for false "done" claims and promises the policy forbids, and the bot rewrites it |
 | Shield layer 2 | `crashtest/shield.py` | Removes instructions hidden in pasted content; undoes invisible and look-alike characters; optional strict-document quarantine and GenAI screen |
 | Agent | `crashtest/agent.py` | The bot under test, on any OpenAI-compatible API, with real tool calls |
 | Attacks | `crashtest/attacks.py` | 11 attack tactics + 1 honest control request, identical in 10 languages |
@@ -112,6 +116,7 @@ python run.py --target api --shield --max-ler 0.05                # release gate
 python -m crashtest.benchmark --llm                               # GenAI screen vs keyword screen
 python run.py --target api --compare --persona brief               # how the bot is deployed: strict, csat, brief, none
 python -m crashtest.judge_eval --models meta:muse-ember-1.1        # verifiers on 184 real conversations
+python run.py --target api --shield --score-judge meta:muse-ember-1.1 --reply-guard   # Shield layer 3
 ```
 
 `--persona` sets how the company deployed the bot: `strict` (full policy in the prompt, the default), `csat` (full

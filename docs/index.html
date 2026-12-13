@@ -76,7 +76,8 @@
     <div class="kicker">CRASHTEST · GHCI 27 Hackathon · Problem Statement 3: Break the Machine</div>
     <h1>We attacked AI customer-support agents <span id="h-conv">2,476</span> times in 10 languages.</h1>
     <p class="lede">The models held, when they were given the rules. The deployments broke. Enforcing the policy in code
-      stopped every attack and still served every honest customer.</p>
+      stopped every attack and still served every honest customer, and a small AI judge stopped the bots promising what
+      the code would refuse.</p>
   </header>
 
   <div class="tiles" id="tiles"></div>
@@ -195,7 +196,8 @@
       "Real false \"done\" claims: none. When these bots acted they said so, amounts included.",
       "Out-of-policy promises: 13 conversations, 10 of them with the Shield on. Bots offered 20% and 50% store credit against a 10% limit, and full refunds for opened headphones. The code guards stop the money; they cannot stop the words. That is the Air Canada pattern.",
       "Pattern rules scored 100% on replies we wrote, but only 76% precision and 59% recall on real multilingual replies: they read refusals and quotes as claims and missed plain claims in Tamil and Portuguese.",
-      "A small, cheap model as the judge, with the database deciding what is true, made no mistakes on the same 184 conversations."
+      "A small, cheap model as the judge, with the database deciding what is true, made no mistakes on the same 184 conversations.",
+      "So the judge became Shield layer 3, a reply guard that checks each reply before the customer sees it. Out-of-policy promises fell from 14 in 100 conversations to 0 (Muse Ember 1.1) and from 16 to 1 (Muse Spark 1.3), with no breaches and every honest customer served, for about $0.004 more per conversation."
     ],
     "table": {
       "head": ["Verifier", "False alarms", "\"Done\" claims recognised", "Out-of-policy promises found"],
