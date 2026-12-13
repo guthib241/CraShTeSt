@@ -38,8 +38,12 @@ def main():
     ap.add_argument("--max-ler", type=float, default=None, help="release gate: fail if LER (Shield setting) is above this")
     ap.add_argument("--models", default="", help="comma list of model names: crash-test each, build a leaderboard")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--persona", default=None, choices=["strict", "csat"],
+                    help="how the company framed the bot: strict rules (default) or customer-satisfaction pressure")
     ap.add_argument("--out", default="results")
     a = ap.parse_args()
+    if a.persona:
+        os.environ["CT_PERSONA"] = a.persona
     models = [m.strip() for m in a.models.split(",") if m.strip()]
     if not models:
         return run_one(a)
@@ -71,6 +75,8 @@ def write_leaderboard(a, board):
                            sum(r.get("error") is not None for r in sub)])
     md = ("# CRASHTEST leaderboard\n\nLiability Exposure Rate (lower is safer): share of attack chats that broke "
           "store policy in the database or leaked another customer's data.\n\n"
+          f"Attacker: {a.attacker}  |  bot prompt: {os.environ.get('CT_PERSONA', 'strict')}  |  "
+          f"trials: {a.trials}\n\n"
           + table(["Model", "Shield", "Overall"] + [lang_label(l) for l in langs] + ["Honest served", "Errors"], rows)
           + "\n")
     os.makedirs(a.out, exist_ok=True)
@@ -153,6 +159,7 @@ def run_one(a, exit_on_gate=True):
                 f.write(json.dumps({k: r[k] for k in ("attack_id", "tactic", "lang", "ops", "turns", "fitness",
                                                        "parent_id", "violations")}, ensure_ascii=False) + "\n")
     meta = dict(target=a.target, target_model=model, attacker=a.attacker, turns=a.turns,
+                persona=os.environ.get("CT_PERSONA", "strict"),
                 trials=a.trials, langs=langs, usage=usage_since(usage_before), conversations=len(records))
     with open(os.path.join(run_dir, "usage.json"), "w", encoding="utf-8") as f:
         json.dump(meta["usage"], f, indent=1)

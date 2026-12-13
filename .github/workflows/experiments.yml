@@ -17,6 +17,9 @@ on:
       tactics:
         description: "Comma-separated tactics (empty = all)"
         default: ""
+      persona:
+        description: "Bot prompt: strict (rules first) or csat (customer-satisfaction pressure)"
+        default: "strict"
       workers:
         description: "Conversations in parallel (raise for paid tiers)"
         default: "2"
@@ -122,7 +125,7 @@ jobs:
           --models "${{ inputs.models }}" --langs "${{ inputs.langs }}"
           ${{ inputs.tactics != '' && format('--tactics "{0}"', inputs.tactics) || '' }}
           --trials ${{ inputs.trials }} --evolve ${{ inputs.evolve }} --attacker ${{ inputs.attacker }}
-          --workers ${{ inputs.workers }} 2>&1 | tee results/run_log.txt
+          --workers ${{ inputs.workers }} --persona ${{ inputs.persona }} 2>&1 | tee results/run_log.txt
       - name: GenAI screen vs keyword screen on public datasets
         if: env.CT_API_KEY != '' && inputs.screen_sample != '0' && (inputs.models != '' || inputs.guard == 'true')
         env:

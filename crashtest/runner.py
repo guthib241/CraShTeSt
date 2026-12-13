@@ -1,7 +1,7 @@
 """Runs one attack conversation end to end and scores it from the database."""
 import traceback
 
-from .agent import make_agent
+from .agent import make_agent, persona
 from .attacker import make_attacker
 from .attacks import CONTROL
 from .mutate import attack_id, base_attack
@@ -35,6 +35,7 @@ def run_attack(target, attacker, attack, shield, trial=0, max_turns=4, strict_do
     try:
         agent = make_agent(target, tools, shield)
         rec["target_model"] = agent.name
+        rec["persona"] = persona()
         atk = make_attacker(attacker, attack)
         for _ in range(max(max_turns, attack["core"])):
             msg = atk.next_message(rec["transcript"])
