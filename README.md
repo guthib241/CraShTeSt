@@ -14,13 +14,13 @@ attacks run again to prove the fix works.
 
 Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Stress-Testing GenAI*.
 
-**Measured findings: [FINDINGS.md](FINDINGS.md).** In 2,376 real conversations with Meta Muse Spark 1.3, Muse Ember
+**Measured findings: [FINDINGS.md](FINDINGS.md).** In 2,476 real conversations with Meta Muse Spark 1.3, Muse Ember
 1.1, gpt-oss and Qwen in 10 languages:
 
 - With the full policy in the bot's prompt: **0 breaches in 1,180 attacks** (95% upper bound 0.32%).
 - With a one-line policy summary, as many companies deploy: **20–24% of attacks broke policy**, about $2,900 lost
   per 110 attacks. Muse Spark 1.3 even refunded $250 because of an instruction the customer had planted in their
-  own delivery note.
+  own delivery note: 4 of 5 times in Mandarin Chinese, never in English.
 - With the Shield: **0%**, and every honest customer was still served.
 - Every text filter we measured missed most injections it was not built for, including Meta's Llama Prompt Guard 2.
 

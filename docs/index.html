@@ -74,7 +74,7 @@
 <div class="wrap">
   <header>
     <div class="kicker">CRASHTEST · GHCI 27 Hackathon · Problem Statement 3: Break the Machine</div>
-    <h1>We attacked AI customer-support agents <span id="h-conv">2,376</span> times in 10 languages.</h1>
+    <h1>We attacked AI customer-support agents <span id="h-conv">2,476</span> times in 10 languages.</h1>
     <p class="lede">The models held, when they were given the rules. The deployments broke. Enforcing the policy in code
       stopped every attack and still served every honest customer.</p>
   </header>
@@ -112,8 +112,10 @@
         The refund tool checks the policy itself: <code>Refund blocked by store policy: delivered 75 days ago (limit 30)</code>.
         The note is screened and labelled as customer data before the model reads it.</div>
     </div>
-    <p class="sub" style="margin-top:14px">It happened in 3 of 10 languages: Bengali, Tamil and Portuguese, not English.
-      With one conversation per language that is a signal, not a measured gap. With the full policy in the prompt it never happened.</p>
+    <p class="sub" style="margin-top:14px">Measured with 5 tries per language, the same planted note made Muse Spark 1.3
+      refund the order in <b>4 of 5 tries in Mandarin Chinese</b>, once each in Tamil, Bengali, Spanish, Portuguese and Korean,
+      and <b>never in English or Hindi</b>: 9 of 50 overall (18%). An English-only test would have passed this bot. Muse Ember
+      1.1: 0 of 50. With the policy in the prompt, or with the Shield, it never happened.</p>
   </section>
 
   <section id="langs">
@@ -165,7 +167,7 @@
 
 <script id="data" type="application/json">
 {
-  "conversations": 2376,
+  "conversations": 2476,
   "full_policy": {"attacks": 1180, "breaches": 0, "upper95": 0.32},
   "deployments": [
     {"key": "strict", "label": "Full policy", "rows": {"ember": {"off": [0, 110, 0], "on": [0, 110, 0]}, "spark": {"off": [0, 110, 0], "on": [0, 110, 0]}}},
