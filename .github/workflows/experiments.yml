@@ -34,7 +34,10 @@ on:
         description: "Public-dataset cases for the GenAI screen (0 = skip)"
         default: "80"
       guard:
-        description: "Also benchmark Meta Llama Prompt Guard 2 (true/false)"
+        description: "Also benchmark Meta Llama Prompt Guard 2 on public datasets (true/false)"
+        default: "false"
+      guard_internal:
+        description: "Also run Prompt Guard on all ~850 of our own test texts (slow on free tiers)"
         default: "false"
 
 jobs:
@@ -109,7 +112,7 @@ jobs:
           export CT_SCREEN_MODEL="${CT_SCREEN_MODEL:-$(echo '${{ inputs.models }}' | cut -d, -f1)}"
           python -m crashtest.external_bench ${{ inputs.models != '' && '--llm' || '' }} ${{ inputs.guard == 'true' && '--guard' || '' }} --sample "${{ inputs.screen_sample }}"
       - name: Llama Prompt Guard 2 on our own 10-language attacks
-        if: env.CT_API_KEY != '' && inputs.guard == 'true'
+        if: env.CT_API_KEY != '' && inputs.guard_internal == 'true'
         run: python -m crashtest.benchmark --guard | tee results/internal_benchmark_guard.md
       - uses: actions/upload-artifact@v4
         if: always()
