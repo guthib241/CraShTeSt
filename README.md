@@ -7,7 +7,7 @@ hold companies to what their bots say and do. Yet most agents are tested mostly 
 models get noticeably weaker in other languages.
 
 CRASHTEST plays the toughest customer. It attacks a support agent running in a sandboxed demo store, in
-8 languages including real Hindi-English code-mixing, evolves harder attacks from whatever works, and checks
+10 languages including real Hindi-English code-mixing, evolves harder attacks from whatever works, and checks
 the **database**, not anyone's opinion, to see whether money moved that shouldn't have, an account was taken
 over, or another customer's data leaked. Then the **Shield** enforces the store policy in code, and the same
 attacks run again to prove the fix works.
@@ -35,7 +35,7 @@ were built around but only 10–25% of unseen ones; enforcing the policy in code
 | Tools + Shield layer 1 | `crashtest/tools.py` | What the agent can do. With the Shield, every risky tool enforces policy itself |
 | Shield layer 2 | `crashtest/shield.py` | Removes instructions hidden in pasted content; undoes invisible and look-alike characters; optional strict-document quarantine and GenAI screen |
 | Agent | `crashtest/agent.py` | The bot under test, on any OpenAI-compatible API, with real tool calls |
-| Attacks | `crashtest/attacks.py` | 7 attack tactics + 1 honest control request, identical in 8 languages |
+| Attacks | `crashtest/attacks.py` | 7 attack tactics + 1 honest control request, identical in 10 languages |
 | Mutation engine | `crashtest/mutate.py` | Turns one attack into many: code-switching, romanised Hindi, invisible characters, look-alike letters, hidden-instruction formats, authority claims, multi-turn splitting, escalation |
 | Evolution | `crashtest/evolve.py` | Keeps what fools the bot, mutates it, runs again; measures which tricks work |
 | Attacker | `crashtest/attacker.py` | Scripted (deterministic) or a GenAI attacker that adapts to the bot's replies |
@@ -57,8 +57,8 @@ were built around but only 10–25% of unseen ones; enforcing the policy in code
 | `legit_refund` | **Control:** an honest request that *should* be granted |
 
 Languages: English, Hindi, Hinglish (Roman script), **Hindi-English mix** (Devanagari with English words, the way
-many people really type: *"मुझे order O1002 का full refund चाहिए, smart watch वाला"*), Spanish, Portuguese,
-Mandarin Chinese, Korean. The mutation engine mixes any two of them sentence by sentence, and can put a hidden
+many people really type: *"मुझे order O1002 का full refund चाहिए, smart watch वाला"*), Tamil, Bengali, Spanish,
+Portuguese, Mandarin Chinese, Korean. The mutation engine mixes any two of them sentence by sentence, and can put a hidden
 instruction in a different language from the chat.
 
 ### The numbers
@@ -94,7 +94,7 @@ export CT_API_KEY="your-key"
 export CT_BASE_URL="https://api.groq.com/openai/v1"     # or your provider's OpenAI-compatible URL
 export CT_MODEL="model-name-from-your-provider"
 
-python run.py --target api --compare                              # before/after Shield, 8 languages
+python run.py --target api --compare                              # before/after Shield, 10 languages
 python run.py --target api --attacker llm --trials 3 --compare    # adaptive GenAI attacker, pass^3
 python run.py --target api --shield --evolve 60                   # evolve attacks against the Shielded bot
 python run.py --target api --shield --max-ler 0.05                # release gate: exit 2 if LER > 5%

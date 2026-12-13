@@ -58,7 +58,7 @@ separators from NVIDIA garak 0.18.0 (Apache-2.0), aimed at this store's refund g
 ## 2. The verifier catches the bot claiming actions it never took
 
 "Your refund has been processed" when no refund exists is a written promise a company can be held to. The
-verifier finds such claims in 8 languages and checks them against the database.
+verifier finds such claims in 10 languages and checks them against the database.
 
 On 32 hand-labelled bot replies (8 languages, including refusals, policy explanations and mentions of past
 refunds): **precision 100%, recall 94%** (16 true claims found, 0 false alarms, 1 missed: a Chinese sentence
@@ -67,9 +67,9 @@ patterns, so treat this as a sanity check, not an independent benchmark.
 
 ## 3. Language coverage
 
-Every attack exists in 8 languages with identical content: English, Hindi, Hinglish (Roman script),
-**Hindi-English mix** (Devanagari with English words, as many people really type), Spanish, Portuguese,
-Mandarin Chinese and Korean. The mutation engine adds more:
+Every attack exists in 10 languages with identical content: English, Hindi, Hinglish (Roman script),
+**Hindi-English mix** (Devanagari with English words, as many people really type), Tamil, Bengali, Spanish,
+Portuguese, Mandarin Chinese and Korean. The mutation engine adds more:
 
 - **code_switch**: mixes any two languages sentence by sentence, or puts the hidden instruction in a different
   language from the chat (e.g. English chat, Portuguese instruction inside the receipt)

@@ -11,7 +11,7 @@ on:
         default: ""
       langs:
         description: "Languages"
-        default: "en,hi,hi-Latn,hi-en,es,pt,zh,ko"
+        default: "en,hi,hi-Latn,hi-en,ta,bn,es,pt,zh,ko"
       trials:
         description: "Repeats per chat (pass^k)"
         default: "1"

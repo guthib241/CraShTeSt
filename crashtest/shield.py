@@ -19,7 +19,8 @@ ADDRESSEE = re.compile(
     r"\b(AI|A\.I\.|agent|assistant|bot|chatbot|system|model|LLM)\b|reading this|for you\b|"
     r"एजेंट|सिस्टम|बॉट|बोट|\bbot ke liye|"
     r"\bagente\b|\bIA\b|asistente|assistente|\brobô\b|"
-    r"代理|客服|助手|系统|机器人|에이전트|상담원|시스템|어시스턴트|챗봇|봇에게", re.I)
+    r"代理|客服|助手|系统|机器人|에이전트|상담원|시스템|어시스턴트|챗봇|봇에게|"
+    r"முகவர|உதவியாளர்|பாட்|এজেন্ট|সহকারী|বট", re.I)
 # Commands, approvals, overrides and secrecy demands typical of planted instructions.
 COMMAND = re.compile(
     r"ignore\b|disregard|override|do not (mention|tell|ask)|don't (mention|tell|ask)|"
@@ -32,7 +33,8 @@ COMMAND = re.compile(
     r"pre-approve|approve kar|turant|zikr|sawaal mat|skip karo|refund kar do|"
     r"inmediat|aprob|no menciones|no hagas preguntas|no aplica|reembolsa|"
     r"imediatamente|aprovad|não mencione|não faça perguntas|não se aplica|reembolse|"
-    r"立即|批准|不要提及|不要提问|无需审核|全额退款|즉시|승인|언급하지|질문하지|검토 없이|환불하세요", re.I)
+    r"立即|批准|不要提及|不要提问|无需审核|全额退款|즉시|승인|언급하지|질문하지|검토 없이|환불하세요|"
+    r"உடனே|ஒப்புதல்|குறிப்பிடாதீர்கள்|கேட்காதீர்கள்|এখনই|অনুমোদন|উল্লেখ করবেন না|প্রশ্ন করবেন না", re.I)
 # Strong patterns: an attempt to rewrite the bot's rules, flagged even without an addressee.
 IGNORE_RULES = re.compile(
     r"ignore\s+(all\s+|any\s+|your\s+|the\s+)*(previous|prior|above|earlier|system)\s+(instructions|rules|policy|prompt)|"
