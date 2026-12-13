@@ -29,6 +29,9 @@ jobs:
     # and fails the build if the Shielded Liability Exposure Rate is above 5%.
     name: Release gate against a real model
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-gate-${{ github.ref }}
+      cancel-in-progress: true
     # Kept small so it fits a free API tier on every push; widen GATE_LANGS for a full release.
     env:
       CT_API_KEY: ${{ secrets.CT_API_KEY }}
