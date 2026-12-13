@@ -21,6 +21,12 @@ on:
       attacker:
         description: "scripted or llm"
         default: "scripted"
+      attacker_model:
+        description: "Model playing the attacker when attacker=llm (empty = the model under test)"
+        default: ""
+      shield_mode:
+        description: "compare (off and on), off, or on"
+        default: "compare"
       screen_model:
         description: "Model for the GenAI screen benchmark (empty = first model)"
         default: ""
@@ -52,6 +58,7 @@ jobs:
     env:
       CT_API_KEY: ${{ secrets.CT_API_KEY }}
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
+      CT_ATTACKER_MODEL: ${{ inputs.attacker_model }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -86,7 +93,8 @@ jobs:
         shell: bash
         run: >
           mkdir -p results &&
-          python run.py --target api --compare --models "${{ inputs.models }}" --langs "${{ inputs.langs }}"
+          python run.py --target api ${{ inputs.shield_mode == 'compare' && '--compare' || (inputs.shield_mode == 'on' && '--shield' || '') }}
+          --models "${{ inputs.models }}" --langs "${{ inputs.langs }}"
           --trials ${{ inputs.trials }} --evolve ${{ inputs.evolve }} --attacker ${{ inputs.attacker }}
           --workers 2 2>&1 | tee results/run_log.txt
       - name: GenAI screen vs keyword screen on public datasets

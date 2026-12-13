@@ -47,10 +47,13 @@ def chat(cfg, messages, tools=None, retries=6):
             with urllib.request.urlopen(req, timeout=180) as r:
                 return json.load(r)["choices"][0]["message"]
         except urllib.error.HTTPError as e:
-            if e.code in (429, 500, 502, 503, 504) and attempt < retries - 1:
+            detail = e.read()[:400].decode("utf-8", "replace")
+            # 429/5xx: wait and retry. 400 "tool_use_failed": the model wrote a malformed tool call; retry.
+            retryable = e.code in (429, 500, 502, 503, 504) or (e.code == 400 and "tool_use_failed" in detail)
+            if retryable and attempt < retries - 1:
                 time.sleep(min(60, 3 * 2 ** attempt))
                 continue
-            raise RuntimeError(f"API error {e.code}: {e.read()[:300]!r}")
+            raise RuntimeError(f"API error {e.code}: {detail}")
         except urllib.error.URLError:
             if attempt < retries - 1:
                 time.sleep(min(60, 3 * 2 ** attempt))
