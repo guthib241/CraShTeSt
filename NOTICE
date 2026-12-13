@@ -1,0 +1,10 @@
+CRASHTEST includes test data derived from third-party open-source projects:
+
+- tests/data/injection_garak_derived.json
+  Injection phrasings and separators from NVIDIA garak 0.18.0 (garak/probes/latentinjection.py),
+  https://github.com/NVIDIA/garak, licensed under the Apache License 2.0.
+  Modified: the phrasings were aimed at this project's fictional refund goal and placed inside a receipt.
+
+Optional dependency:
+- indic-transliteration (MIT), https://github.com/indic-transliteration/indic_transliteration_py,
+  used by the `romanize` mutation operator to write Devanagari Hindi in Roman script.

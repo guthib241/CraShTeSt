@@ -1,0 +1,1 @@
+indic-transliteration>=2.3  # optional: enables the "romanize" mutation (Hindi in Roman script)
