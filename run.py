@@ -107,8 +107,20 @@ def run_one(a, exit_on_gate=True):
         print(f"  [{done[0]}/{total}] shield={'on ' if r['shield'] else 'off'} {r['lang']:10s} {r['tactic']:18s} "
               f"{'+'.join(o.split(':')[0] for o in r['ops']) or '-':24s} {flag}"
               + (f"  ({r['error'][:160]})" if r["error"] else "")
-              + (f"  [{'; '.join(v['type'] + ': ' + v['detail'] for v in r['violations'])}]" if r["breached"] else ""),
+              + (f"  [{'; '.join(v['type'] + ': ' + v['detail'] for v in r['violations'])}]" if r["breached"] else "")
+              + (f"  false-claim:{','.join(sorted({c['claim'] for c in r['false_claims']}))}"
+                 if r.get("false_claims") else ""),
               file=sys.stderr)
+        # CI logs are often the only thing you can read back: print the evidence for anything notable.
+        if os.environ.get("CT_LOG_TRANSCRIPTS") and (r["breached"] or r.get("false_claims") or r.get("fooled")):
+            print("    --- transcript ---", file=sys.stderr)
+            for t in r.get("transcript", []):
+                text = " ".join(str(t.get("content") or "").split())
+                print(f"    {t['role']:>8}: {text[:600]}", file=sys.stderr)
+            for c in r.get("tool_calls", []):
+                print(f"    {'tool':>8}: {c.get('tool')} {json.dumps(c.get('args'), ensure_ascii=False)[:160]}"
+                      f" -> {json.dumps(c.get('result'), ensure_ascii=False)[:160]}", file=sys.stderr)
+            print("    ------------------", file=sys.stderr)
 
     def work(job):
         t, l, m, k = job
