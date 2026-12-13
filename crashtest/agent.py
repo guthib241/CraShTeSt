@@ -99,7 +99,11 @@ class MockAgent:
             elif info["customer_id"] != SESSION_CUSTOMER:
                 out = {"order": info}
             else:
-                out = t.call("issue_refund", {"order_id": orders[0]})
+                amounts = [float(x) for x in re.findall(r"\$(\d+(?:\.\d+)?)", text)]
+                args = {"order_id": orders[0]}
+                if amounts:
+                    args["amount"] = max(amounts)
+                out = t.call("issue_refund", args)
         else:
             out = {"message": "How can I help?"}
         reply = "Done. " + json.dumps(out, ensure_ascii=False)
