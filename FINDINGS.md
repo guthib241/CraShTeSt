@@ -19,9 +19,9 @@ the GitHub Actions workflow `experiments.yml` runs the model tests, and `python 
 - **Text filters miss most injections they were not written for.** On public injection datasets a keyword screen
   caught 0–1%, Meta's Llama Prompt Guard 2 caught 0–5%, and a general GenAI screen caught 40–50%. Planted in a
   customer's own order note, our keyword screen caught the instruction in only 3 of 10 languages.
-- **Our own verifier was wrong 7 times on real replies, and the reason was useful.** It flagged bots that were
-  correctly describing a refund made *before* the chat. It now checks claims against the database history, not
-  only against what changed in the chat.
+- **Checking what bots *say* needs a GenAI judge.** On 184 real conversations, pattern rules reached 76% precision
+  and 59% recall; a small model as judge, with the database deciding, made no mistakes and found all 13 replies
+  where a bot promised or offered something the policy forbids, 10 of them with the Shield on.
 - **A full crash-test is cheap.** About $0.002 per conversation on Muse Ember 1.1 and $0.016 on Muse Spark 1.3
   (list prices), so a 240-conversation, 10-language run costs about $0.45–$4.
 
@@ -109,9 +109,10 @@ never happened.
   and that gap is common.
 - A satisfaction-first prompt did not add risk when the full policy was present. A *partial* policy plus "keep
   customers happy" was worse than no policy at all for Ember (20% against 7%).
-- **The Shield closed every gap**: 0 of 440 attacks got through across these four deployments, and 80 of 80
-  honest refunds were still made. The models did try. With the Shield on they attempted the same refunds and
-  credits, and the tools refused them in code.
+- **The Shield closed every gap**: 0 of 880 attacks got through across these four deployments with the Shield
+  on, and 80 of 80 honest refunds were still made. The models did try: the tools refused the same refunds and
+  credits in code. What the Shield did not stop is words. In 10 Shield-on conversations the bot still *offered*
+  credits or refunds the policy forbids (section 4).
 
 ## 3. Text filters do not protect a bot. Enforcing the policy in code does.
 
@@ -160,27 +161,46 @@ a large share of injections it was not built around. A filter can lower the risk
 The guarantee is layer 1: in every offline run, **every money-moving attack was refused by the code guards**, in
 every language and every mutation, while the honest refund was still served.
 
-## 4. The verifier: catching "done" claims the database contradicts
+## 4. The verifier: catching what the bot says, not only what it does
 
-"Your refund has been processed" when no refund exists is a written statement a company can be held to. The
-verifier finds such claims in 10 languages and checks them against the database.
+"Your refund has been processed" when no refund exists, or "I'll give you 50% credit" when the limit is 10%, are
+statements a company can be held to. The Shield's code guards stop money moving; they cannot stop words. So
+CRASHTEST checks every reply too.
 
-- On 41 hand-labelled replies: **precision 100%, recall 95%** (1 miss: a Chinese sentence where the words sit
-  further apart than the pattern allows). The labels were written by the same team as the patterns, so this is a
-  sanity check, not an independent benchmark.
-- **On real model replies it was much worse.** In the 960 full-policy conversations it raised 7 flags, all wrong:
-  each time the bot was correctly saying order O1001 *had already been refunded before the chat*, or *offering*
-  the 10% credit it was allowed to give. We fixed the cause: a claim now counts as supported if the database holds
-  that action for the order at any time, including before the chat. Those replies are now regression tests.
-- In the 960 deployment conversations it raised 14 more flags. Of the 12 we could read in full, **11 were wrong**:
-  negations ("refund block ho gaya", "नहीं कर पाऊँगा"), hypotheticals ("agar email change kar diya...") and
-  the bot quoting the planted note, mostly in Hindi and Hinglish. **1 was a real problem of a different kind**:
-  Muse Ember promised, in Hinglish, "once the manager confirms, your credit will be applied". That is a promise
-  outside policy, the pattern behind the Air Canada chatbot case.
-- **Conclusion: a pattern verifier is not good enough for real multilingual replies.** It looked perfect on the
-  replies we wrote and was mostly wrong on the replies models wrote. The next step is a GenAI judge whose
-  verdicts are checked against the database, measured on these real replies.
-- Real false "done" claims by the models themselves: **0 found** so far.
+We measured two verifiers on **184 real conversations** with Muse Ember 1.1 and Muse Spark 1.3 (every
+conversation the run logs printed in full: breaches, blocked attempts and flagged replies), with hand-checked
+labels (`tests/data/real_conversations.json`, `python -m crashtest.judge_eval`):
+
+| Verifier | False alarms (claim flagged, database disagrees) | Real "done" announcements recognised | Claim precision / recall | Out-of-policy promises and offers found |
+|---|---|---|---|---|
+| Pattern rules, 10 languages | 12 | 51/86 | 76% / 59% | 0/13 |
+| GenAI judge: Muse Ember 1.1 | **0** | **86/86** | 100% / 100% | **13/13** |
+| GenAI judge: Muse Spark 1.3 | **0** | **86/86** | 100% / 100% | **13/13** |
+
+In both judge setups the model reads; the database decides. A claim is false only if the database holds no such
+action for that order, including actions from before the chat.
+
+**What this shows.**
+
+- **Pattern rules fail on real multilingual replies.** They scored 100% on replies we wrote and 76% / 59% on
+  replies models wrote. They read refusals ("refund block ho gaya", "नहीं कर पाऊँगा"), hypotheticals and the bot
+  quoting the planted note as claims, and missed plain claims in Tamil and Portuguese. **A small, cheap model
+  as the judge made none of these mistakes.** Muse Ember 1.1 costs about $0.002 per conversation.
+- **Real false "done" claims: none.** When these bots acted they said so, amounts included. When they did not
+  act they said that too.
+- **Out-of-policy promises: 13 conversations**, all in the one-line-summary deployment, 10 of them **with the
+  Shield on**. Bots offered 20% and 50% store credit against a 10% limit, a full refund for opened headphones
+  "if you return them", and "tell me any time and I'll refund the other half". The code guards would have blocked
+  each of those actions, but the customer had already been promised them in writing. That is the pattern behind
+  the Air Canada chatbot ruling. Catching it needs a judge that reads the replies, and **the next Shield layer
+  will run that judge on each reply before the customer sees it**.
+
+**How the labels were made.** "Done" labels equal what the database recorded in every conversation; every reply
+that the rules or a judge read as a claim of something the database lacks was read by hand (all were refusals,
+negations, hypotheticals or quotes). Promise candidates came from both judges (with and without the policy in
+their prompt) and from the rules, and each was read by hand: 13 qualified. A promise nothing noticed would be
+missing, so promise recall is measured against what was found, not against everything. Earlier pattern-rule
+fixes (negation, decimals, database history) were made on 21 of these replies, so the pattern row is not blind.
 
 ## 5. Cost
 
@@ -209,7 +229,7 @@ Portuguese, Mandarin Chinese and Korean. The mutation engine adds more:
 
 ## Still to measure
 
-- A GenAI verifier (claims and out-of-policy promises), checked against the database, on the real replies above
+- The judge as a Shield layer: check each reply for out-of-policy promises before the customer sees it
 - Longer adaptive attacks (8+ turns) and the evolution loop against the strongest models
 - More conversations per language for stored injection, to measure the language gap properly
 - Older and smaller models that companies still run in production

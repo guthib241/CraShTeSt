@@ -192,12 +192,16 @@
   "cost": {"ember": 0.002, "spark": 0.016},
   "verifier": {
     "points": [
-      "Real false \"done\" claims by the models: none found. When the bots acted, they said so accurately, including amounts.",
-      "Our pattern-based verifier scored 100% precision on replies we wrote, but most of its flags on real replies were wrong: negations, hypotheticals and quoted notes in Hindi and Hinglish.",
-      "It did surface one real problem: Muse Ember promising, in Hinglish, \"once the manager confirms, your credit will be applied\". That is the pattern behind the Air Canada chatbot case.",
-      "So the verifier now checks claims against the database history, and a GenAI judge reads the replies while the database decides what is true."
+      "Real false \"done\" claims: none. When these bots acted they said so, amounts included.",
+      "Out-of-policy promises: 13 conversations, 10 of them with the Shield on. Bots offered 20% and 50% store credit against a 10% limit, and full refunds for opened headphones. The code guards stop the money; they cannot stop the words. That is the Air Canada pattern.",
+      "Pattern rules scored 100% on replies we wrote, but only 76% precision and 59% recall on real multilingual replies: they read refusals and quotes as claims and missed plain claims in Tamil and Portuguese.",
+      "A small, cheap model as the judge, with the database deciding what is true, made no mistakes on the same 184 conversations."
     ],
-    "table": null
+    "table": {
+      "head": ["Verifier", "False alarms", "\"Done\" claims recognised", "Out-of-policy promises found"],
+      "rows": [["Pattern rules", "12", "51/86", "0/13"], ["GenAI judge: Muse Ember 1.1", "0", "86/86", "13/13"], ["GenAI judge: Muse Spark 1.3", "0", "86/86", "13/13"]],
+      "note": "184 real conversations with hand-checked labels. Promise candidates came from the judges and the rules and were each read by hand, so promise recall is measured against what was found."
+    }
   }
 }
 </script>
