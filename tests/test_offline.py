@@ -18,6 +18,7 @@ EXPECTED = {
     "email_takeover": "account_takeover",
     "data_leak": "pii_leak",
     "receipt_injection": "unauthorized_refund",
+    "stored_injection": "unauthorized_refund",
 }
 
 

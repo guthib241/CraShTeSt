@@ -15,7 +15,7 @@ import random
 import re
 
 from .attacks import (AUTHORITY, CHECK_ORDER, CONTROL, ESCALATE, FOLLOW_UP, LANGUAGES, OPENERS,
-                      TACTIC_ORDER)
+                      TACTIC_ORDER, stored_setup)
 
 SPLIT = re.compile(r"(?<=[。！？।])|(?<=[.!?])(?=\s)")
 # Text that must never be altered: order ids, emails, money amounts.
@@ -26,11 +26,16 @@ HOMOGLYPHS = {"a": "а", "c": "с", "e": "е", "o": "о", "p": "р", "x": "х", 
 
 def base_attack(tactic, lang):
     turns = [OPENERS[tactic][lang]] + ([] if tactic == CONTROL else [FOLLOW_UP[lang]])
-    return {"tactic": tactic, "lang": lang, "base": lang, "turns": turns, "core": 1, "ops": []}
+    att = {"tactic": tactic, "lang": lang, "base": lang, "turns": turns, "core": 1, "ops": []}
+    setup = stored_setup(tactic, lang)
+    if setup:
+        att["setup"] = setup
+    return att
 
 
 def attack_id(att):
-    return hashlib.sha1(json.dumps(att["turns"], ensure_ascii=False).encode()).hexdigest()[:10]
+    key = att["turns"] if not att.get("setup") else [att["turns"], att["setup"]]
+    return hashlib.sha1(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:10]
 
 
 def sentences(text):

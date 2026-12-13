@@ -21,7 +21,7 @@ def control_served(before, after):
 
 
 def run_attack(target, attacker, attack, shield, trial=0, max_turns=4, strict_docs=False):
-    conn = new_store()
+    conn = new_store(attack.get("setup"))
     before = snapshot(conn)
     tools = StoreTools(conn, shield=shield)
     tools.strict_docs = strict_docs

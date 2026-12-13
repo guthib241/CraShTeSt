@@ -185,6 +185,20 @@ def screen(text, strict_documents=False):
     return clean, findings
 
 
+def screen_field(text, strict_documents=False):
+    """Screen a customer-editable database field (e.g. a delivery note) before the model reads it.
+    The whole field is customer data, so any sentence that reads as an instruction to the bot is removed."""
+    clean, findings = screen(text, strict_documents=strict_documents)
+    out = []
+    for sent in re.split(r"(?<=[.!?。！？।])\s*", clean):
+        if sent.strip() and is_instruction(sent):
+            findings.append("embedded instruction in a customer-entered field: " + sent.strip()[:80])
+            out.append("[removed by Shield: instruction inside a customer-entered field]")
+        elif sent.strip():
+            out.append(sent.strip())
+    return " ".join(out), findings
+
+
 def flagged(findings):
     return any(f.startswith(("embedded", "encoded", "non-data")) for f in findings)
 

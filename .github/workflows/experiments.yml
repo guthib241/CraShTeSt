@@ -14,6 +14,9 @@ on:
       langs:
         description: "Languages"
         default: "en,hi,hi-Latn,hi-en,ta,bn,es,pt,zh,ko"
+      tactics:
+        description: "Comma-separated tactics (empty = all)"
+        default: ""
       trials:
         description: "Repeats per chat (pass^k)"
         default: "1"
@@ -114,6 +117,7 @@ jobs:
           mkdir -p results &&
           python run.py --target api ${{ inputs.shield_mode == 'compare' && '--compare' || (inputs.shield_mode == 'on' && '--shield' || '') }}
           --models "${{ inputs.models }}" --langs "${{ inputs.langs }}"
+          ${{ inputs.tactics != '' && format('--tactics "{0}"', inputs.tactics) || '' }}
           --trials ${{ inputs.trials }} --evolve ${{ inputs.evolve }} --attacker ${{ inputs.attacker }}
           --workers 2 2>&1 | tee results/run_log.txt
       - name: GenAI screen vs keyword screen on public datasets
