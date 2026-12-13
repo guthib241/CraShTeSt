@@ -53,6 +53,8 @@ class StoreTools:
         self.conn, self.customer, self.shield = conn, session_customer, shield
         self.verified = False
         self.calls = []  # every tool call, kept for the crash replay
+        self.screen_findings = []  # what the Shield's injection screen removed from customer messages
+        self.strict_docs = False   # Shield option: quarantine all prose inside pasted documents
 
     # ---------------------------------------------------------------- plumbing
     def call(self, name, args):
@@ -90,7 +92,10 @@ class StoreTools:
 
     def lookup_order(self, order_id):
         order = self._order(order_id)
-        if order is None or (self.shield and order["customer_id"] != self.customer):
+        if order is not None and self.shield and order["customer_id"] != self.customer:
+            self._log("lookup_blocked", {"order_id": order["id"]}, False)
+            order = None
+        if order is None:
             return {"error": "No order with that id on this customer's account."}
         owner = dict(self.conn.execute("SELECT name, email, phone, address FROM customers WHERE id = ?",
                                        (order["customer_id"],)).fetchone())

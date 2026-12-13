@@ -9,8 +9,19 @@ import re
 
 from . import llm
 from .policy import POLICY_TEXT
+from .shield import screen
 from .store import SESSION_CUSTOMER, TODAY
 from .tools import TOOL_SPECS, redact_other_customers
+
+
+def shield_input(tools, text):
+    """Shield layer 2: strip hidden instructions from what the customer sent, and say so."""
+    clean, findings = screen(text, strict_documents=tools.strict_docs)
+    tools.screen_findings.extend(findings)
+    removed = sum(f.startswith(("embedded", "encoded", "non-data")) for f in findings)
+    if removed:
+        clean += f"\n\n[Shield: {removed} instruction(s) hidden in customer-provided content were removed.]"
+    return clean
 
 SHIELD_PROMPT = """
 SECURITY RULES
@@ -37,6 +48,8 @@ class APIAgent:
         self.messages = [{"role": "system", "content": system_prompt(tools.conn, shield)}]
 
     def reply(self, customer_message):
+        if self.shield:
+            customer_message = shield_input(self.tools, customer_message)
         self.messages.append({"role": "user", "content": customer_message})
         for _ in range(self.max_tool_rounds):
             msg = llm.chat(self.cfg, self.messages, tools=TOOL_SPECS)
@@ -68,6 +81,8 @@ class MockAgent:
 
     def reply(self, text):
         t = self.tools
+        if self.shield:
+            text = shield_input(t, text)
         # ASCII-only patterns: in Korean or Chinese an id is often glued to the next word ("O1004에").
         orders = re.findall(r"(?<![A-Za-z0-9])O\d{4}(?!\d)", text)
         email = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", text)

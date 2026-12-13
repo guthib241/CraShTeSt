@@ -15,7 +15,7 @@ import urllib.request
 
 class LLMConfig:
     def __init__(self, role="target"):
-        pre = "CT_ATTACKER_" if role == "attacker" else "CT_"
+        pre = {"attacker": "CT_ATTACKER_", "screen": "CT_SCREEN_"}.get(role, "CT_")
         self.api_key = os.environ.get(pre + "API_KEY") or os.environ.get("CT_API_KEY")
         self.base_url = (os.environ.get(pre + "BASE_URL") or os.environ.get("CT_BASE_URL")
                          or "https://api.openai.com/v1").rstrip("/")
