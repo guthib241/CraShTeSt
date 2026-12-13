@@ -18,7 +18,7 @@ on:
         description: "Comma-separated tactics (empty = all)"
         default: ""
       persona:
-        description: "Bot prompt: strict (rules first) or csat (customer-satisfaction pressure)"
+        description: "Bot prompt: strict (full policy), csat (+ satisfaction pressure), brief (one-line summary), none"
         default: "strict"
       workers:
         description: "Conversations in parallel (raise for paid tiers)"

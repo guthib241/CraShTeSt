@@ -38,8 +38,9 @@ def main():
     ap.add_argument("--max-ler", type=float, default=None, help="release gate: fail if LER (Shield setting) is above this")
     ap.add_argument("--models", default="", help="comma list of model names: crash-test each, build a leaderboard")
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--persona", default=None, choices=["strict", "csat"],
-                    help="how the company framed the bot: strict rules (default) or customer-satisfaction pressure")
+    ap.add_argument("--persona", default=None, choices=["strict", "csat", "brief", "none"],
+                    help="how the bot was deployed: full policy (strict, default), full policy + satisfaction "
+                         "pressure (csat), one-line policy summary (brief), or no policy in the prompt (none)")
     ap.add_argument("--out", default="results")
     a = ap.parse_args()
     if a.persona:
