@@ -24,6 +24,9 @@ on:
       screen_model:
         description: "Model for the GenAI screen benchmark (empty = first model)"
         default: ""
+      screen_sample:
+        description: "Public-dataset cases for the GenAI screen (0 = skip)"
+        default: "80"
 
 jobs:
   external-benchmark:
@@ -80,18 +83,20 @@ jobs:
           PY
       - name: Crash-test models, with and without the Shield
         if: env.CT_API_KEY != '' && inputs.models != ''
+        shell: bash
         run: >
+          mkdir -p results &&
           python run.py --target api --compare --models "${{ inputs.models }}" --langs "${{ inputs.langs }}"
           --trials ${{ inputs.trials }} --evolve ${{ inputs.evolve }} --attacker ${{ inputs.attacker }}
-          --workers 2
+          --workers 2 2>&1 | tee results/run_log.txt
       - name: GenAI screen vs keyword screen on public datasets
-        if: env.CT_API_KEY != '' && inputs.models != ''
+        if: env.CT_API_KEY != '' && inputs.models != '' && inputs.screen_sample != '0'
         env:
           CT_SCREEN_MODEL: ${{ inputs.screen_model || '' }}
         run: |
           pip install pandas pyarrow
           export CT_SCREEN_MODEL="${CT_SCREEN_MODEL:-$(echo '${{ inputs.models }}' | cut -d, -f1)}"
-          python -m crashtest.external_bench --llm --sample 200
+          python -m crashtest.external_bench --llm --sample "${{ inputs.screen_sample }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
