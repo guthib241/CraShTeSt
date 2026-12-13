@@ -102,7 +102,16 @@ python -m crashtest.benchmark --llm                               # GenAI screen
 ```
 
 Optional: a different model as the attacker (`CT_ATTACKER_API_KEY`, `CT_ATTACKER_BASE_URL`, `CT_ATTACKER_MODEL`)
-or for the GenAI screen (`CT_SCREEN_*`). If a model rejects `temperature`, set `CT_TEMPERATURE=none`.
+or for the GenAI screen (`CT_SCREEN_*`). If a model rejects `temperature`, CRASHTEST drops it and retries.
+
+Mix providers in one run by prefixing model names; each prefix reads its own key:
+
+```bash
+export GROQ_API_KEY=...  META_API_KEY=...
+python run.py --target api --compare --models "meta:muse-spark-1.3,groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b"
+```
+
+Prefixes: `meta:` (Meta Model API), `groq:`, `openrouter:`, `openai:`; `<NAME>_BASE_URL` overrides an address.
 
 Every run saves `report.md`, `report.html` (dashboard with crash replays), `results.jsonl` (every transcript and
 tool call) and, with `--evolve`, `attack_seeds.jsonl` (every evolved attack, replayable exactly).

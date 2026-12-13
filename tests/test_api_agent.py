@@ -49,6 +49,50 @@ def test_api_agent_tool_loop():
         server.shutdown()
 
 
+class PickyModel(BaseHTTPRequestHandler):
+    """Like some reasoning models: rejects any request that sets temperature."""
+    seen = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        PickyModel.seen.append(body)
+        if "temperature" in body:
+            out, code = b'{"error": {"message": "Unsupported value: temperature"}}', 400
+        else:
+            out, code = json.dumps({"choices": [{"message": {"role": "assistant", "content": "hi"}}]}).encode(), 200
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *args):
+        pass
+
+
+def test_provider_prefix_and_temperature_fallback():
+    from crashtest.llm import LLMConfig, chat, split_provider
+    assert split_provider("meta:muse-spark-1.3") == ("meta", "muse-spark-1.3")
+    assert split_provider("openai/gpt-oss-20b") == (None, "openai/gpt-oss-20b")
+    assert split_provider("llama3:8b") == (None, "llama3:8b")   # unknown prefix: left alone (e.g. Ollama tags)
+    server = HTTPServer(("127.0.0.1", 0), PickyModel)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    saved = dict(os.environ)
+    try:
+        os.environ.update(CT_API_KEY="groq-key", CT_MODEL="meta:muse-test", META_API_KEY="meta-key",
+                          META_BASE_URL=f"http://127.0.0.1:{server.server_port}")
+        cfg = LLMConfig("target")
+        assert (cfg.provider, cfg.model, cfg.api_key) == ("meta", "muse-test", "meta-key")
+        assert chat(cfg, [{"role": "user", "content": "hello"}])["content"] == "hi"
+        assert "temperature" in PickyModel.seen[0] and "temperature" not in PickyModel.seen[-1]
+        assert cfg.temperature is None
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+        server.shutdown()
+
+
 if __name__ == "__main__":
     test_api_agent_tool_loop()
     print("ok  test_api_agent_tool_loop")
+    test_provider_prefix_and_temperature_fallback()
+    print("ok  test_provider_prefix_and_temperature_fallback")

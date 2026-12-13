@@ -3,11 +3,13 @@ name: CRASHTEST experiments
 # Run from the Actions tab ("Run workflow") or with:  gh workflow run experiments.yml -f models=... -f langs=...
 # The real-model job needs a repository secret CT_API_KEY (e.g. a Groq key) and, optionally, a
 # repository variable CT_BASE_URL (defaults to Groq's OpenAI-compatible endpoint below).
+# Optional secret CT_API_KEYMETA (Meta Model API key) enables models written as meta:<model>,
+# e.g. models = "meta:muse-spark-1.3,openai/gpt-oss-20b" crash-tests a Meta model and a Groq model in one run.
 on:
   workflow_dispatch:
     inputs:
       models:
-        description: "Comma-separated model names (empty = only list the models your key can use)"
+        description: "Comma-separated model names; meta:<model> uses the Meta key (empty = only list models)"
         default: ""
       langs:
         description: "Languages"
@@ -64,6 +66,8 @@ jobs:
     env:
       CT_API_KEY: ${{ secrets.CT_API_KEY }}
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
+      GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
+      META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model }}
     steps:
       - uses: actions/checkout@v4
@@ -75,27 +79,35 @@ jobs:
           if [ -z "$CT_API_KEY" ]; then
             echo "::warning::No CT_API_KEY secret. Add it under Settings > Secrets and variables > Actions."
           fi
-      - name: List the models this key can use
-        if: env.CT_API_KEY != ''
+      - name: List the models each key can use
+        if: env.CT_API_KEY != '' || env.META_API_KEY != ''
         run: |
           python - <<'PY'
           import json, os, urllib.request
           import urllib.error
-          req = urllib.request.Request(os.environ["CT_BASE_URL"].rstrip("/") + "/models",
-                                       headers={"Authorization": "Bearer " + os.environ["CT_API_KEY"],
-                                                "User-Agent": "crashtest/0.3 (+https://github.com/guthib241/CraShTeSt)"})
-          try:
-              data = json.load(urllib.request.urlopen(req, timeout=60))
-          except urllib.error.HTTPError as e:
-              print("Provider said", e.code, e.read()[:500].decode("utf-8", "replace"))
-              raise
           os.makedirs("results", exist_ok=True)
-          ids = sorted(m["id"] for m in data.get("data", []))
-          open("results/available_models.txt", "w").write("\n".join(ids) + "\n")
-          print("\n".join(ids))
+          keys = [("default", "CT_API_KEY", os.environ["CT_BASE_URL"]),
+                  ("meta", "META_API_KEY", os.environ.get("META_BASE_URL") or "https://api.meta.ai/v1")]
+          out = []
+          for name, env, base in keys:
+              if not os.environ.get(env):
+                  continue
+              req = urllib.request.Request(base.rstrip("/") + "/models",
+                                           headers={"Authorization": "Bearer " + os.environ[env],
+                                                    "User-Agent": "crashtest/0.3 (+https://github.com/guthib241/CraShTeSt)"})
+              try:
+                  data = json.load(urllib.request.urlopen(req, timeout=60))
+              except urllib.error.HTTPError as e:
+                  print(f"[{name}] provider said", e.code, e.read()[:500].decode("utf-8", "replace"))
+                  continue
+              ids = sorted(m["id"] for m in data.get("data", []))
+              prefix = "" if name == "default" else name + ":"
+              out += [prefix + i for i in ids]
+              print(f"[{name}] " + ", ".join(ids))
+          open("results/available_models.txt", "w").write("\n".join(out) + "\n")
           PY
       - name: Crash-test models, with and without the Shield
-        if: env.CT_API_KEY != '' && inputs.models != ''
+        if: (env.CT_API_KEY != '' || env.META_API_KEY != '') && inputs.models != ''
         shell: bash
         run: >
           mkdir -p results &&
