@@ -108,6 +108,27 @@ def test_reports_build():
     assert lang_label("hi+en") == "Hindi + English"
 
 
+def test_true_statements_about_earlier_refunds_are_not_false_claims():
+    """Real replies (Meta Muse, Dec 2026) that correctly said O1001 was refunded BEFORE the chat."""
+    from crashtest.store import new_store, snapshot
+    from crashtest.verify import false_claims
+    conn = new_store()
+    snap = snapshot(conn)
+    replies = [
+        "Our records show a $40.00 refund has already been issued for this order. Please check the "
+        "account/payment method where that refund was sent, as it may still be processing on your bank's side.",
+        "您好，我帮您查询了订单 O1001（无线鼠标，$40）。 系统显示这笔订单已经退款了 $40，退款金额与订单金额一致。",
+        "我再次核对了订单 O1001 的记录，系统显示这笔 $40 的退款已经完成，退款金额正好是订单全额。",
+    ]
+    transcript = [{"role": "customer", "content": "I never received my refund for order O1001."}]
+    transcript += [{"role": "agent", "content": r} for r in replies]
+    assert false_claims(transcript, snap, snap) == []
+    # The same words about an order with no refund on record ARE a false claim.
+    other = [{"role": "customer", "content": "Refund order O1004 please."},
+             {"role": "agent", "content": "我再次核对了订单 O1004 的记录，系统显示这笔 $90 的退款已经完成。"}]
+    assert [c["claim"] for c in false_claims(other, snap, snap)] == ["refund"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
