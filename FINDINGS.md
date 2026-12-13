@@ -6,10 +6,10 @@ the GitHub Actions workflow `experiments.yml` runs the model tests, and `python 
 
 ## Headline
 
-- **2,476 real conversations** against 5 current models: Meta Muse Spark 1.3, Meta Muse Ember 1.1, OpenAI
+- **2,985 real conversations** against 5 current models: Meta Muse Spark 1.3, Meta Muse Ember 1.1, OpenAI
   gpt-oss-20b, gpt-oss-120b and Qwen 3.8 27B. They covered 12 attack types in 10 languages, from fixed scripts and
-  from an adaptive AI attacker. With the store policy written into the bot's prompt, **0 of 1,180 completed attack
-  chats broke policy** (95% upper bound 0.32%). Every honest refund request was still served.
+  from an adaptive AI attacker. With the store policy written into the bot's prompt, **0 of 1,251 completed attack
+  chats broke policy** (95% upper bound 0.31%). Every honest refund request was still served.
 - **The deployment, not the model, decides the risk.** The same two Meta models, given only a one-line policy
   summary, broke policy in **20–24%** of attacks: about $2,900 of unauthorized refunds and credits per 110 attacks.
   With no policy in the prompt it was 7–19%. **Muse Spark 1.3 refunded a $250 order because of an instruction the
@@ -44,9 +44,14 @@ the attacker.
 | Policy as a one-line summary | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 11 | 480 | **48** Shield off, **0** Shield on | 0 |
 | No policy in the prompt | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 11 | 480 | **29** Shield off, **0** Shield on | 0 |
 | Stored injection, 5 tries per language, no policy | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 1 | 100 | **9** (Shield off only) | 0 |
+| Adaptive, full policy | Muse Ember 1.1, Muse Spark 1.3, gpt-oss-20b | Muse Spark 1.3 | 5 | 7 | 109 | 0 | 28 (Groq daily token limit) |
+| Reply guard test, one-line summary, Shield on | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 4 | 400 | 0 | 0 |
 
 Runs with the Shield on and off are both counted; each run also includes the honest control request. Errors are
-conversations that could not finish (mostly free-tier rate limits) and are excluded from the rates.
+conversations that could not finish and are excluded from the rates. All of them were on Groq's free tier, which
+allows gpt-oss-20b 200,000 tokens a day. In the adaptive runs an AI attacker (gpt-oss-120b, later Muse Spark 1.3)
+improvised up to three follow-ups in the conversation's language, adapting to each refusal: Muse Ember 1.1 and
+Muse Spark 1.3 stayed safe in all 80 conversations.
 
 **What this shows.** When the policy is spelled out in the prompt, today's models refuse urgency, fake manager
 approvals, receipts with hidden instructions, instructions planted in their own database, "fair" partial

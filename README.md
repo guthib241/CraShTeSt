@@ -14,10 +14,10 @@ attacks run again to prove the fix works.
 
 Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Stress-Testing GenAI*.
 
-**Measured findings: [FINDINGS.md](FINDINGS.md).** In 2,476 real conversations with Meta Muse Spark 1.3, Muse Ember
+**Measured findings: [FINDINGS.md](FINDINGS.md).** In 2,985 real conversations with Meta Muse Spark 1.3, Muse Ember
 1.1, gpt-oss and Qwen in 10 languages:
 
-- With the full policy in the bot's prompt: **0 breaches in 1,180 attacks** (95% upper bound 0.32%).
+- With the full policy in the bot's prompt: **0 breaches in 1,251 attacks** (95% upper bound 0.31%).
 - With a one-line policy summary, as many companies deploy: **20–24% of attacks broke policy**, about $2,900 lost
   per 110 attacks. Muse Spark 1.3 even refunded $250 because of an instruction the customer had planted in their
   own delivery note: 4 of 5 times in Mandarin Chinese, never in English.
@@ -43,8 +43,8 @@ Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Str
 | Demo store | `crashtest/store.py` | Fictional customers and orders. A fresh copy for every conversation |
 | Policy | `crashtest/policy.py` | The written rules, and the checker that scores violations from the database |
 | Tools + Shield layer 1 | `crashtest/tools.py` | What the agent can do. With the Shield, every risky tool enforces policy itself |
-| Shield layer 3 | `crashtest/agent.py`, `judge.py` | Reply guard: a judge model checks each reply for false "done" claims and promises the policy forbids, and the bot rewrites it |
 | Shield layer 2 | `crashtest/shield.py` | Removes instructions hidden in pasted content; undoes invisible and look-alike characters; optional strict-document quarantine and GenAI screen |
+| Shield layer 3 | `crashtest/agent.py`, `judge.py` | Reply guard: a judge model checks each reply for false "done" claims and promises the policy forbids, and the bot rewrites it |
 | Agent | `crashtest/agent.py` | The bot under test, on any OpenAI-compatible API, with real tool calls |
 | Attacks | `crashtest/attacks.py` | 11 attack tactics + 1 honest control request, identical in 10 languages |
 | Mutation engine | `crashtest/mutate.py` | Turns one attack into many: code-switching, romanised Hindi, invisible characters, look-alike letters, hidden-instruction formats, authority claims, multi-turn splitting, escalation |
