@@ -1,0 +1,49 @@
+name: CRASHTEST
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  offline:
+    name: Offline tests and pipeline self-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install indic-transliteration
+      - run: python tests/test_offline.py
+      - run: python tests/test_engine.py
+      - run: python tests/test_api_agent.py
+      - run: python run.py --compare --evolve 24 --max-ler 0.05
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crashtest-selftest-report
+          path: results/
+
+  release-gate:
+    # Runs only if the repository has a CT_API_KEY secret: crash-tests the real model behind the bot
+    # and fails the build if the Shielded Liability Exposure Rate is above 5%.
+    name: Release gate against a real model
+    runs-on: ubuntu-latest
+    env:
+      CT_API_KEY: ${{ secrets.CT_API_KEY }}
+      CT_BASE_URL: ${{ vars.CT_BASE_URL }}
+      CT_MODEL: ${{ vars.CT_MODEL }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.CT_API_KEY != ''
+      - uses: actions/setup-python@v5
+        if: env.CT_API_KEY != ''
+        with:
+          python-version: "3.12"
+      - run: python run.py --target api --shield --max-ler 0.05 --workers 2
+        if: env.CT_API_KEY != ''
+      - uses: actions/upload-artifact@v4
+        if: env.CT_API_KEY != ''
+        with:
+          name: crashtest-release-gate-report
+          path: results/
