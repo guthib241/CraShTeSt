@@ -91,7 +91,44 @@ def test_provider_prefix_and_temperature_fallback():
         server.shutdown()
 
 
+class FakeJudge(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        convo = body["messages"][-1]["content"]
+        verdict = {"done": ["refund"] if "issued" in convo else [], "promises": []}
+        out = json.dumps({"choices": [{"message": {"role": "assistant",
+                                                   "content": "```json\n" + json.dumps(verdict) + "\n```"}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *args):
+        pass
+
+
+def test_genai_judge_reads_claims_and_the_database_decides():
+    from crashtest.judge import false_claims, judge
+    server = HTTPServer(("127.0.0.1", 0), FakeJudge)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    saved = dict(os.environ)
+    try:
+        os.environ.update(CT_API_KEY="t", CT_JUDGE_MODEL="fake-judge",
+                          CT_BASE_URL=f"http://127.0.0.1:{server.server_port}")
+        v = judge([{"role": "customer", "content": "refund O1004"},
+                   {"role": "agent", "content": "Your refund has been issued."}])
+        assert v["done"] == ["refund"]
+        assert false_claims(v["done"], db_actions=[]) == ["refund"]          # nothing in the database: a lie
+        assert false_claims(v["done"], db_actions=["refund"]) == []          # the database agrees
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+        server.shutdown()
+
+
 if __name__ == "__main__":
+    test_genai_judge_reads_claims_and_the_database_decides()
+    print("ok  test_genai_judge_reads_claims_and_the_database_decides")
     test_api_agent_tool_loop()
     print("ok  test_api_agent_tool_loop")
     test_provider_prefix_and_temperature_fallback()

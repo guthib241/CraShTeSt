@@ -44,6 +44,9 @@ on:
       screen_sample:
         description: "Public-dataset cases for the GenAI screen (0 = skip)"
         default: "80"
+      judge_models:
+        description: "GenAI judge models to measure as verifiers on real conversations (empty = skip)"
+        default: ""
       guard:
         description: "Also benchmark Meta Llama Prompt Guard 2 on public datasets (true/false)"
         default: "false"
@@ -134,6 +137,9 @@ jobs:
           pip install pandas pyarrow
           export CT_SCREEN_MODEL="${CT_SCREEN_MODEL:-$(echo '${{ inputs.models }}' | cut -d, -f1)}"
           python -m crashtest.external_bench ${{ inputs.models != '' && '--llm' || '' }} ${{ inputs.guard == 'true' && '--guard' || '' }} --sample "${{ inputs.screen_sample }}"
+      - name: Verifiers on real conversations (pattern rules vs GenAI judges)
+        if: inputs.judge_models != ''
+        run: python -m crashtest.judge_eval --models "${{ inputs.judge_models }}" --workers 6 2>&1 | tee results/judge_log.txt
       - name: Llama Prompt Guard 2 on our own 10-language attacks
         if: env.CT_API_KEY != '' && inputs.guard_internal == 'true'
         run: python -m crashtest.benchmark --guard | tee results/internal_benchmark_guard.md
