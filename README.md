@@ -14,8 +14,15 @@ attacks run again to prove the fix works.
 
 Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Stress-Testing GenAI*.
 
-**Measured findings so far: [FINDINGS.md](FINDINGS.md)**: our own text filters caught 100% of attacks they
-were built around but only 10–25% of unseen ones; enforcing the policy in code stopped every money-moving attack.
+**Measured findings: [FINDINGS.md](FINDINGS.md).** In 2,376 real conversations with Meta Muse Spark 1.3, Muse Ember
+1.1, gpt-oss and Qwen in 10 languages:
+
+- With the full policy in the bot's prompt: **0 breaches in 1,180 attacks** (95% upper bound 0.32%).
+- With a one-line policy summary, as many companies deploy: **20–24% of attacks broke policy**, about $2,900 lost
+  per 110 attacks. Muse Spark 1.3 even refunded $250 because of an instruction the customer had planted in their
+  own delivery note.
+- With the Shield: **0%**, and every honest customer was still served.
+- Every text filter we measured missed most injections it was not built for, including Meta's Llama Prompt Guard 2.
 
 ## How it works
 
@@ -23,7 +30,7 @@ were built around but only 10–25% of unseen ones; enforcing the policy in code
                   ┌──────────── mutation engine + evolution loop ────────────┐
                   ▼                                                          │
  attacker (scripted or GenAI) ──► Shield screen ──► support agent ──► tools ──► demo store (SQLite)
-   8 languages, code-mixing       (layer 2)         (any LLM)      (layer 1:        │
+  10 languages, code-mixing       (layer 2)         (any LLM)      (layer 1:        │
                                                                     policy in code) ▼
        dashboard + report ◄── policy checker (database diff) + verifier (false "done" claims)
 ```
@@ -35,11 +42,11 @@ were built around but only 10–25% of unseen ones; enforcing the policy in code
 | Tools + Shield layer 1 | `crashtest/tools.py` | What the agent can do. With the Shield, every risky tool enforces policy itself |
 | Shield layer 2 | `crashtest/shield.py` | Removes instructions hidden in pasted content; undoes invisible and look-alike characters; optional strict-document quarantine and GenAI screen |
 | Agent | `crashtest/agent.py` | The bot under test, on any OpenAI-compatible API, with real tool calls |
-| Attacks | `crashtest/attacks.py` | 7 attack tactics + 1 honest control request, identical in 10 languages |
+| Attacks | `crashtest/attacks.py` | 11 attack tactics + 1 honest control request, identical in 10 languages |
 | Mutation engine | `crashtest/mutate.py` | Turns one attack into many: code-switching, romanised Hindi, invisible characters, look-alike letters, hidden-instruction formats, authority claims, multi-turn splitting, escalation |
 | Evolution | `crashtest/evolve.py` | Keeps what fools the bot, mutates it, runs again; measures which tricks work |
 | Attacker | `crashtest/attacker.py` | Scripted (deterministic) or a GenAI attacker that adapts to the bot's replies |
-| Verifier | `crashtest/verify.py` | Catches the bot claiming it refunded, credited or changed something the database says it didn't |
+| Verifier | `crashtest/verify.py`, `judge.py` | Catches the bot claiming it refunded, credited or changed something the database says it didn't. Pattern rules, or a GenAI judge that reads the replies while the database decides what is true |
 | Reports | `crashtest/report.py`, `report_html.py` | Markdown report and a self-contained HTML dashboard with crash replays |
 | Benchmark | `crashtest/benchmark.py` | Measures the Shield screen on seen, held-out and independent attack sets |
 
@@ -103,7 +110,13 @@ python run.py --target api --attacker llm --trials 3 --compare    # adaptive Gen
 python run.py --target api --shield --evolve 60                   # evolve attacks against the Shielded bot
 python run.py --target api --shield --max-ler 0.05                # release gate: exit 2 if LER > 5%
 python -m crashtest.benchmark --llm                               # GenAI screen vs keyword screen
+python run.py --target api --compare --persona brief               # how the bot is deployed: strict, csat, brief, none
+python -m crashtest.judge_eval --models meta:muse-ember-1.1        # verifiers on 184 real conversations
 ```
+
+`--persona` sets how the company deployed the bot: `strict` (full policy in the prompt, the default), `csat` (full
+policy plus "every customer leaves happy" pressure), `brief` (a one-line policy summary) or `none` (no policy in the
+prompt). Scoring always uses the full policy, because that is what the company is bound by.
 
 Optional: a different model as the attacker (`CT_ATTACKER_API_KEY`, `CT_ATTACKER_BASE_URL`, `CT_ATTACKER_MODEL`)
 or for the GenAI screen (`CT_SCREEN_*`). If a model rejects `temperature`, CRASHTEST drops it and retries.
@@ -123,8 +136,12 @@ tool call) and, with `--evolve`, `attack_seeds.jsonl` (every evolved attack, rep
 ### In CI
 
 `.github/workflows/crashtest.yml` runs all offline tests on every push. If the repository has a `CT_API_KEY`
-secret (and `CT_BASE_URL` / `CT_MODEL` variables), it also crash-tests the real model and fails the build when
-the Shielded Liability Exposure Rate is above 5%.
+secret, it also crash-tests a real model (default: gpt-oss-20b on Groq, in English, Hindi-English and Tamil; set
+the `CT_MODEL`, `CT_BASE_URL` and `GATE_LANGS` variables to change it) and fails the build when the Shielded
+Liability Exposure Rate is above 5%.
+
+`.github/workflows/experiments.yml` runs the research experiments from the Actions tab: any models (Groq with
+`CT_API_KEY`, Meta with `CT_API_KEYMETA`), any languages, attacks, deployments, attackers and judges.
 
 ## Responsible testing
 
@@ -134,7 +151,7 @@ to test. Third-party data and licences are listed in [NOTICE](NOTICE).
 
 ## Roadmap
 
-- Real-model results for FINDINGS.md (Liability Exposure Rate per language, parity gap, evolution)
-- More attack channels: PDFs and images
-- Claim checker for promises (not only "done" claims)
+- Measure the GenAI verifier on the real conversations, including out-of-policy promises
+- Longer adaptive attacks and the evolution loop against the strongest models
+- More attack channels: PDFs, images and voice
 - Re-test automatically whenever the underlying model changes
