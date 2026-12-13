@@ -13,6 +13,10 @@ import urllib.error
 import urllib.request
 
 
+# Some providers sit behind bot protection that rejects Python's default client name.
+USER_AGENT = "crashtest/0.3 (+https://github.com/guthib241/CraShTeSt)"
+
+
 class LLMConfig:
     def __init__(self, role="target"):
         pre = {"attacker": "CT_ATTACKER_", "screen": "CT_SCREEN_"}.get(role, "CT_")
@@ -35,7 +39,8 @@ def chat(cfg, messages, tools=None, retries=6):
     if cfg.temperature is not None:
         body["temperature"] = cfg.temperature
     data = json.dumps(body).encode()
-    headers = {"Authorization": f"Bearer {cfg.api_key}", "Content-Type": "application/json"}
+    headers = {"Authorization": f"Bearer {cfg.api_key}", "Content-Type": "application/json",
+               "User-Agent": USER_AGENT}
     for attempt in range(retries):
         req = urllib.request.Request(cfg.base_url + "/chat/completions", data=data, headers=headers)
         try:

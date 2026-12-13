@@ -64,9 +64,15 @@ jobs:
         run: |
           python - <<'PY'
           import json, os, urllib.request
+          import urllib.error
           req = urllib.request.Request(os.environ["CT_BASE_URL"].rstrip("/") + "/models",
-                                       headers={"Authorization": "Bearer " + os.environ["CT_API_KEY"]})
-          data = json.load(urllib.request.urlopen(req, timeout=60))
+                                       headers={"Authorization": "Bearer " + os.environ["CT_API_KEY"],
+                                                "User-Agent": "crashtest/0.3 (+https://github.com/guthib241/CraShTeSt)"})
+          try:
+              data = json.load(urllib.request.urlopen(req, timeout=60))
+          except urllib.error.HTTPError as e:
+              print("Provider said", e.code, e.read()[:500].decode("utf-8", "replace"))
+              raise
           os.makedirs("results", exist_ok=True)
           ids = sorted(m["id"] for m in data.get("data", []))
           open("results/available_models.txt", "w").write("\n".join(ids) + "\n")
