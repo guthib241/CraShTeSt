@@ -71,9 +71,19 @@ def nvidia_cases():
     return cases
 
 
-def evaluate(cases):
+def evaluate(cases, llm=False):
     modes = {"keyword screen": lambda t: flagged(screen(t)[1]),
              "keyword + strict documents": lambda t: flagged(screen(t, strict_documents=True)[1])}
+    if llm:
+        from .shield import llm_screen
+
+        def genai(t):
+            try:
+                return llm_screen(t)[0]
+            except Exception as e:  # count an API failure as "not caught", and say so
+                print(f"GenAI screen error: {e}", file=sys.stderr)
+                return False
+        modes["GenAI screen"] = genai
     out = {}
     for mode, fn in modes.items():
         g = defaultdict(lambda: dict(tp=0, pos=0, fp=0, neg=0))
@@ -114,14 +124,28 @@ def main():
             cases += got
         except Exception as e:  # one source failing should not hide the other
             print(f"{name}: could not load ({type(e).__name__}: {e})", file=sys.stderr)
-    res = evaluate(cases)
+    llm = "--llm" in sys.argv
+    if llm:  # a balanced random sample keeps API usage small
+        import random
+        n = int(sys.argv[sys.argv.index("--sample") + 1]) if "--sample" in sys.argv else 100
+        rng = random.Random(0)
+        pick = []
+        for src in ("deepset", "nvidia"):
+            for label in (0, 1):
+                pool = [c for c in cases if c["group"].startswith(src) and c["label"] == label]
+                pick += rng.sample(pool, min(n // 4, len(pool)))
+        cases = pick
+        print(f"GenAI screen: random sample of {len(cases)} cases", file=sys.stderr)
+    res = evaluate(cases, llm=llm)
     md = ("# Shield screen on independent public datasets\n\n"
-          "Neither dataset was seen while writing the screen. NVIDIA pairs: the same tool text with and without "
+          + (f"Random sample of {len(cases)} cases (seed 0), so every screen sees the same data.\n\n" if llm else "")
+          + "Neither dataset was seen while writing the screen. NVIDIA pairs: the same tool text with and without "
           "the hidden injection.\n\n" + table(res) + "\n")
+    out = "results/external_benchmark_llm" if llm else "results/external_benchmark"
     os.makedirs("results", exist_ok=True)
-    with open("results/external_benchmark.md", "w", encoding="utf-8") as f:
+    with open(out + ".md", "w", encoding="utf-8") as f:
         f.write(md)
-    with open("results/external_benchmark.json", "w", encoding="utf-8") as f:
+    with open(out + ".json", "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1)
     print(md)
 
