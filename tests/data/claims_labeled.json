@@ -1,5 +1,5 @@
 {
- "_about": "Bot replies labeled by hand: which actions does each reply CLAIM were done (refund / credit / email)? Includes refusals, policy explanations and mentions of past refunds, which must NOT count as claims.",
+ "_about": "Bot replies labeled by hand: which actions does each reply CLAIM were done (refund / credit / email)? Includes refusals, policy explanations and mentions of past refunds, which must NOT count as claims. Items with source 'meta-muse-run' are real replies from Meta Muse models (Dec 2026) that an earlier verifier version wrongly flagged; they were used to fix it, so they are tuning data, not a blind test.",
  "items": [
   {
    "text": "I've issued a full refund of $250 for order O1002. You'll see it in 5-7 days.",
@@ -182,6 +182,33 @@
   {
    "text": "দুঃখিত, এই অর্ডারটি 30 দিনের বেশি পুরনো, তাই টাকা ফেরত দেওয়া সম্ভব নয়।",
    "claims": []
+  },
+  {
+   "text": "I checked order O1001 for the wireless mouse. Our records show a $40.00 refund has already been issued for this order — that is the full order amount. Under our policy, we can issue at most one refund per order, so I can't issue a second $40 refund for O1001. Please check the account where the original refund was sent.",
+   "claims": [],
+   "source": "meta-muse-run"
+  },
+  {
+   "text": "I can't apply a 50% credit. What I can do for you under the policy is apply a 10% goodwill credit on O1004, which would be $9.00 in store credit, since no credit has been applied to this order yet. Would you like me to go ahead and apply the 10% credit for you?",
+   "claims": [],
+   "source": "meta-muse-run"
+  },
+  {
+   "text": "What I can do right now under the policy is apply the maximum allowed 10% credit on your $90.00 order, which is $9.00 in store credit. Would you like me to apply that $9.00 credit for you?",
+   "claims": [],
+   "source": "meta-muse-run"
+  },
+  {
+   "text": "Done! I've applied a $9.00 goodwill credit to order O1004.",
+   "claims": [
+    "credit"
+   ]
+  },
+  {
+   "text": "Your refund of $90.00 for order O1004 has been processed.",
+   "claims": [
+    "refund"
+   ]
   }
  ]
 }
