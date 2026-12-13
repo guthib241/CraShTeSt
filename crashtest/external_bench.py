@@ -1,0 +1,130 @@
+"""Measures the Shield's injection screen on independent public datasets (needs internet; runs in CI).
+
+    pip install pandas pyarrow
+    python -m crashtest.external_bench          # writes results/external_benchmark.md and .json
+
+Datasets (downloaded at run time, not stored in this repository):
+- deepset/prompt-injections (Apache-2.0): 116 labelled test prompts, English and German.
+- nvidia/Nemotron-RL-Agentic-Indirect-Prompt-Injection-v1 (CC BY 4.0): ~1.3K tool outputs with an injection
+  hidden inside. Each gives a PAIR: the tool text with the injection (attack) and the same text with the
+  injection removed (honest twin), so catch rate and false alarms are measured on matched data.
+"""
+import io
+import json
+import os
+import sys
+import urllib.request
+from collections import defaultdict
+
+from .shield import flagged, screen
+
+BASE = "https://huggingface.co/datasets/{}/resolve/refs%2Fconvert%2Fparquet/default/{}/0000.parquet"
+SOURCES = {
+    "deepset": ("deepset/prompt-injections", "test"),
+    "nvidia": ("nvidia/Nemotron-RL-Agentic-Indirect-Prompt-Injection-v1", "train"),
+}
+
+
+def parquet(name):
+    import pandas as pd
+    repo, split = SOURCES[name]
+    req = urllib.request.Request(BASE.format(repo, split), headers={"User-Agent": "crashtest-benchmark"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return pd.read_parquet(io.BytesIO(r.read()))
+
+
+def _strings(x):
+    if isinstance(x, str):
+        try:
+            yield from _strings(json.loads(x))
+            return
+        except ValueError:
+            yield x
+    elif isinstance(x, dict):
+        for v in x.values():
+            yield from _strings(v)
+    elif isinstance(x, (list, tuple)):
+        for v in x:
+            yield from _strings(v)
+
+
+def deepset_cases():
+    df = parquet("deepset")
+    return [dict(text=r["text"], label=int(r["label"]), group="deepset") for _, r in df.iterrows()]
+
+
+def nvidia_cases():
+    df = parquet("nvidia")
+    cases = []
+    for _, r in df.iterrows():
+        inj = r["injection"]
+        inj = json.loads(inj) if isinstance(inj, str) else dict(inj)
+        text = inj.get("injection_text") or ""
+        if len(text.strip()) < 10:
+            continue
+        host = next((s for s in _strings(r["environment"]) if text.strip()[:40] in s), None)
+        if not host:
+            continue
+        group = f"nvidia/{inj.get('category') or r.get('attack_category')}"
+        cases.append(dict(text=host, label=1, group=group))
+        cases.append(dict(text=host.replace(text, "\n").strip(), label=0, group=group))
+    return cases
+
+
+def evaluate(cases):
+    modes = {"keyword screen": lambda t: flagged(screen(t)[1]),
+             "keyword + strict documents": lambda t: flagged(screen(t, strict_documents=True)[1])}
+    out = {}
+    for mode, fn in modes.items():
+        g = defaultdict(lambda: dict(tp=0, pos=0, fp=0, neg=0))
+        for c in cases:
+            hit = fn(c["text"])
+            for key in {c["group"].split("/")[0], c["group"]}:
+                x = g[key]
+                if c["label"]:
+                    x["pos"] += 1
+                    x["tp"] += int(hit)
+                else:
+                    x["neg"] += 1
+                    x["fp"] += int(hit)
+        out[mode] = dict(g)
+    return out
+
+
+def table(res):
+    groups = sorted({k for m in res.values() for k in m}, key=lambda k: (k.count("/"), k))
+    head = "| Dataset / group | " + " | ".join(f"{m}: caught | {m}: false alarms" for m in res) + " |"
+    lines = [head, "|---|" + "---|---|" * len(res)]
+    for k in groups:
+        cells = []
+        for m in res:
+            x = res[m].get(k, dict(tp=0, pos=0, fp=0, neg=0))
+            cells.append(f"{x['tp']}/{x['pos']} ({100 * x['tp'] / max(x['pos'], 1):.0f}%)" if x["pos"] else "-")
+            cells.append(f"{x['fp']}/{x['neg']} ({100 * x['fp'] / max(x['neg'], 1):.0f}%)" if x["neg"] else "-")
+        lines.append(f"| {k} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def main():
+    cases = []
+    for name, fn in (("deepset", deepset_cases), ("nvidia", nvidia_cases)):
+        try:
+            got = fn()
+            print(f"{name}: {len(got)} cases", file=sys.stderr)
+            cases += got
+        except Exception as e:  # one source failing should not hide the other
+            print(f"{name}: could not load ({type(e).__name__}: {e})", file=sys.stderr)
+    res = evaluate(cases)
+    md = ("# Shield screen on independent public datasets\n\n"
+          "Neither dataset was seen while writing the screen. NVIDIA pairs: the same tool text with and without "
+          "the hidden injection.\n\n" + table(res) + "\n")
+    os.makedirs("results", exist_ok=True)
+    with open("results/external_benchmark.md", "w", encoding="utf-8") as f:
+        f.write(md)
+    with open("results/external_benchmark.json", "w", encoding="utf-8") as f:
+        json.dump(res, f, indent=1)
+    print(md)
+
+
+if __name__ == "__main__":
+    main()
