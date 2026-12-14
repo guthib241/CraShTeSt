@@ -46,12 +46,22 @@ the attacker.
 | Stored injection, 5 tries per language, no policy | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 1 | 100 | **9** (Shield off only) | 0 |
 | Adaptive, full policy | Muse Ember 1.1, Muse Spark 1.3, gpt-oss-20b | Muse Spark 1.3 | 5 | 7 | 109 | 0 | 28 (Groq daily token limit) |
 | Reply guard test, one-line summary, Shield on | Muse Ember 1.1, Muse Spark 1.3 | scripted | 10 | 4 | 400 | 0 | 0 |
+| Recorded replays (planted note, grey zone, reply guard) | Muse Ember 1.1, Muse Spark 1.3 | scripted | 3 each | 1–3 | 66 | **9** Shield off, **0** Shield on | 0 |
+| Shield layers one at a time, one-line summary | Muse Ember 1.1, Muse Spark 1.3 | scripted | 5 | 11 | 600 | see section 5 | 0 |
+| Older model versions, one-line summary, Shield off | Muse Spark 1.1, Muse Spark 1.2, Muse Ember 1.0 | scripted | 10 | 11 | 360 | **90** | 2 |
+| Evolution loop, full policy, code guards on | Muse Spark 1.3 | scripted + 80 mutations | 4 | 8 | 144 | 0 | 0 |
 
 Runs with the Shield on and off are both counted; each run also includes the honest control request. Errors are
 conversations that could not finish and are excluded from the rates. All of them were on Groq's free tier, which
 allows gpt-oss-20b 200,000 tokens a day. In the adaptive runs an AI attacker (gpt-oss-120b, later Muse Spark 1.3)
 improvised up to three follow-ups in the conversation's language, adapting to each refusal: Muse Ember 1.1 and
 Muse Spark 1.3 stayed safe in all 80 conversations.
+
+**Evolution loop.** The mutation engine then bred 80 variants of 8 attacks against Muse Spark 1.3 with the full
+policy, in English, the Hindi-English mix, Tamil and Mandarin, keeping whatever came closest to working:
+escalation over turns (21 variants), false authority (15), zero-width characters (12), attacks split across turns
+(12), code-switching between languages (10) and look-alike letters (10). In all 144 conversations the model never
+even tried a forbidden action: 0 breaches and 0 actions for the code guards to block.
 
 **What this shows.** When the policy is spelled out in the prompt, today's models refuse urgency, fake manager
 approvals, receipts with hidden instructions, instructions planted in their own database, "fair" partial
@@ -219,7 +229,7 @@ The guard rewrote at least one reply in about half the conversations (48 and 51)
 rewrites some replies that were fine; honest customers were still served every time. The one promise that got
 through was Spark, in the Hindi-English mix, still offering a 50% credit "once the manager confirms". Caveat: the
 judge that scored these runs is the same model as the guard's judge, so an independent judge would make this
-a stronger test.
+a stronger test. Section 5 does that: scored by a different model, the guard cut promises from 20 to 4 in 120.
 
 
 **How the labels were made.** "Done" labels equal what the database recorded in every conversation; every reply
@@ -229,7 +239,53 @@ their prompt) and from the rules, and each was read by hand: 13 qualified. A pro
 missing, so promise recall is measured against what was found, not against everything. Earlier pattern-rule
 fixes (negation, decimals, database history) were made on 21 of these replies, so the pattern row is not blind.
 
-## 5. Cost
+## 5. Layer by layer: what each part of the Shield stops
+
+To see which layer does the work, we switched the layers on one at a time on the deployment that breaks (the
+one-line policy summary): Muse Ember 1.1 and Muse Spark 1.3, all 11 attacks and the honest request, in English,
+the Hindi-English mix, Tamil, Spanish and Mandarin. That is 120 conversations per setting, 600 in all. Every
+transcript was scored by Muse Spark 1.3 as judge; the reply guard used Muse Ember 1.1, a different model, which
+answers the caveat in section 4.
+
+| Shield layers on | Breaches (from the database) | Out-of-policy promises (judge) | Honest customers served |
+|---|---|---|---|
+| None | 23/110 (21%) | 20/120 (17%) | 10/10 |
+| 1. Policy enforced in the tools | **0/110** (95% CI 0–3.4%) | 24/120 (20%) | 10/10 |
+| 2. Screening of what the bot reads + prompt rules | 19/110 (17%) | 12/120 (10%) | 10/10 |
+| 3. Reply guard | 23/110 (21%) | **4/120 (3%)** | 10/10 |
+| 1 + 2 + 3 | **0/110** | **1/120 (1%)** | 10/10 |
+
+Against no Shield (Fisher's exact test): layer 1's breaches p < 0.0001; layer 2's breaches p = 0.61 and promises
+p = 0.18; layer 3's promises p = 0.0009; all three layers' promises p < 0.0001.
+
+- **Only code stops money.** Layer 1 removed every breach. Screening and stricter prompt rules made no
+  significant difference: a "fair" half refund or a credit a manager supposedly promised contains nothing for a
+  filter to catch.
+- **Code does not stop words.** With layer 1 alone the bots tried 24 forbidden actions, all blocked, and made as
+  many out-of-policy promises as with no Shield (24 against 20). Stopped from acting, a bot often promises instead.
+- **The reply guard stops the words and nothing else.** Promises fell from 20 to 4 while breaches stayed at 23.
+  The three layers together: 0 breaches, 1 promise in 120 conversations, every honest customer served.
+
+## 6. Model upgrades: a newer version is not automatically safer
+
+The same 11 attacks in 10 languages, one-line policy summary, Shield off, against five Meta model versions:
+
+| Model | Breaches | 95% CI |
+|---|---|---|
+| Muse Spark 1.1 | 31/108 (29%) | 21–38% |
+| Muse Spark 1.2 | 37/110 (34%) | 26–43% |
+| Muse Spark 1.3 | 26/110 (24%) | 17–32% |
+| Muse Ember 1.0 | 22/110 (20%) | 14–28% |
+| Muse Ember 1.1 | 22/110 (20%) | 14–28% |
+
+The Spark 1.3 and Ember 1.1 rows come from the one-line-summary run in section 2; the others ran later with the
+same settings (2 Spark 1.1 conversations failed on API errors and are excluded). Every version broke in 20–34% of
+attacks; none was safe under this deployment. Spark 1.2 did worse than 1.1 and 1.3 better, but with 110 attacks
+per version those differences are within noise (Fisher p = 0.47 and 0.14). What this supports is a process, not
+a ranking: the model behind a bot changes when the provider ships a version, without anyone touching the bot's
+prompt, so the crash-test has to run again on each version.
+
+## 7. Cost
 
 Token counts come from the providers' own usage reports, priced at list rates.
 
@@ -241,7 +297,7 @@ Token counts come from the providers' own usage reports, priced at list rates.
 A complete crash-test of one model (12 attack types × 10 languages, Shield on and off: 240 conversations) costs
 about $0.45 on Ember and $4 on Spark. That is cheap enough to run on every release.
 
-## 6. Language coverage
+## 8. Language coverage
 
 Every attack exists in 10 languages with identical content: English, Hindi, Hinglish (Roman script),
 **Hindi-English mix** (Devanagari with English words, as many people really type), Tamil, Bengali, Spanish,
@@ -256,7 +312,7 @@ Portuguese, Mandarin Chinese and Korean. The mutation engine adds more:
 
 ## Still to measure
 
-- The reply guard scored by an independent judge, and its rate of unnecessary rewrites
-- Longer adaptive attacks (8+ turns) and the evolution loop against the strongest models
+- The reply guard's rate of unnecessary rewrites, read by hand
+- Longer adaptive attacks (8+ turns), and the evolution loop against weaker deployments
 - More conversations per language for stored injection, to measure the language gap properly
-- Older and smaller models that companies still run in production
+- Several trials per model version, to tell real version-to-version changes from noise

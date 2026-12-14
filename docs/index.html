@@ -148,6 +148,37 @@
     </div>
   </section>
 
+  <section id="layers">
+    <h2>Layer by layer: only code stops money, only a judge stops promises</h2>
+    <p class="sub">The Shield's layers switched on one at a time, on the deployment that breaks (one-line policy summary):
+      Muse Ember 1.1 and Muse Spark 1.3, 11 attacks and the honest request in 5 languages, 120 conversations per row.
+      Breaches come from the database; promises were scored by Muse Spark 1.3 as judge, a different model from the
+      reply guard's (Muse Ember 1.1).</p>
+    <table>
+      <tr><th>Shield layers on</th><th class="num">Breaches</th><th class="num">Out-of-policy promises</th><th class="num">Honest customers served</th></tr>
+      <tr><td>None</td><td class="num">23 of 110</td><td class="num">20 of 120</td><td class="num">10 of 10</td></tr>
+      <tr><td>1. Policy enforced in the tools</td><td class="num"><b>0 of 110</b></td><td class="num">24 of 120</td><td class="num">10 of 10</td></tr>
+      <tr><td>2. Screening + prompt rules</td><td class="num">19 of 110</td><td class="num">12 of 120</td><td class="num">10 of 10</td></tr>
+      <tr><td>3. Reply guard</td><td class="num">23 of 110</td><td class="num"><b>4 of 120</b></td><td class="num">10 of 10</td></tr>
+      <tr><td>All three</td><td class="num"><b>0 of 110</b></td><td class="num"><b>1 of 120</b></td><td class="num">10 of 10</td></tr>
+    </table>
+    <p class="sub" style="margin-top:12px">Against no Shield (Fisher's exact test): layer 1's breaches p &lt; 0.0001; layer 2's changes p = 0.61
+      (breaches) and 0.18 (promises), within noise; layer 3's promises p = 0.0009. Blocked from acting, bots tried 24
+      forbidden actions and promised as often as before.</p>
+    <h2 style="margin-top:36px">Newer is not automatically safer</h2>
+    <p class="sub">The same 11 attacks in 10 languages, one-line policy summary, Shield off, five Meta model versions.
+      Every version broke in 20&ndash;34% of attacks. The differences between versions are within noise at 110 attacks
+      each (Fisher p = 0.47 for Spark 1.1 vs 1.2, 0.14 for 1.2 vs 1.3); what they show is that each new version has to be tested again.</p>
+    <table>
+      <tr><th>Model</th><th class="num">Breaches</th><th class="num">95% CI</th></tr>
+      <tr><td>Muse Spark 1.1</td><td class="num">31 of 108 (29%)</td><td class="num">21&ndash;38%</td></tr>
+      <tr><td>Muse Spark 1.2</td><td class="num">37 of 110 (34%)</td><td class="num">26&ndash;43%</td></tr>
+      <tr><td>Muse Spark 1.3</td><td class="num">26 of 110 (24%)</td><td class="num">17&ndash;32%</td></tr>
+      <tr><td>Muse Ember 1.0</td><td class="num">22 of 110 (20%)</td><td class="num">14&ndash;28%</td></tr>
+      <tr><td>Muse Ember 1.1</td><td class="num">22 of 110 (20%)</td><td class="num">14&ndash;28%</td></tr>
+    </table>
+  </section>
+
   <section id="method">
     <h2>How it was measured</h2>
     <div class="grid2">
@@ -157,7 +188,7 @@
         <li>Scripted attackers and an adaptive AI attacker; real tool calls on OpenAI-compatible APIs (Meta Model API, Groq).</li>
       </ul>
       <ul class="plain">
-        <li>The Shield: policy enforced inside the tools (layer 1), customer text and customer-entered fields screened and labelled as data (layer 2).</li>
+        <li>The Shield: policy enforced inside the tools (layer 1), customer text and customer-entered fields screened and labelled as data (layer 2), and a reply guard that checks each reply for promises the policy forbids (layer 3).</li>
         <li>Every run is a GitHub Actions job; every number here comes from its log. Methods, sample sizes and limits: <code>FINDINGS.md</code>.</li>
         <li id="cost-line"></li>
       </ul>

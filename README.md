@@ -26,6 +26,11 @@ Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Str
   chats. The Shield's reply guard, a small GenAI judge that checks each reply before the customer sees it,
   cut that to 0–1%.
 - Every text filter we measured missed most injections it was not built for, including Meta's Llama Prompt Guard 2.
+- Switching the Shield's layers on one at a time: **only the code guards stopped breaches** (23 → 0 in 110 attacks;
+  screening and prompt rules: 23 → 19, within noise), and **only the reply guard stopped promises** (20 → 4 in 120,
+  scored by an independent judge). All three: 0 breaches, 1 promise, every honest customer served.
+- Five Meta model versions under the one-line summary all broke in **20–34%** of attacks: a newer version is not
+  automatically safer, so the gate re-runs on every model change.
 
 ## How it works
 
