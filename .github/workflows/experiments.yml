@@ -8,6 +8,9 @@ name: CRASHTEST experiments
 on:
   workflow_dispatch:
     inputs:
+      benchmark:
+        description: "Also re-run the Shield screen on the public injection datasets (costs an extra job)"
+        default: "false"
       models:
         description: "Comma-separated model names; meta:<model> uses the Meta key (empty = only list models)"
         default: ""
@@ -72,7 +75,9 @@ on:
 jobs:
   external-benchmark:
     name: Shield screen on independent public datasets
+    if: inputs.benchmark == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -89,8 +94,11 @@ jobs:
   real-model:
     name: Crash-test real models
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    # Every experiment so far finished within an hour; a run that hangs on a rate limit stops here instead of at
+    # GitHub's 6-hour limit, and no single API call waits longer than CT_MAX_WAIT seconds in total.
+    timeout-minutes: 90
     env:
+      CT_MAX_WAIT: "600"
       CT_API_KEY: ${{ secrets.CT_API_KEY }}
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
       GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
