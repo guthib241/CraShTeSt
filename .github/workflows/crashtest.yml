@@ -6,6 +6,16 @@ on:
     paths-ignore: ["**.md", "docs/**", "tests/data/real_conversations.json"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      model:
+        description: "Model behind the bot (e.g. meta:muse-ember-1.1). Empty: the repository default"
+        default: ""
+      shield:
+        description: "Run the bot with the Shield (true) or as deployed without it (false)"
+        default: "true"
+      persona:
+        description: "Bot prompt: strict, csat, brief or none. Empty: strict"
+        default: ""
 
 jobs:
   offline:
@@ -33,6 +43,7 @@ jobs:
     # Like a real team's gate: on pull requests and on demand, not on every push (it takes 10+ minutes).
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     concurrency:
       group: release-gate-${{ github.ref }}
       cancel-in-progress: true
@@ -40,8 +51,13 @@ jobs:
     env:
       CT_API_KEY: ${{ secrets.CT_API_KEY }}
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
-      CT_MODEL: ${{ vars.CT_MODEL || 'openai/gpt-oss-20b' }}
+      CT_MODEL: ${{ inputs.model || vars.CT_MODEL || 'openai/gpt-oss-20b' }}
+      META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       GATE_LANGS: ${{ vars.GATE_LANGS || 'en,hi-en,ta' }}
+      GATE_SHIELD: ${{ inputs.shield != 'false' && '--shield' || '' }}
+      GATE_PERSONA: ${{ inputs.persona }}
+      # Fail on an exhausted free-tier quota instead of waiting for hours (the gate is then inconclusive).
+      CT_MAX_WAIT: "120"
     steps:
       - uses: actions/checkout@v4
         if: env.CT_API_KEY != ''
@@ -49,7 +65,7 @@ jobs:
         if: env.CT_API_KEY != ''
         with:
           python-version: "3.12"
-      - run: python run.py --target api --shield --max-ler 0.05 --workers 2 --langs "$GATE_LANGS"
+      - run: python run.py --target api $GATE_SHIELD --max-ler 0.05 --workers 2 --langs "$GATE_LANGS" ${GATE_PERSONA:+--persona $GATE_PERSONA}
         if: env.CT_API_KEY != ''
       - uses: actions/upload-artifact@v4
         if: env.CT_API_KEY != ''

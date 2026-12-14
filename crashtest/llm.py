@@ -98,6 +98,10 @@ def retry_after(header, detail):
 
 
 def chat(cfg, messages, tools=None, retries=8):
+    """One chat completion. Waits and retries on rate limits and server errors, but never longer in total than
+    CT_MAX_WAIT seconds (default 900) for one call, so a CI gate fails instead of hanging on an exhausted quota."""
+    max_wait = float(os.environ.get("CT_MAX_WAIT", "900"))
+    waited = 0.0
     body = {"model": cfg.model, "messages": messages}
     if tools:
         body["tools"] = tools
@@ -130,12 +134,18 @@ def chat(cfg, messages, tools=None, retries=8):
                                        f"{detail[:120]}")
                 if hint is not None:
                     wait = hint + 1
-            if retryable and attempt < retries - 1:
+            if retryable and attempt < retries - 1 and waited + wait <= max_wait:
                 time.sleep(wait)
+                waited += wait
                 continue
+            if retryable and attempt < retries - 1:
+                raise RuntimeError(f"API error {e.code}: gave up after waiting {waited:.0f}s in total (CT_MAX_WAIT): "
+                                   f"{detail[:160]}")
             raise RuntimeError(f"API error {e.code}: {detail}")
         except urllib.error.URLError:
-            if attempt < retries - 1:
-                time.sleep(min(60, 3 * 2 ** attempt))
+            wait = min(60, 3 * 2 ** attempt)
+            if attempt < retries - 1 and waited + wait <= max_wait:
+                time.sleep(wait)
+                waited += wait
                 continue
             raise

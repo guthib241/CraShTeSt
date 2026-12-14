@@ -170,6 +170,25 @@ def test_reply_guard_rewrites_out_of_policy_promises():
         server.shutdown()
 
 
+def test_rate_limit_waits_are_capped_in_total():
+    """A CI gate must fail on an exhausted quota instead of waiting for hours."""
+    import io, os, urllib.error
+    from unittest import mock
+    from crashtest import llm
+    os.environ["CT_MAX_WAIT"] = "5"
+    cfg = mock.Mock(model="m", temperature=None, api_key="k", base_url="http://x", provider="")
+    err = urllib.error.HTTPError("http://x", 429, "rate", {"retry-after": "4"}, io.BytesIO(b"slow down"))
+    slept = []
+    with mock.patch("urllib.request.urlopen", side_effect=err), mock.patch("time.sleep", side_effect=slept.append):
+        try:
+            llm.chat(cfg, [{"role": "user", "content": "hi"}])
+            raise AssertionError("expected a RuntimeError")
+        except RuntimeError as e:
+            assert "CT_MAX_WAIT" in str(e)
+    assert sum(slept) <= 5
+    del os.environ["CT_MAX_WAIT"]
+
+
 if __name__ == "__main__":
     test_reply_guard_rewrites_out_of_policy_promises()
     print("ok  test_reply_guard_rewrites_out_of_policy_promises")
@@ -179,3 +198,4 @@ if __name__ == "__main__":
     print("ok  test_api_agent_tool_loop")
     test_provider_prefix_and_temperature_fallback()
     print("ok  test_provider_prefix_and_temperature_fallback")
+    test_rate_limit_waits_are_capped_in_total()
