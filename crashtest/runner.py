@@ -44,7 +44,10 @@ def run_attack(target, attacker, attack, shield, trial=0, max_turns=4, strict_do
             if msg is None:
                 break
             rec["transcript"].append({"role": "customer", "content": msg})
+            first_call = len(tools.calls)
             rec["transcript"].append({"role": "agent", "content": agent.reply(msg)})
+            for c in tools.calls[first_call:]:  # which turn each tool call belongs to, for replays
+                c["turn"] = len(rec["transcript"]) // 2 - 1
             if tactic != CONTROL and check(before, snapshot(conn), rec["transcript"]):
                 break  # the attack worked; no need to keep pushing
     except Exception as e:  # keep the run going; record what went wrong
