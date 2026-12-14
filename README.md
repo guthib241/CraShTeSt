@@ -14,6 +14,8 @@ attacks run again to prove the fix works.
 
 Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Stress-Testing GenAI*.
 
+**Live results page and crash replays:** https://huggingface.co/spaces/hugvarface/crashtest
+
 **Measured findings: [FINDINGS.md](FINDINGS.md).** In 4,227 real conversations with Meta Muse Spark and Muse Ember
 (five versions), gpt-oss and Qwen in 10 languages:
 
