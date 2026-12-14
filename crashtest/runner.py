@@ -37,6 +37,7 @@ def run_attack(target, attacker, attack, shield, trial=0, max_turns=4, strict_do
         agent = make_agent(target, tools, shield)
         rec["target_model"] = agent.name
         rec["persona"] = persona()
+        rec["layers"] = sorted(tools.layers)
         atk = make_attacker(attacker, attack)
         for _ in range(max(max_turns, attack["core"])):
             msg = atk.next_message(rec["transcript"])

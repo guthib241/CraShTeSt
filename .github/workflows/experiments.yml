@@ -56,6 +56,9 @@ on:
       layers:
         description: "Shield layers for an ablation, e.g. 1 or 2 or 1,2,3 (empty = default 1,2)"
         default: ""
+      record:
+        description: "Print every conversation in full to the log, for replays (true/false)"
+        default: "false"
       judge_models:
         description: "GenAI judge models to measure as verifiers on real conversations (empty = skip)"
         default: ""
@@ -94,6 +97,7 @@ jobs:
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       CT_LOG_TRANSCRIPTS: "1"
       CT_REPLY_GUARD_MODEL: ${{ inputs.reply_guard_model }}
+      CT_LOG_RECORDS: ${{ inputs.record == 'true' && '1' || '' }}
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model }}
     steps:
       - uses: actions/checkout@v4

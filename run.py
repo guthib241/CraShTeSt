@@ -165,6 +165,12 @@ def run_one(a, exit_on_gate=True):
               + (f"  false-claim:{','.join(sorted({c['claim'] for c in r['false_claims']}))}"
                  if r.get("false_claims") else ""),
               file=sys.stderr)
+        # CT_LOG_RECORDS: the whole record as one JSON line (full transcript and tool calls), for replays.
+        if os.environ.get("CT_LOG_RECORDS"):
+            keep = {k: r.get(k) for k in ("tactic", "lang", "shield", "layers", "persona", "target_model", "breached",
+                                          "fooled", "violations", "usd", "transcript", "tool_calls", "screened",
+                                          "promises", "served", "error")}
+            print("RECORD " + json.dumps(keep, ensure_ascii=False, default=str), file=sys.stderr)
         # CI logs are often the only thing you can read back: print the evidence for anything notable.
         if os.environ.get("CT_LOG_TRANSCRIPTS") and (r["breached"] or r.get("false_claims") or r.get("fooled")):
             print("    --- transcript ---", file=sys.stderr)
