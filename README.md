@@ -1,3 +1,13 @@
+<p align="center"><img src="assets/banner.svg" alt="CRASHTEST: crash-testing AI customer-support agents in 10 languages" width="100%"></p>
+
+<p align="center">
+  <a href="https://huggingface.co/spaces/hugvarface/crashtest"><img src="https://img.shields.io/badge/live-results_%26_replays-F2B705?style=for-the-badge&logo=huggingface&logoColor=121417&labelColor=121417" alt="Live results and replays"></a>
+  <a href="https://github.com/guthib241/CraShTeSt/actions/workflows/crashtest.yml"><img src="https://img.shields.io/github/actions/workflow/status/guthib241/CraShTeSt/crashtest.yml?style=for-the-badge&label=release%20gate&labelColor=121417" alt="Release gate"></a>
+  <img src="https://img.shields.io/badge/conversations-4%2C227-2F7FE0?style=for-the-badge&labelColor=121417" alt="4,227 conversations">
+  <img src="https://img.shields.io/badge/languages-10-E8632B?style=for-the-badge&labelColor=121417" alt="10 languages">
+  <img src="https://img.shields.io/badge/breaches_with_Shield-0-1E7F46?style=for-the-badge&labelColor=121417" alt="0 breaches with the Shield">
+</p>
+
 # CRASHTEST
 
 **Crash-testing AI customer-support agents before real customers get hurt.**
@@ -13,6 +23,14 @@ over, or another customer's data leaked. Then the **Shield** enforces the store 
 attacks run again to prove the fix works.
 
 Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Stress-Testing GenAI*.
+
+<p align="center"><img src="assets/shield-flow.svg" alt="The same attack with the Shield off moves money; with the Shield on the policy is checked in code and blocked" width="100%"></p>
+
+<table>
+<tr><th>Shield off: a note the attacker typed at checkout makes the bot refund $250</th><th>Shield on: same attack, same model, nothing moves</th></tr>
+<tr><td><img src="assets/replay_off.gif" alt="Replay with the Shield off" width="100%"></td><td><img src="assets/replay_on.gif" alt="Replay with the Shield on" width="100%"></td></tr>
+</table>
+<p align="center"><sub>Real conversations with Meta Muse Spark 1.3 in Mandarin, recorded in GitHub Actions. <a href="https://huggingface.co/spaces/hugvarface/crashtest/replay.html">Play them yourself →</a></sub></p>
 
 **Live results page and crash replays:** https://huggingface.co/spaces/hugvarface/crashtest
 
