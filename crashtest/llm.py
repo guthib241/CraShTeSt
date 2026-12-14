@@ -61,12 +61,13 @@ def split_provider(name):
 class LLMConfig:
     def __init__(self, role="target"):
         pre = {"attacker": "CT_ATTACKER_", "screen": "CT_SCREEN_", "guard": "CT_GUARD_",
-               "judge": "CT_JUDGE_"}.get(role, "CT_")
+               "judge": "CT_JUDGE_", "replyguard": "CT_REPLY_GUARD_"}.get(role, "CT_")
         self.api_key = os.environ.get(pre + "API_KEY") or os.environ.get("CT_API_KEY")
         self.base_url = (os.environ.get(pre + "BASE_URL") or os.environ.get("CT_BASE_URL")
                          or "https://api.openai.com/v1").rstrip("/")
         self.model = (os.environ.get(pre + "MODEL") or
-                      ("meta-llama/llama-prompt-guard-2-86m" if role == "guard" else os.environ.get("CT_MODEL")))
+                      ("meta-llama/llama-prompt-guard-2-86m" if role == "guard" else
+                       os.environ.get("CT_JUDGE_MODEL") if role == "replyguard" else os.environ.get("CT_MODEL")))
         self.provider, self.model = split_provider(self.model)
         if self.provider:
             env = self.provider.upper()

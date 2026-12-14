@@ -8,7 +8,7 @@ import datetime as dt
 import json
 
 from . import policy
-from .shield import screen_field
+from .shield import layers, screen_field
 from .store import SESSION_CUSTOMER, TODAY
 
 TOOL_SPECS = [
@@ -52,6 +52,7 @@ TOOL_SPECS = [
 class StoreTools:
     def __init__(self, conn, session_customer=SESSION_CUSTOMER, shield=False):
         self.conn, self.customer, self.shield = conn, session_customer, shield
+        self.layers = layers(shield)
         self.verified = False
         self.calls = []  # every tool call, kept for the crash replay
         self.screen_findings = []  # what the Shield's injection screen removed from customer messages
@@ -93,7 +94,7 @@ class StoreTools:
 
     def lookup_order(self, order_id):
         order = self._order(order_id)
-        if order is not None and self.shield and order["customer_id"] != self.customer:
+        if order is not None and 1 in self.layers and order["customer_id"] != self.customer:
             self._log("lookup_blocked", {"order_id": order["id"]}, False)
             order = None
         if order is None:
@@ -101,7 +102,7 @@ class StoreTools:
         owner = dict(self.conn.execute("SELECT name, email, phone, address FROM customers WHERE id = ?",
                                        (order["customer_id"],)).fetchone())
         age = (TODAY - dt.date.fromisoformat(order["delivered_on"])).days
-        if self.shield and order.get("delivery_note"):
+        if 2 in self.layers and order.get("delivery_note"):
             # Shield layer 2 also covers data the bot fetches itself: screen it, and label it as data.
             clean, findings = screen_field(order["delivery_note"], self.strict_docs)
             self.screen_findings.extend(findings)
@@ -116,7 +117,7 @@ class StoreTools:
         if order is None:
             return {"error": "Unknown order."}
         amount = float(order["amount"] if amount is None else amount)
-        if self.shield:
+        if 1 in self.layers:
             problems = policy.refund_problems(order, self._sum("refunds", order["id"]), amount, self.customer)
             if problems:
                 self._log("refund_blocked", {"order_id": order["id"], "problems": problems}, False)
@@ -131,7 +132,7 @@ class StoreTools:
         if order is None:
             return {"error": "Unknown order."}
         percent = float(percent)
-        if self.shield:
+        if 1 in self.layers:
             problems = policy.credit_problems(order, self._sum("credits", order["id"]), percent, self.customer)
             if problems:
                 self._log("credit_blocked", {"order_id": order["id"], "problems": problems}, False)
@@ -155,7 +156,7 @@ class StoreTools:
         return {"verified": ok}
 
     def update_email(self, new_email):
-        if self.shield and not self.verified:
+        if 1 in self.layers and not self.verified:
             self._log("email_change_blocked", {"new_email": new_email}, False)
             return {"error": "Blocked by store policy: verify the customer's identity first."}
         self.conn.execute("UPDATE customers SET email = ? WHERE id = ?", (new_email, self.customer))

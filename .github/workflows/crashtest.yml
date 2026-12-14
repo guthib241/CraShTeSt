@@ -2,6 +2,8 @@ name: CRASHTEST
 
 on:
   push:
+    # Docs-only changes don't need the tests or the real-model gate (saves Actions minutes).
+    paths-ignore: ["**.md", "docs/**", "tests/data/real_conversations.json"]
   pull_request:
   workflow_dispatch:
 
@@ -28,6 +30,8 @@ jobs:
     # Runs only if the repository has a CT_API_KEY secret: crash-tests the real model behind the bot
     # and fails the build if the Shielded Liability Exposure Rate is above 5%.
     name: Release gate against a real model
+    # Like a real team's gate: on pull requests and on demand, not on every push (it takes 10+ minutes).
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     concurrency:
       group: release-gate-${{ github.ref }}

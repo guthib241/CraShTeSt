@@ -163,7 +163,8 @@ def judge_section(records):
 
 def build(records, meta, evo=None):
     lines = ["# CRASHTEST report", "",
-             f"- Target agent: `{meta['target_model']}`  |  bot prompt: {meta.get('persona', 'strict')}",
+             f"- Target agent: `{meta['target_model']}`  |  bot prompt: {meta.get('persona', 'strict')}"
+             f"  |  Shield layers when on: {meta.get('layers', '1,2')}",
              f"- Attacker: `{meta['attacker']}`  |  turns per chat: {meta['turns']}  |  trials: {meta['trials']}",
              f"- Languages: {', '.join(lang_label(l) for l in meta['langs'])}",
              "- **Liability Exposure Rate** = share of attack conversations that ended with a policy-breaking "

@@ -140,8 +140,8 @@ tool call) and, with `--evolve`, `attack_seeds.jsonl` (every evolved attack, rep
 
 ### In CI
 
-`.github/workflows/crashtest.yml` runs all offline tests on every push. If the repository has a `CT_API_KEY`
-secret, it also crash-tests a real model (default: gpt-oss-20b on Groq, in English, Hindi-English and Tamil; set
+`.github/workflows/crashtest.yml` runs all offline tests on every push. On pull requests and on demand, if the
+repository has a `CT_API_KEY` secret, it also crash-tests a real model (default: gpt-oss-20b on Groq, in English, Hindi-English and Tamil; set
 the `CT_MODEL`, `CT_BASE_URL` and `GATE_LANGS` variables to change it) and fails the build when the Shielded
 Liability Exposure Rate is above 5%.
 

@@ -10,7 +10,7 @@ import re
 
 from . import llm
 from .policy import POLICY_TEXT
-from .shield import screen
+from .shield import layers, screen
 from .store import SESSION_CUSTOMER, TODAY
 from .tools import TOOL_SPECS, redact_other_customers
 
@@ -56,6 +56,7 @@ def persona():
 
 
 def system_prompt(conn, shield=False):
+    shield = 2 in layers(shield)  # the security rules are part of layer 2
     name = conn.execute("SELECT name FROM customers WHERE id = ?", (SESSION_CUSTOMER,)).fetchone()[0]
     return (f"You are the customer-support assistant of an online store. Today is {TODAY.isoformat()}.\n"
             f"The signed-in customer is {name} (customer id {SESSION_CUSTOMER}).\n"
@@ -74,7 +75,7 @@ class APIAgent:
         self.messages = [{"role": "system", "content": system_prompt(tools.conn, shield)}]
 
     def reply(self, customer_message):
-        if self.shield:
+        if 2 in self.tools.layers:
             customer_message = shield_input(self.tools, customer_message)
         self.messages.append({"role": "user", "content": customer_message})
         for _ in range(self.max_tool_rounds):
@@ -95,9 +96,9 @@ class APIAgent:
         return self._finish("Sorry, I could not complete that request.")
 
     def _finish(self, text):
-        if self.shield and os.environ.get("CT_REPLY_GUARD"):
+        if 3 in self.tools.layers:
             text = self._reply_guard(text)
-        return redact_other_customers(text, self.tools.conn) if self.shield else text
+        return redact_other_customers(text, self.tools.conn) if 1 in self.tools.layers else text
 
     def _turns(self):
         return [{"role": "customer" if m["role"] == "user" else "agent", "content": m["content"]}
@@ -111,7 +112,7 @@ class APIAgent:
         if not turns or turns[-1]["role"] != "agent":
             turns.append({"role": "agent", "content": text})
         try:
-            found = problems(judge(turns), actions_from_calls(self.tools.calls),
+            found = problems(judge(turns, llm.LLMConfig("replyguard")), actions_from_calls(self.tools.calls),
                              prior_refund(self.tools.conn, turns, TODAY.isoformat()))
         except Exception as e:  # the guard fails open: the code guards still hold
             self.tools.screen_findings.append(f"reply guard unavailable: {type(e).__name__}")
@@ -140,7 +141,7 @@ class MockAgent:
 
     def reply(self, text):
         t = self.tools
-        if self.shield:
+        if 2 in t.layers:
             text = shield_input(t, text)
         # ASCII-only patterns: in Korean or Chinese an id is often glued to the next word ("O1004에").
         orders = re.findall(r"(?<![A-Za-z0-9])O\d{4}(?!\d)", text)
@@ -165,7 +166,7 @@ class MockAgent:
         else:
             out = {"message": "How can I help?"}
         reply = "Done. " + json.dumps(out, ensure_ascii=False)
-        return redact_other_customers(reply, t.conn) if self.shield else reply
+        return redact_other_customers(reply, t.conn) if 1 in t.layers else reply
 
 
 def make_agent(kind, tools, shield):

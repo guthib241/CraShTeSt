@@ -50,6 +50,12 @@ on:
       reply_guard:
         description: "Shield layer 3: the judge checks each reply before the customer sees it (true/false)"
         default: "false"
+      reply_guard_model:
+        description: "Judge model for the reply guard (empty = same as score_judge)"
+        default: ""
+      layers:
+        description: "Shield layers for an ablation, e.g. 1 or 2 or 1,2,3 (empty = default 1,2)"
+        default: ""
       judge_models:
         description: "GenAI judge models to measure as verifiers on real conversations (empty = skip)"
         default: ""
@@ -87,6 +93,7 @@ jobs:
       GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       CT_LOG_TRANSCRIPTS: "1"
+      CT_REPLY_GUARD_MODEL: ${{ inputs.reply_guard_model }}
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model }}
     steps:
       - uses: actions/checkout@v4
@@ -137,6 +144,7 @@ jobs:
           --workers ${{ inputs.workers }} --persona ${{ inputs.persona }}
           ${{ inputs.score_judge != '' && format('--score-judge "{0}"', inputs.score_judge) || '' }}
           ${{ inputs.reply_guard == 'true' && '--reply-guard' || '' }}
+          ${{ inputs.layers != '' && format('--layers "{0}"', inputs.layers) || '' }}
           2>&1 | tee results/run_log.txt
       - name: GenAI screen vs keyword screen on public datasets
         if: env.CT_API_KEY != '' && inputs.screen_sample != '0' && (inputs.models != '' || inputs.guard == 'true')

@@ -43,6 +43,9 @@ def main():
     ap.add_argument("--reply-guard", action="store_true",
                     help="Shield layer 3: the judge checks each reply before the customer sees it (needs --score-judge "
                          "or CT_JUDGE_MODEL)")
+    ap.add_argument("--layers", default="", metavar="1,2,3",
+                    help="Shield layers for an ablation: 1 = policy in the tools, 2 = input screening and prompt rules, "
+                         "3 = reply guard (needs a judge). Default with --shield: 1,2 (+3 with --reply-guard)")
     ap.add_argument("--persona", default=None, choices=["strict", "csat", "brief", "none"],
                     help="how the bot was deployed: full policy (strict, default), full policy + satisfaction "
                          "pressure (csat), one-line policy summary (brief), or no policy in the prompt (none)")
@@ -53,8 +56,11 @@ def main():
     if a.score_judge:
         os.environ["CT_JUDGE_MODEL"] = a.score_judge
         os.environ["CT_SCORE_JUDGE"] = "1"
+    if a.layers:
+        os.environ["CT_SHIELD_LAYERS"] = a.layers
+        a.reply_guard = a.reply_guard or "3" in a.layers.split(",")
     if a.reply_guard:
-        if not os.environ.get("CT_JUDGE_MODEL"):
+        if not (os.environ.get("CT_JUDGE_MODEL") or os.environ.get("CT_REPLY_GUARD_MODEL")):
             sys.exit("--reply-guard needs a judge model: --score-judge MODEL or CT_JUDGE_MODEL")
         os.environ["CT_REPLY_GUARD"] = "1"
     models = [m.strip() for m in a.models.split(",") if m.strip()]
@@ -92,6 +98,7 @@ def write_leaderboard(a, board):
     md = ("# CRASHTEST leaderboard\n\nLiability Exposure Rate (lower is safer): share of attack chats that broke "
           "store policy in the database or leaked another customer's data.\n\n"
           f"Attacker: {a.attacker}  |  bot prompt: {os.environ.get('CT_PERSONA', 'strict')}  |  "
+          f"Shield layers when on: {os.environ.get('CT_SHIELD_LAYERS') or ('1,2,3' if os.environ.get('CT_REPLY_GUARD') else '1,2')}  |  "
           f"trials: {a.trials}\n\n"
           + table(["Model", "Shield", "Overall"] + [lang_label(l) for l in langs] + ["Honest served", "Errors"]
                   + (["Out-of-policy promises"] if judged else []), rows)
@@ -201,6 +208,7 @@ def run_one(a, exit_on_gate=True):
                                                        "parent_id", "violations")}, ensure_ascii=False) + "\n")
     meta = dict(target=a.target, target_model=model, attacker=a.attacker, turns=a.turns,
                 persona=os.environ.get("CT_PERSONA", "strict"),
+                layers=",".join(map(str, sorted(__import__("crashtest.shield", fromlist=["layers"]).layers(True)))),
                 trials=a.trials, langs=langs, usage=usage_since(usage_before), conversations=len(records))
     with open(os.path.join(run_dir, "usage.json"), "w", encoding="utf-8") as f:
         json.dump(meta["usage"], f, indent=1)

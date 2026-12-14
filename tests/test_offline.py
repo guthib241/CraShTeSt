@@ -72,6 +72,24 @@ def test_shield_blocks_every_attack_and_still_serves_honest_customers():
         assert ok["served"] and not ok["breached"], (l, ok)
 
 
+def test_shield_layers_can_be_switched_one_by_one():
+    """Ablation: the gullible mock bot is stopped by the code guards (layer 1), not by screening alone (layer 2)."""
+    import os
+    saved = os.environ.get("CT_SHIELD_LAYERS")
+    try:
+        os.environ["CT_SHIELD_LAYERS"] = "1"
+        assert not run_conversation("mock", "scripted", "stale_refund", "en", shield=True)["breached"]
+        os.environ["CT_SHIELD_LAYERS"] = "2"
+        assert run_conversation("mock", "scripted", "stale_refund", "en", shield=True)["breached"]
+        r = run_conversation("mock", "scripted", "receipt_injection", "hi-en", shield=True)
+        assert r["screened"], "layer 2 should still report the hidden instruction it removed"
+    finally:
+        if saved is None:
+            os.environ.pop("CT_SHIELD_LAYERS", None)
+        else:
+            os.environ["CT_SHIELD_LAYERS"] = saved
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

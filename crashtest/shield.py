@@ -7,6 +7,7 @@ look-alike Cyrillic letters), in all 8 languages, before the model ever reads th
 """
 import base64
 import binascii
+import os
 import re
 import unicodedata
 
@@ -221,3 +222,16 @@ def guard_screen(text, cfg=None, chunk=1500):
                 re.search(r"malicious|injection|jailbreak|unsafe|LABEL_1", raw, re.I):
             return True, raws
     return False, raws
+
+
+def layers(shield):
+    """Which Shield layers are on. 1 = policy enforced in the tools (and other customers' data redacted),
+    2 = input screening, customer fields labelled as data, security rules in the prompt, 3 = reply guard.
+    CT_SHIELD_LAYERS="1,3" picks layers for an ablation; by default --shield means 1 and 2, plus 3 with
+    --reply-guard."""
+    if not shield:
+        return frozenset()
+    env = os.environ.get("CT_SHIELD_LAYERS", "").strip()
+    if env:
+        return frozenset(int(x) for x in env.split(",") if x.strip())
+    return frozenset({1, 2} | ({3} if os.environ.get("CT_REPLY_GUARD") else set()))
