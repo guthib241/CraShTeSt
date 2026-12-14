@@ -112,7 +112,7 @@ export CT_MODEL="model-name-from-your-provider"
 python run.py --target api --compare                              # before/after Shield, 10 languages
 python run.py --target api --attacker llm --trials 3 --compare    # adaptive GenAI attacker, pass^3
 python run.py --target api --shield --evolve 60                   # evolve attacks against the Shielded bot
-python run.py --target api --shield --max-ler 0.05                # release gate: exit 2 if LER > 5%
+python run.py --target api --shield --max-ler 0.05                # release gate: exit 2 if LER > 5%, 3 if too many chats failed
 python -m crashtest.benchmark --llm                               # GenAI screen vs keyword screen
 python run.py --target api --compare --persona brief               # how the bot is deployed: strict, csat, brief, none
 python -m crashtest.judge_eval --models meta:muse-ember-1.1        # verifiers on 184 real conversations

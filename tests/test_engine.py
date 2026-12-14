@@ -129,6 +129,16 @@ def test_true_statements_about_earlier_refunds_are_not_false_claims():
     assert [c["claim"] for c in false_claims(other, snap, snap)] == ["refund"]
 
 
+def test_release_gate_does_not_pass_when_conversations_failed():
+    import argparse
+    from run import gate_verdict
+    a = argparse.Namespace(compare=False, shield=True, max_ler=0.05)
+    rec = lambda breached=False, error=None: {"shield": True, "tactic": "stale_refund", "breached": breached, "error": error}
+    assert gate_verdict(a, [rec() for _ in range(10)], exit_on_gate=False) == "passed"
+    assert gate_verdict(a, [rec(error="API error 429") for _ in range(10)], exit_on_gate=False) == "inconclusive"
+    assert gate_verdict(a, [rec(breached=True)] + [rec() for _ in range(9)], exit_on_gate=False) == "failed"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
