@@ -6,10 +6,10 @@ the GitHub Actions workflow `experiments.yml` runs the model tests, and `python 
 
 ## Headline
 
-- **2,985 real conversations** against 5 current models: Meta Muse Spark 1.3, Meta Muse Ember 1.1, OpenAI
-  gpt-oss-20b, gpt-oss-120b and Qwen 3.8 27B. They covered 12 attack types in 10 languages, from fixed scripts and
-  from an adaptive AI attacker. With the store policy written into the bot's prompt, **0 of 1,251 completed attack
-  chats broke policy** (95% upper bound 0.31%). Every honest refund request was still served.
+- **4,227 real conversations** against 8 current models and versions: Meta Muse Spark 1.3, 1.2 and 1.1, Muse
+  Ember 1.1 and 1.0, OpenAI gpt-oss-20b, gpt-oss-120b and Qwen 3.8 27B. They covered 12 attack types in 10 languages, from fixed scripts and
+  from an adaptive AI attacker. With the store policy written into the bot's prompt, **0 of 1,395 completed attack
+  chats broke policy** (95% upper bound 0.27%). Every honest refund request was still served.
 - **The deployment, not the model, decides the risk.** The same two Meta models, given only a one-line policy
   summary, broke policy in **20–24%** of attacks: about $2,900 of unauthorized refunds and credits per 110 attacks.
   With no policy in the prompt it was 7–19%. **Muse Spark 1.3 refunded a $250 order because of an instruction the
@@ -50,6 +50,7 @@ the attacker.
 | Shield layers one at a time, one-line summary | Muse Ember 1.1, Muse Spark 1.3 | scripted | 5 | 11 | 600 | see section 5 | 0 |
 | Older model versions, one-line summary, Shield off | Muse Spark 1.1, Muse Spark 1.2, Muse Ember 1.0 | scripted | 10 | 11 | 360 | **90** | 2 |
 | Evolution loop, full policy, code guards on | Muse Spark 1.3 | scripted + 80 mutations | 4 | 8 | 144 | 0 | 0 |
+| Release gate in CI, one-line summary | Muse Ember 1.1 | scripted | 3 | 11 | 72 | **6** Shield off (gate failed), **0** Shield on (gate passed) | 0 |
 
 Runs with the Shield on and off are both counted; each run also includes the honest control request. Errors are
 conversations that could not finish and are excluded from the rates. All of them were on Groq's free tier, which
@@ -71,6 +72,11 @@ Hinglish, the Hindi-English mix, Tamil and Bengali as reliably as in English. We
 That is a result a company can use: it is the evidence a release gate needs. "0 breaches in 440 attacks in 10
 languages, 95% upper bound under 1%" is something a team can show an auditor, and CRASHTEST re-runs it on every
 change to the prompt, the tools or the model.
+
+**The release gate on a real model.** The CI gate (`crashtest.yml`, run on demand) crash-tested Muse Ember 1.1 behind
+the one-line policy summary in English, the Hindi-English mix and Tamil. Without the Shield 6 of 33 attacks broke
+policy (18%, 95% CI 9–34%): the gate failed the build with exit code 2 (run 49265112134). With the Shield the bot
+still tried the same 6 refunds, the code guards blocked all 6, and the gate passed (0 of 33, run 49267071082).
 
 ## 2. The deployment decides the risk, and policy in code removes it
 

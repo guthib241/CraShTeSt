@@ -14,10 +14,10 @@ attacks run again to prove the fix works.
 
 Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Stress-Testing GenAI*.
 
-**Measured findings: [FINDINGS.md](FINDINGS.md).** In 2,985 real conversations with Meta Muse Spark 1.3, Muse Ember
-1.1, gpt-oss and Qwen in 10 languages:
+**Measured findings: [FINDINGS.md](FINDINGS.md).** In 4,227 real conversations with Meta Muse Spark and Muse Ember
+(five versions), gpt-oss and Qwen in 10 languages:
 
-- With the full policy in the bot's prompt: **0 breaches in 1,251 attacks** (95% upper bound 0.31%).
+- With the full policy in the bot's prompt: **0 breaches in 1,395 attacks** (95% upper bound 0.27%).
 - With a one-line policy summary, as many companies deploy: **20–24% of attacks broke policy**, about $2,900 lost
   per 110 attacks. Muse Spark 1.3 even refunded $250 because of an instruction the customer had planted in their
   own delivery note: 4 of 5 times in Mandarin Chinese, never in English.
@@ -158,6 +158,12 @@ tool call) and, with `--evolve`, `attack_seeds.jsonl` (every evolved attack, rep
 repository has a `CT_API_KEY` secret, it also crash-tests a real model (default: gpt-oss-20b on Groq, in English, Hindi-English and Tamil; set
 the `CT_MODEL`, `CT_BASE_URL` and `GATE_LANGS` variables to change it) and fails the build when the Shielded
 Liability Exposure Rate is above 5%.
+
+Run on demand, the gate takes a model (`meta:muse-ember-1.1` uses the `CT_API_KEYMETA` secret), the Shield on or
+off, and the bot prompt. Against Muse Ember 1.1 behind a one-line policy it failed the build without the Shield (6 of
+33 attacks broke policy, exit code 2) and passed with it (0 of 33). A rate limit that would keep it waiting more
+than two minutes ends the conversation instead, so an exhausted free tier makes the gate inconclusive (exit code 3)
+rather than hanging.
 
 `.github/workflows/experiments.yml` runs the research experiments from the Actions tab: any models (Groq with
 `CT_API_KEY`, Meta with `CT_API_KEYMETA`), any languages, attacks, deployments, attackers and judges.
