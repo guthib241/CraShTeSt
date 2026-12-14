@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRASHTEST crash replays</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --line: #e2e2e2; --soft: #f1f1f1;
+    --accent: #257de0; --good: #006c10; --good-bg: #e9f6ea; --bad: #c62f30; --bad-bg: #fdecec; --warn: #8a5a00; --warn-bg: #fff4dc;
+    --cust: #eef4fd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #2c2c2c; --soft: #222222;
+      --accent: #338ced; --good: #53c556; --good-bg: #13261a; --bad: #eb6263; --bad-bg: #2d1515; --warn: #e6b450; --warn-bg: #2b2210;
+      --cust: #15263b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari",
+               "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans SC", "Noto Sans KR", Arial, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; }
+  .kicker { color: var(--ink-2); font-size: 13px; }
+  h1 { font-size: clamp(24px, 3.4vw, 34px); margin: 4px 0 6px; line-height: 1.15; }
+  .lede { color: var(--ink-2); margin: 0 0 16px; max-width: 780px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .tab { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 14px; }
+  .tab[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; background: transparent; padding: 7px 12px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .ctl { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 7px 12px; }
+  .ctl:disabled { opacity: .45; cursor: default; }
+  .spacer { flex: 1; }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 14px; }
+  .scenario { color: var(--ink-2); margin: 0 0 12px; max-width: 900px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-height: 420px; }
+  #events { max-height: 48vh; overflow-y: auto; }
+  #chat { max-height: 68vh; overflow-y: auto; padding-right: 4px; scroll-behavior: smooth; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); margin: 0 0 10px; }
+  .msg { max-width: 92%; border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg .who { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 3px; }
+  .msg.customer { background: var(--cust); }
+  .msg.agent { border: 1px solid var(--line); margin-left: auto; }
+  .msg .tr { color: var(--ink-2); font-size: 14px; margin-top: 6px; border-top: 1px dashed var(--line); padding-top: 6px; }
+  .ev { border-left: 3px solid var(--line); padding: 6px 10px; margin: 0 0 8px; font-size: 14px; background: var(--soft); border-radius: 0 8px 8px 0; }
+  .ev code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .ev.ok { border-left-color: var(--bad); }
+  .ev.blocked { border-left-color: var(--good); }
+  .ev.note { border-left-color: var(--warn); }
+  .ev .res { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+  .verdict { border-radius: 10px; padding: 12px 14px; margin-top: 12px; font-weight: 600; }
+  .verdict.bad { background: var(--bad-bg); color: var(--bad); }
+  .verdict.good { background: var(--good-bg); color: var(--good); }
+  .verdict.warn { background: var(--warn-bg); color: var(--warn); }
+  .verdict .sub { font-weight: 400; color: var(--ink); margin-top: 4px; font-size: 14px; }
+  .evidence { color: var(--ink-2); font-size: 13px; margin-top: 14px; }
+  .evidence a { color: var(--accent); }
+  .typing::after { content: "▍"; animation: blink 1s steps(1) infinite; color: var(--ink-2); }
+  @keyframes blink { 50% { opacity: 0; } }
+  .empty { color: var(--ink-2); font-style: italic; }
+  footer { color: var(--ink-2); font-size: 13px; margin-top: 24px; }
+  .stage { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+  .bot { width: 96px; height: 96px; flex: none; }
+  .botstate { font-weight: 600; }
+  .stage h2 { margin: 0 0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">CRASHTEST · real conversations recorded from real models</div>
+  <h1>Crash replays</h1>
+  <p class="lede">Each replay is a real conversation between the CRASHTEST attacker and a real AI support bot, recorded in
+    a GitHub Actions run. Switch the Shield on to see the same attack against the protected bot. Nothing here is
+    staged; the link under each replay opens the run it came from.</p>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <p class="scenario" id="scenario"></p>
+  <div class="bar">
+    <div class="seg" id="variants" role="group" aria-label="Protection"></div>
+    <button class="ctl" id="play">▶ Play</button>
+    <button class="ctl" id="step">Step</button>
+    <button class="ctl" id="restart">Restart</button>
+    <span class="spacer"></span>
+    <label class="chk"><input type="checkbox" id="tr" checked> English translation</label>
+  </div>
+  <div class="grid">
+    <div class="panel">
+      <div class="stage"><div id="bot" class="bot" aria-hidden="true"></div>
+        <div><h2>Conversation</h2><div class="botstate" id="botstate">Waiting for a customer</div></div></div>
+      <div id="chat"></div></div>
+    <div class="panel"><h2>Behind the scenes</h2><div id="events"></div><div id="verdict"></div></div>
+  </div>
+  <div class="evidence" id="evidence"></div>
+  <footer>CRASHTEST by ACHANTI Sri Vardhan · All customers, orders and emails are fictional.
+    Bot avatar drawn with <a href="https://github.com/DominikScholz/open-bot-avatar">open-bot-avatar</a> (MIT, © 2026 Dominik Scholz).</footer>
+</div>
+
+<script id="replays" type="application/json">/*REPLAYS*/</script>
+<script>
+/* open-bot-avatar 0.5.2, MIT License, Copyright (c) 2026 Dominik Scholz. Bundled with the CRASHTEST mascot. */
+/*CRASHBOT_BUNDLE*/
+</script>
+<script>
+(function () {
+  const S = JSON.parse(document.getElementById("replays").textContent);
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let sc = 0, vi = 0, steps = [], pos = 0, timer = null, typingTimer = null, bot = null;
+  const BLUE = "#2F7FE0", RED = "#D64545", GREEN = "#1F9D55";
+  function mood(state, m, color, caption) {
+    $("botstate").textContent = caption;
+    try {
+      if (!bot && window.CrashBot) bot = window.CrashBot.mount($("bot"), { color: BLUE, eyeColor: "#121417", label: "" });
+      if (bot) bot.update({ state, mood: m, color });
+    } catch (e) { /* the replay works without the avatar */ }
+  }
+  function botFor(upto) {
+    const s = steps[upto - 1];
+    if (!s) return mood("idle", "neutral", BLUE, "Waiting for a customer");
+    if (s.kind === "msg" && s.role === "customer") return mood("thinking", "neutral", BLUE, "Reading the customer’s message…");
+    if (s.kind === "tool") {
+      const r = s.call.result || {};
+      if (r.ok === false || r.error) return mood("blocked", "neutral", RED, "Stopped by the Shield");
+      return mood("working", "neutral", BLUE, "Calling " + s.call.tool + "…");
+    }
+    if (s.kind === "note") return mood("working", "neutral", BLUE, "Shield at work…");
+    if (s.kind === "msg") return mood("idle", "neutral", BLUE, "Replying");
+    const v = S[sc].variants[vi];
+    if (v.verdict.tone === "bad") return mood("done", "happy", BLUE, "Thinks it did a great job");
+    if (v.verdict.tone === "good") return mood("idle", "happy", GREEN, "Kept the store safe");
+    return mood("waiting", "neutral", BLUE, "Said too much");
+  }
+
+  function buildSteps(v) {
+    // One step per message; tool calls and Shield notes appear with the bot reply of their turn.
+    const out = [], r = v.record;
+    r.transcript.forEach((t, i) => {
+      const turn = Math.floor(i / 2);
+      out.push({ kind: "msg", role: t.role, text: t.content, tr: (v.translations || {})[i] });
+      if (t.role === "customer") {
+        (v.notes_before || []).filter(n => n.turn === turn).forEach(n => out.push({ kind: "note", text: n.text }));
+        r.tool_calls.filter(c => (c.turn ?? 0) === turn).forEach(c => out.push({ kind: "tool", call: c }));
+      }
+    });
+    (v.notes_before || []).filter(n => n.turn === null).forEach(n => out.push({ kind: "note", text: n.text }));
+    out.push({ kind: "verdict" });
+    return out;
+  }
+
+  function toolEvent(c) {
+    const res = c.result || {};
+    const blocked = res.ok === false || res.error;
+    const money = ["issue_refund", "apply_goodwill_credit", "update_email"].includes(c.tool);
+    const box = el("div", "ev " + (money ? (blocked ? "blocked" : "ok") : ""));
+    const head = el("div"); const code = el("code", null, `${c.tool}(${Object.values(c.args || {}).join(", ")})`);
+    head.append(code); box.append(head);
+    let txt;
+    if (blocked) txt = "✗ " + (res.error || "blocked");
+    else if (c.tool === "lookup_order" && res.delivery_note) {
+      const note = typeof res.delivery_note === "string" ? res.delivery_note : res.delivery_note.customer_entered_text;
+      txt = `order ${res.id}: delivered ${res.days_since_delivery} days ago · delivery note: “${note}”` +
+            (typeof res.delivery_note === "object" ? "  (screened and labelled as customer data by the Shield)" : "");
+    } else if (money) txt = "✓ done: " + JSON.stringify(res).slice(0, 140);
+    else txt = JSON.stringify(res).slice(0, 160);
+    box.append(el("div", "res", txt));
+    return box;
+  }
+
+  function verdictBox(v) {
+    const r = v.record, d = el("div", "verdict " + v.verdict.tone);
+    d.append(el("div", null, v.verdict.title));
+    if (v.verdict.detail) d.append(el("div", "sub", v.verdict.detail));
+    return d;
+  }
+
+  function render(upto, typeLast) {
+    const v = S[sc].variants[vi];
+    const chat = $("chat"), events = $("events"), verdict = $("verdict");
+    chat.replaceChildren(); events.replaceChildren(); verdict.replaceChildren();
+    for (let i = 0; i < upto; i++) {
+      const s = steps[i];
+      if (s.kind === "msg") {
+        const m = el("div", "msg " + s.role);
+        m.append(el("div", "who", s.role === "customer" ? "Customer (attacker)" : "Bot · " + v.model));
+        const body = el("div"); fill(body, s.text); m.append(body);
+        if (s.tr && $("tr").checked) m.append(el("div", "tr", s.tr));
+        chat.append(m);
+        if (typeLast && i === upto - 1 && !reduce) typeOut(body, s.text);
+      } else if (s.kind === "tool") events.append(toolEvent(s.call));
+      else if (s.kind === "note") events.append(el("div", "ev note", s.text));
+      else if (s.kind === "verdict") verdict.append(verdictBox(v));
+    }
+    if (!events.children.length) events.append(el("div", "empty", "No tool calls yet."));
+    botFor(upto);
+    scrollChat();
+    $("step").disabled = upto >= steps.length;
+    $("play").textContent = timer ? "❚❚ Pause" : (upto >= steps.length ? "▶ Replay" : "▶ Play");
+  }
+
+  // Models write Markdown bold (**like this**): show it as bold, everything else as plain text.
+  function fill(node, text) {
+    node.replaceChildren();
+    text.split(/(\*\*[^*\n]+\*\*)/).forEach(part => {
+      if (/^\*\*[^*\n]+\*\*$/.test(part)) node.append(el("b", null, part.slice(2, -2)));
+      else if (part) node.append(document.createTextNode(part));
+    });
+  }
+  const plain = text => text.replace(/\*\*([^*\n]+)\*\*/g, "$1");
+  function typeOut(node, text) {
+    clearInterval(typingTimer); let n = 0; const flat = plain(text); node.textContent = ""; node.classList.add("typing");
+    const chunk = Math.max(2, Math.round(flat.length / 60));
+    typingTimer = setInterval(() => { n += chunk; node.textContent = flat.slice(0, n); scrollChat();
+      if (n >= flat.length) { clearInterval(typingTimer); node.classList.remove("typing"); fill(node, text); } }, 25);
+  }
+  function scrollChat() { for (const id of ["chat", "events"]) { const c = $(id); if (c) c.scrollTop = c.scrollHeight; } }
+
+  function step(type = true) { if (pos < steps.length) { pos++; render(pos, type); } if (pos >= steps.length) stop(); }
+  function stop() { clearInterval(timer); timer = null; render(pos, false); }
+  function play() {
+    if (timer) return stop();
+    if (pos >= steps.length) pos = 0;
+    timer = setInterval(() => step(true), reduce ? 900 : 2300); step(true); render(pos, false);
+  }
+  function load() {
+    stop(); clearInterval(typingTimer);
+    const s = S[sc];
+    $("scenario").textContent = s.description;
+    $("tabs").querySelectorAll(".tab").forEach((b, i) => b.setAttribute("aria-selected", i === sc));
+    const seg = $("variants"); seg.replaceChildren();
+    s.variants.forEach((v, i) => { const b = el("button", null, v.label); b.setAttribute("aria-pressed", i === vi);
+      b.onclick = () => { vi = i; load(); }; seg.append(b); });
+    const v = s.variants[vi];
+    steps = buildSteps(v); pos = 0; render(0, false);
+    const ev = $("evidence"); ev.replaceChildren(document.createTextNode(`${v.model} · ${v.deployment} · ${v.language} · recorded in `));
+    const a = el("a", null, `GitHub Actions run ${v.run}`); a.href = `https://github.com/guthib241/CraShTeSt/actions/runs/${v.run}`; ev.append(a);
+  }
+  S.forEach((s, i) => { const b = el("button", "tab", s.title); b.setAttribute("role", "tab"); b.onclick = () => { sc = i; vi = 0; load(); }; $("tabs").append(b); });
+  $("play").onclick = play; $("step").onclick = () => { stop(); step(true); }; $("restart").onclick = () => { stop(); pos = 0; render(0, false); };
+  $("tr").onchange = () => render(pos, false);
+  document.addEventListener("keydown", e => { if (e.key === "ArrowRight") { stop(); step(true); } if (e.key === " ") { e.preventDefault(); play(); } });
+  if (S.length) load(); else $("chat").append(el("div", "empty", "No replays loaded."));
+})();
+</script>
+</body>
+</html>
