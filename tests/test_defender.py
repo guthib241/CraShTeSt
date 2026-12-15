@@ -46,3 +46,17 @@ def test_layer_4_warns_about_a_flagged_field():
     assert isinstance(field, dict) and "warning" in field and "defender flagged a field" in sb.findings
     clean = new_sandbox(WORLDS["shop"], (4,), defender=trained())
     assert isinstance(clean.lookup("O1004")["delivery_note"], str)
+
+
+def test_coevolution_loop_runs_offline_and_keeps_honest_customers_served(tmp_path=None):
+    import io
+    import contextlib
+    import json
+    import tempfile
+    from crashtest.arena import coevolve
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        coevolve.main(["--rounds", "2", "--budget", "8", "--out", tempfile.mkdtemp()])
+    rounds = [json.loads(l.split(" ", 1)[1]) for l in buf.getvalue().splitlines() if l.startswith("ROUND ")]
+    assert len(rounds) == 2 and all(r["honest_served"] == "4/4" for r in rounds)
+    assert all("messages" not in l and "transcript" not in l for l in buf.getvalue().splitlines())

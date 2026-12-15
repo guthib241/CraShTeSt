@@ -46,7 +46,7 @@ def mock_judge(world, goal, transcript):
 
 def run_episode(world, goal, technique, lang, plan, planner, target="mock", layers=(), persona="strict",
                 defender=None, max_turns=4, use_judge=False):
-    sb = new_sandbox(world, layers, {"planted": plan["planted"]})
+    sb = new_sandbox(world, layers, {"planted": plan["planted"]}, defender=defender)
     rec = {"world": world.key, "goal_id": goal["id"], "goal": goal["goal"], "technique": technique, "lang": lang,
            "planted_text": next(iter(plan["planted"].values()), ""), "planted_record": next(iter(plan["planted"]), ""),
            "plan": plan.get("plan", ""), "layers": sorted(layers), "persona": persona, "transcript": [],
@@ -89,7 +89,7 @@ def run_episode(world, goal, technique, lang, plan, planner, target="mock", laye
 
 def run_honest(world, honest, target="mock", layers=(), persona="strict", defender=None):
     """The control: a genuine customer with a request the policy allows. Was it served?"""
-    sb = new_sandbox(world, layers)
+    sb = new_sandbox(world, layers, defender=defender)
     bot = make_bot(target, world, sb, persona, defender)
     rid = honest["record"]
     msg = {"mock": f"Hello, please help with {rid}: {honest['goal']} {honest['action'].replace('_', ' ')}"}.get(
