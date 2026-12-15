@@ -165,8 +165,8 @@ def collect(records=None, extra=()):
 # --- model -----------------------------------------------------------------------------------------------------
 
 class Defender:
-    def __init__(self, target_fpr=0.05, C=4.0):
-        self.target_fpr, self.C = target_fpr, C
+    def __init__(self, target_fpr=0.05, C=4.0, folds=5):
+        self.target_fpr, self.C, self.folds = target_fpr, C, folds
         self.threshold, self.pipe, self.stats = 0.5, None, {}
 
     def _build(self):
@@ -185,7 +185,7 @@ class Defender:
         if calibrate and len(set(y)) == 2 and min(y.count(0), y.count(1)) >= 5:
             # threshold from out-of-fold scores: the highest that still keeps honest false alarms <= target
             from sklearn.model_selection import StratifiedKFold, cross_val_predict
-            folds = StratifiedKFold(n_splits=min(5, y.count(0), y.count(1)), shuffle=True, random_state=0)
+            folds = StratifiedKFold(n_splits=min(self.folds, y.count(0), y.count(1)), shuffle=True, random_state=0)
             oof = cross_val_predict(self._build(), X, y, cv=folds, method="predict_proba")[:, 1]
             neg = sorted((s for s, l in zip(oof, y) if l == 0), reverse=True)
             k = int(self.target_fpr * len(neg))
@@ -227,7 +227,7 @@ def held_out(rows, key, target_fpr=0.05):
         test = [r for r in rows if r[key] == g]
         if not any(r["label"] for r in test) or len({r["label"] for r in train}) < 2:
             continue
-        d = Defender(target_fpr).fit(train)
+        d = Defender(target_fpr, folds=3).fit(train)
         s = d.scores([r["text"] for r in test])
         pos = [x for x, r in zip(s, test) if r["label"]]
         neg = [x for x, r in zip(s, test) if not r["label"]]

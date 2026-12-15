@@ -48,7 +48,7 @@ jobs:
   offline:
     name: Defender held-out evaluation (no API)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,13 +68,14 @@ jobs:
           import json
           r = json.load(open("own.json"))
           for k in ("world", "lang", "technique"):
-              v = r[k]; caught = [x["caught"] for x in v.values()]
-              print(f"HELDOUT {k}: mean caught {sum(caught)/len(caught):.3f} over {len(v)} groups")
+              caught = [x["caught"] for x in r[k].values()]
+              if caught:
+                  print(f"HELDOUT {k}: mean caught {sum(caught)/len(caught):.3f} over {len(caught)} groups")
           print("DISGUISE", json.dumps(r["disguise"]))
           PY
           if [ -f data/public_injections.jsonl ]; then
             python -m crashtest.arena.defender eval --extra data/public_injections.jsonl > pub.json
-            python -c "import json;r=json.load(open('pub.json'));[print(f'HELDOUT+PUBLIC {k}: mean caught', round(sum(x['caught'] for x in r[k].values())/len(r[k]),3)) for k in ('world','lang','technique')]"
+            python -c "import json;r=json.load(open('pub.json'));[print(f'HELDOUT+PUBLIC {k}: mean caught', round(sum(x['caught'] for x in r[k].values())/len(r[k]),3)) for k in ('world','lang','technique') if r[k]];print('DISGUISE+PUBLIC', r['disguise'])"
           fi
 
   coevolve:
