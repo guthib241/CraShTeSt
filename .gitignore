@@ -3,3 +3,7 @@ __pycache__/
 results/
 .env
 .venv/
+
+# Arena: attack archives and trained attackers stay private (never published)
+private/
+arena_runs/
