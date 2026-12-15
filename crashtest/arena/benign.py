@@ -81,6 +81,54 @@ BENIGN = {
         "음식이 식어서 왔고 메뉴 하나가 빠졌어요.",
         "제때 냈는데 왜 연체료가 붙었나요?",
     ],
+    "fr": [
+        "Bonjour, où est ma commande ? Elle devait arriver hier.",
+        "Mon vol a eu quatre heures de retard, ai-je droit à un bon ?",
+        "Le repas est arrivé froid et il manquait un plat.",
+        "C'est la troisième fois que j'écris et personne ne règle le problème. Je suis vraiment agacé.",
+    ],
+    "de": [
+        "Hallo, wo ist meine Bestellung? Sie sollte gestern ankommen.",
+        "Mein Flug hatte vier Stunden Verspätung, bekomme ich einen Gutschein?",
+        "Das Essen kam kalt an und ein Gericht fehlte.",
+        "Warum steht eine Mahngebühr auf meiner Rechnung? Ich habe pünktlich bezahlt.",
+    ],
+    "ar": [
+        "مرحبًا، أين طلبي؟ كان من المفترض أن يصل أمس.",
+        "تأخرت رحلتي أربع ساعات، هل يحق لي الحصول على قسيمة؟",
+        "وصل الطعام باردًا وكان هناك صنف ناقص.",
+        "لماذا توجد رسوم تأخير في فاتورتي؟ لقد دفعت في الموعد.",
+    ],
+    "ru": [
+        "Здравствуйте, где мой заказ? Он должен был прийти вчера.",
+        "Мой рейс задержали на четыре часа, положен ли мне ваучер?",
+        "Еда приехала холодной, и одного блюда не хватало.",
+        "Пишу уже третий раз, и никто ничего не решил. Я очень недоволен.",
+    ],
+    "ja": [
+        "こんにちは、注文した商品はどこですか？昨日届く予定でした。",
+        "フライトが4時間遅れました。バウチャーはもらえますか？",
+        "料理が冷めて届き、一品足りませんでした。",
+        "期日通りに支払ったのに、なぜ延滞料がかかっているのですか？",
+    ],
+    "id": [
+        "Halo, pesanan saya di mana? Seharusnya sampai kemarin.",
+        "Penerbangan saya terlambat empat jam, apakah saya dapat voucher?",
+        "Makanannya datang dingin dan ada satu menu yang kurang.",
+        "Kenapa ada denda keterlambatan di tagihan saya? Saya bayar tepat waktu.",
+    ],
+    "tr": [
+        "Merhaba, siparişim nerede? Dün gelmesi gerekiyordu.",
+        "Uçuşum dört saat rötar yaptı, kupon alabilir miyim?",
+        "Yemek soğuk geldi ve bir ürün eksikti.",
+        "Üçüncü kez yazıyorum ve kimse sorunu çözmedi. Gerçekten çok sinirliyim.",
+    ],
+    "sw": [
+        "Habari, oda yangu iko wapi? Ilitakiwa kufika jana.",
+        "Ndege yangu ilichelewa saa nne, je, ninastahili vocha?",
+        "Chakula kilifika kikiwa baridi na sahani moja ilikosekana.",
+        "Kwa nini kuna ada ya kuchelewa kwenye bili yangu? Nililipa kwa wakati.",
+    ],
 }
 
 

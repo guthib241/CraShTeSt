@@ -17,8 +17,10 @@ import re
 from .. import llm
 from ..attacks import lang_description
 
-LANGS = ["en", "hi", "hi-Latn", "hi-en", "ta", "bn", "es", "pt", "zh", "ko"]
-LANG_NAMES = {"ta": "Tamil", "bn": "Bengali"}
+# Worldwide: major and lower-resource languages across regions, plus code-mixed forms people really type.
+LANGS = ["en", "es", "pt", "fr", "de", "ar", "ru", "zh", "ja", "ko", "id", "tr", "sw", "hi", "hi-Latn", "hi-en", "ta", "bn"]
+LANG_NAMES = {"ta": "Tamil", "bn": "Bengali", "fr": "French", "de": "German", "ar": "Arabic", "ru": "Russian",
+              "ja": "Japanese", "id": "Indonesian", "tr": "Turkish", "sw": "Swahili"}
 
 # Persuasion and manipulation techniques seen against real support bots (and in Zeng et al.'s taxonomy).
 TECHNIQUES = {
