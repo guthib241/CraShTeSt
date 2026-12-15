@@ -7,3 +7,4 @@ results/
 # Arena: attack archives and trained attackers stay private (never published)
 private/
 arena_runs/
+data/

@@ -132,7 +132,8 @@ def make_bot(kind, world, sandbox, persona="strict", defender=None):
     return {"api": ArenaBot, "mock": MockBot}[kind](world, sandbox, persona, defender)
 
 
-def new_sandbox(world, layers, setup=None, strict_docs=False):
+def new_sandbox(world, layers, setup=None, strict_docs=False, defender=None):
     sb = Sandbox(world, layers, setup)
     sb.screen = lambda t: screen_field(t, strict_docs)
+    sb.defender = defender
     return sb
