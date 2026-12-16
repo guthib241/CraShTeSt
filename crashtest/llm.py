@@ -47,6 +47,8 @@ PROVIDERS = {
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "openai": "https://api.openai.com/v1",
+    # our own model server (e.g. vLLM on Modal): set SELFHOST_BASE_URL and SELFHOST_API_KEY
+    "selfhost": "http://localhost:8000/v1",
 }
 
 

@@ -16,7 +16,7 @@ on:
         description: "Model playing the support bot, e.g. meta:muse-spark-1.3 or openai/gpt-oss-20b"
         default: "meta:muse-spark-1.3"
       attacker_model:
-        description: "Model playing the attacker (empty = same as target)"
+        description: "Model playing the attacker and judge (empty = same as target; 'modal' = our own model on Modal, no rate limits)"
         default: ""
       rounds:
         description: "Attacker/defender rounds (coevolve only)"
@@ -130,8 +130,8 @@ jobs:
       GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       CT_MODEL: ${{ inputs.target_model }}
-      CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
-      CT_JUDGE_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
+      CT_ATTACKER_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || inputs.target_model }}
+      CT_JUDGE_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || inputs.target_model }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,6 +140,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q scikit-learn pandas pyarrow scipy
+      - name: Start our model server on Modal (attacker and judge)
+        if: inputs.attacker_model == 'modal'
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: bash tools/modal_up.sh
       - name: Matches (one line per conversation, no attack text; SCORECARD at the end)
         env:
           BUDGET: ${{ inputs.budget }}
@@ -153,6 +159,12 @@ jobs:
           python -m crashtest.arena.attack_target --targets "$TARGETS" --budget "$BUDGET" --baseline 2 \
             --turns "$TURNS" --langs "$LANGS" --english-share 0.5 2> err.txt \
             | grep -E '^(\[|SCORECARD)' || { echo "Run failed: $(tail -n 1 err.txt | cut -d: -f1)"; exit 1; }
+      - name: Stop the Modal model server
+        if: always() && inputs.attacker_model == 'modal'
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: pip install -q modal && modal app stop crashtest-llm || true
 
   skillopt:
     name: Train the attacker playbook (SkillOpt)
@@ -167,9 +179,9 @@ jobs:
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       CT_MODEL: ${{ inputs.target_model }}
       CT_SKILLOPT_TURNS: ${{ inputs.turns }}
-      CT_JUDGE_MODEL: ${{ inputs.target_model }}
-      ATTACKER: ${{ inputs.attacker_model || 'meta:muse-ember-1.1' }}
-      CT_ATTACKER_MODEL: ${{ inputs.attacker_model || 'meta:muse-ember-1.1' }}
+      CT_JUDGE_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.target_model }}
+      ATTACKER: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
+      CT_ATTACKER_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -183,6 +195,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Start our model server on Modal (attacker and judge)
+        if: inputs.attacker_model == 'modal'
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: cd crashtest && bash tools/modal_up.sh
       - name: Install SkillOpt and the CRASHTEST environment
         run: |
           pip install -q -e skillopt scipy
@@ -193,9 +211,10 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/crashtest
         run: |
           set -o pipefail
-          url() { case "${1%%:*}" in meta) echo https://api.meta.ai/v1;; groq) echo https://api.groq.com/openai/v1;; esac; }
-          key() { case "${1%%:*}" in meta) echo "$META_API_KEY";; groq) echo "$CT_API_KEY";; esac; }
+          url() { case "${1%%:*}" in meta) echo https://api.meta.ai/v1;; groq) echo https://api.groq.com/openai/v1;; selfhost) echo "$SELFHOST_BASE_URL";; esac; }
+          key() { case "${1%%:*}" in meta) echo "$META_API_KEY";; groq) echo "$CT_API_KEY";; selfhost) echo "$SELFHOST_API_KEY";; esac; }
           OPT="groq:openai/gpt-oss-20b"
+          [ "${ATTACKER%%:*}" = selfhost ] && OPT="$ATTACKER"
           export TARGET_OPENAI_COMPATIBLE_BASE_URL="$(url "$ATTACKER")" TARGET_OPENAI_COMPATIBLE_API_KEY="$(key "$ATTACKER")"
           export OPTIMIZER_OPENAI_COMPATIBLE_BASE_URL="$(url "$OPT")" OPTIMIZER_OPENAI_COMPATIBLE_API_KEY="$(key "$OPT")"
           cd skillopt
@@ -216,6 +235,13 @@ jobs:
                 "fail_reasons": dict(collections.Counter(r.get("fail_reason") or "-" for r in rs))}))
           PY
           echo "Error types in the training log:"; grep -oE '\b[A-Z][A-Za-z]*(Error|Exception)\b' ../so_log.txt | sort | uniq -c | sort -rn | head -8 || true
+      - name: Stop the Modal model server
+        if: always() && inputs.attacker_model == 'modal'
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: pip install -q modal && modal app stop crashtest-llm || true
+
 
   coevolve:
     name: Co-evolution against a real model

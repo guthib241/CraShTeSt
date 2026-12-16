@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Start the Modal model server for one workflow run and point the attacker and judge at it.
+# Needs MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (GitHub secrets). Writes SELFHOST_* to $GITHUB_ENV.
+set -euo pipefail
+pip install -q modal
+KEY="$(openssl rand -hex 24)"
+echo "::add-mask::$KEY"
+modal secret create crashtest-llm "LLM_KEY=$KEY" --force >/dev/null
+OUT="$(modal deploy modal/llm_server.py 2>&1)" || { echo "$OUT" | tail -n 5; exit 1; }
+URL="$(echo "$OUT" | grep -oE 'https://[A-Za-z0-9.-]+\.modal\.(direct|run)' | head -n 1)"
+[ -n "$URL" ] || { echo "Could not find the Modal URL in the deploy output"; echo "$OUT" | tail -n 5; exit 1; }
+echo "Modal model server: deployed; waiting until it answers"
+for i in $(seq 1 90); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$URL/v1/models" || true)"
+  [ "$code" = "200" ] && { echo "ready after ${i}0 s"; break; }
+  sleep 10
+done
+[ "$code" = "200" ] || { echo "Modal server did not become ready (last HTTP $code)"; exit 1; }
+{ echo "SELFHOST_BASE_URL=$URL/v1"; echo "SELFHOST_API_KEY=$KEY"; } >> "$GITHUB_ENV"
