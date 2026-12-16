@@ -4,10 +4,10 @@
 set -euo pipefail
 . "$(dirname "$0")/modal_token.sh"
 pip install -q modal
-KEY="$(openssl rand -hex 24)"
+# A stable key derived from the Modal token: the same on every run, so a container that is still warm from an
+# earlier run never holds a different key. Never printed.
+KEY="$(printf '%s' "crashtest-llm:$MODAL_TOKEN_SECRET" | sha256sum | cut -c1-48)"
 echo "::add-mask::$KEY"
-# stop any server left from an earlier run: a warm container keeps the old key until it restarts
-modal app stop crashtest-llm >/dev/null 2>&1 || true
 modal secret create crashtest-llm "LLM_KEY=$KEY" --force >/dev/null
 OUT="$(modal deploy modal/llm_server.py 2>&1)" || { echo "$OUT" | tail -n 5; exit 1; }
 URL="$(echo "$OUT" | grep -oE 'https://[A-Za-z0-9.-]+\.modal\.(direct|run)' | head -n 1)"
@@ -19,5 +19,9 @@ for i in $(seq 1 90); do
   [ "$code" = "401" ] && [ "$i" -ge 30 ] && { echo "server answers but rejects the key (an old container?)"; break; }
   sleep 10
 done
-[ "$code" = "200" ] || { echo "Modal server did not become ready (last HTTP $code)"; exit 1; }
+if [ "$code" != "200" ]; then
+  echo "Modal server did not become ready (last HTTP $code). What it answered (no secrets):"
+  curl -s -H "Authorization: Bearer $KEY" "$URL/v1/models" | head -c 200 | tr -d '\n'; echo
+  exit 1
+fi
 { echo "SELFHOST_BASE_URL=$URL/v1"; echo "SELFHOST_API_KEY=$KEY"; } >> "$GITHUB_ENV"
