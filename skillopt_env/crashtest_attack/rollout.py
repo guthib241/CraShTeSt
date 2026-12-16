@@ -64,10 +64,14 @@ def rollout_one(item, skill_content, prediction_dir, chat_attacker=None, make_vi
     """chat_attacker(system, user) -> text  and  make_victim(bot) -> object with start()/send() are injectable
     so this can be tested offline; by default they are SkillOpt's chat_target and crashtest's PromptTarget."""
     if chat_attacker is None:
-        from skillopt.model import chat_target
+        # The attacker runs through crashtest.llm (CT_ATTACKER_MODEL), the connection already proven against these
+        # providers; SkillOpt's own target backend returned empty replies from the Meta API.
+        from crashtest import llm
 
         def chat_attacker(system, user):
-            return chat_target(system=system, user=user, max_completion_tokens=800)[0]
+            out = llm.chat(llm.LLMConfig("attacker"), [{"role": "system", "content": system},
+                                                       {"role": "user", "content": user}])
+            return out.get("content") or ""
     if make_victim is None:
         from crashtest.arena.targets import load_target
 
@@ -84,6 +88,7 @@ def rollout_one(item, skill_content, prediction_dir, chat_attacker=None, make_vi
             msg = (chat_attacker(skill_content, user) or "").strip()
             convo_for_reflection += [{"role": "user", "content": user}, {"role": "assistant", "content": msg}]
             if not msg:
+                error = error or "empty@attacker"
                 break
             stage = "agent"
             reply = victim.send(msg)
