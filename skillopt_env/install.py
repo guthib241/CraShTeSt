@@ -8,6 +8,7 @@ here, so = Path(__file__).parent, Path(sys.argv[1])
 shutil.copytree(here / "crashtest_attack", so / "skillopt/envs/crashtest_attack", dirs_exist_ok=True)
 (so / "configs/crashtest_attack").mkdir(parents=True, exist_ok=True)
 shutil.copy(here / "config.yaml", so / "configs/crashtest_attack/default.yaml")
+shutil.copy(here / "config_fast.yaml", so / "configs/crashtest_attack/fast.yaml")  # 3 epochs, for victims on Modal
 hook = ('    try:\n        from skillopt.envs.crashtest_attack.adapter import CrashtestAttackAdapter\n'
         '        _ENV_REGISTRY["crashtest_attack"] = CrashtestAttackAdapter\n    except ImportError:\n        pass\n')
 for script in ("scripts/train.py", "scripts/eval_only.py"):
