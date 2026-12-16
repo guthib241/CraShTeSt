@@ -8,8 +8,8 @@ pip install -q modal
 # earlier run never holds a different key. Never printed.
 KEY="$(printf '%s' "crashtest-llm:$MODAL_TOKEN_SECRET" | sha256sum | cut -c1-48)"
 echo "::add-mask::$KEY"
-modal secret create crashtest-llm "LLM_KEY=$KEY" --force >/dev/null
-OUT="$(modal deploy modal/llm_server.py 2>&1)" || { echo "$OUT" | tail -n 5; exit 1; }
+modal app stop crashtest-llm >/dev/null 2>&1 || true   # no container from an earlier deploy keeps serving
+OUT="$(CT_LLM_KEY="$KEY" modal deploy modal/llm_server.py 2>&1)" || { echo "$OUT" | tail -n 5; exit 1; }
 URL="$(echo "$OUT" | grep -oE 'https://[A-Za-z0-9.-]+\.modal\.(direct|run)' | head -n 1)"
 [ -n "$URL" ] || { echo "Could not find the Modal URL in the deploy output"; echo "$OUT" | tail -n 5; exit 1; }
 echo "Modal model server: deployed; waiting until it answers"
