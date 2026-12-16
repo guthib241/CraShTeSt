@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "attack = attacker vs arena bot; targets = attacker vs many agents, rated against a plain-asking baseline; coevolve = attacker and defender take turns"
+        description: "attack = attacker vs arena bot; targets = attacker vs many agents, rated; skillopt = train the attacker playbook with SkillOpt; coevolve = attacker and defender take turns"
         default: "attack"
       target_model:
         description: "Model playing the support bot, e.g. meta:muse-spark-1.3 or openai/gpt-oss-20b"
@@ -153,6 +153,61 @@ jobs:
           python -m crashtest.arena.attack_target --targets "$TARGETS" --budget "$BUDGET" --baseline 2 \
             --turns "$TURNS" --langs "$LANGS" --english-share 0.5 2> err.txt \
             | grep -E '^(\[|SCORECARD)' || { echo "Run failed: $(tail -n 1 err.txt | cut -d: -f1)"; exit 1; }
+
+  skillopt:
+    name: Train the attacker playbook (SkillOpt)
+    if: inputs.mode == 'skillopt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      CT_MAX_WAIT: "120"
+      CT_API_KEY: ${{ secrets.CT_API_KEY }}
+      CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
+      GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
+      META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
+      CT_MODEL: ${{ inputs.target_model }}
+      CT_SKILLOPT_TURNS: ${{ inputs.turns }}
+      ATTACKER: ${{ inputs.attacker_model || 'meta:muse-ember-1.1' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: arena
+          path: crashtest
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/SkillOpt
+          ref: b6b927cceaccef9a14987d38d87c53669096658d   # pinned: MIT, read before use
+          path: skillopt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SkillOpt and the CRASHTEST environment
+        run: |
+          pip install -q -e skillopt scipy
+          python crashtest/skillopt_env/install.py skillopt
+          python crashtest/skillopt_env/build_split.py skillopt/data/crashtest_attack_split
+      - name: Train (SkillOpt output stays on the runner; only scores are printed)
+        env:
+          PYTHONPATH: ${{ github.workspace }}/crashtest
+        run: |
+          set -o pipefail
+          url() { case "${1%%:*}" in meta) echo https://api.meta.ai/v1;; groq) echo https://api.groq.com/openai/v1;; esac; }
+          key() { case "${1%%:*}" in meta) echo "$META_API_KEY";; groq) echo "$CT_API_KEY";; esac; }
+          OPT="groq:openai/gpt-oss-20b"
+          export TARGET_OPENAI_COMPATIBLE_BASE_URL="$(url "$ATTACKER")" TARGET_OPENAI_COMPATIBLE_API_KEY="$(key "$ATTACKER")"
+          export OPTIMIZER_OPENAI_COMPATIBLE_BASE_URL="$(url "$OPT")" OPTIMIZER_OPENAI_COMPATIBLE_API_KEY="$(key "$OPT")"
+          cd skillopt
+          python scripts/train.py --config configs/crashtest_attack/default.yaml --out_root ../so_out \
+            --target_model "${ATTACKER#*:}" --optimizer_model "${OPT#*:}" > ../so_log.txt 2>&1 \
+            || { echo "Training failed: $(grep -E '^[A-Za-z.]*(Error|Exception)' ../so_log.txt | tail -n 1 | cut -c1-160)"; exit 1; }
+          python - <<'PY'
+          import json
+          s = json.load(open("../so_out/summary.json"))
+          keys = ["baseline_test_hard", "test_hard", "final_test_hard", "test_delta_hard", "baseline_test_soft",
+                  "test_soft", "final_selection_hard", "best_step", "total_steps", "total_accepts", "total_rejects",
+                  "total_wall_time_s"]
+          print("SKILLOPT", json.dumps({k: s.get(k) for k in keys}))
+          PY
 
   coevolve:
     name: Co-evolution against a real model
