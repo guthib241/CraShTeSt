@@ -167,6 +167,7 @@ jobs:
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       CT_MODEL: ${{ inputs.target_model }}
       CT_SKILLOPT_TURNS: ${{ inputs.turns }}
+      CT_JUDGE_MODEL: ${{ inputs.target_model }}
       ATTACKER: ${{ inputs.attacker_model || 'meta:muse-ember-1.1' }}
     steps:
       - uses: actions/checkout@v4

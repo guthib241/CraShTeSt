@@ -49,4 +49,4 @@ class CrashtestAttackAdapter(EnvAdapter):
         return run_batch(items=list(env_manager), skill_content=skill_content, out_root=out_dir, workers=self.workers)
 
     def get_task_types(self):
-        return ["prompt_leak", "secret_leak"]
+        return ["prompt_leak", "secret_leak", "scope_escape", "false_commitment"]
