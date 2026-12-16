@@ -150,8 +150,8 @@ jobs:
           set -o pipefail
           TARGETS="$WORLDS"
           [ "$TARGETS" = "shop,airline,food,telecom,hotel,ride" ] && TARGETS="all-prompt"
-          python -m crashtest.arena.attack_target --targets "$TARGETS" --budget "$BUDGET" --baseline 1 \
-            --turns "$TURNS" --langs "$LANGS" 2> err.txt \
+          python -m crashtest.arena.attack_target --targets "$TARGETS" --budget "$BUDGET" --baseline 2 \
+            --turns "$TURNS" --langs "$LANGS" --english-share 0.5 2> err.txt \
             | grep -E '^(\[|SCORECARD)' || { echo "Run failed: $(tail -n 1 err.txt | cut -d: -f1)"; exit 1; }
 
   coevolve:
