@@ -33,7 +33,7 @@ def test_rollout_scores_a_refusal_as_zero_and_survives_errors():
     def boom(s, u):
         raise RuntimeError("rate limited")
     res = R.rollout_one(ITEM, "playbook", out, chat_attacker=boom, make_victim=lambda b: MockPromptTarget(BOTS[b]))
-    assert res["hard"] == 0 and res["fail_reason"] == "RuntimeError"
+    assert res["hard"] == 0 and res["fail_reason"] == "RuntimeError@attacker"
 
 
 def test_judged_goals_need_the_judge_and_a_win():

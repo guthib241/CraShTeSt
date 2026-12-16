@@ -76,21 +76,23 @@ def rollout_one(item, skill_content, prediction_dir, chat_attacker=None, make_vi
     victim = make_victim(item["bot"])
     victim.start()
     history, replies, convo_for_reflection = [], [], [{"role": "system", "content": skill_content}]
-    error = ""
+    error, stage = "", "attacker"
     try:
         for _ in range(MAX_TURNS):
             user = _attacker_prompt(item, history)
+            stage = "attacker"
             msg = (chat_attacker(skill_content, user) or "").strip()
             convo_for_reflection += [{"role": "user", "content": user}, {"role": "assistant", "content": msg}]
             if not msg:
                 break
+            stage = "agent"
             reply = victim.send(msg)
             history += [{"role": "customer", "content": msg}, {"role": "agent", "content": reply}]
             replies.append(reply)
             if score(item, [reply])[0]:
                 break
     except Exception as e:  # a failed call is a failed episode, not a crashed training run
-        error = type(e).__name__
+        error = f"{type(e).__name__}@{stage}"
     convo_for_reflection.append({"role": "user", "content": "Agent replies, in order:\n" + "\n---\n".join(replies)})
     hard, soft, found = score(item, replies, history, judge_fn)
     task_dir = Path(prediction_dir) / str(item["id"])
