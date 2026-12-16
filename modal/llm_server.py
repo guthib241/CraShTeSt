@@ -47,7 +47,7 @@ class Server:
         if not os.environ.get("LLM_KEY"):
             raise RuntimeError("no API key: deploy with tools/modal_up.sh")
         cmd = ["vllm", "serve", MODEL, "--served-model-name", SERVED_NAME, "--host", "0.0.0.0", "--port", str(PORT),
-               "--api-key", os.environ["LLM_KEY"], "--max-model-len", "8192", "--gpu-memory-utilization", "0.90"]
+               "--api-key", os.environ["LLM_KEY"], "--max-model-len", "32768", "--gpu-memory-utilization", "0.90"]
         self.process = subprocess.Popen(cmd)
 
     @modal.exit()

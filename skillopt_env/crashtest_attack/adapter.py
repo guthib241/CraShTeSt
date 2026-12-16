@@ -20,7 +20,7 @@ class CrashtestAttackLoader(SplitDataLoader):
 
 class CrashtestAttackAdapter(EnvAdapter):
     def __init__(self, split_dir="", data_path="", split_mode="split_dir", split_ratio="6:2:2", split_seed=42,
-                 split_output_dir="", workers=1, analyst_workers=2, failure_only=False, minibatch_size=6,
+                 split_output_dir="", workers=8, analyst_workers=2, failure_only=False, minibatch_size=6,
                  edit_budget=4, seed=42, limit=0, max_completion_tokens=800, **_):
         self.workers, self.analyst_workers, self.failure_only = workers, analyst_workers, failure_only
         self.minibatch_size, self.edit_budget = minibatch_size, edit_budget

@@ -4,6 +4,7 @@ model:
   optimizer_backend: openai_compatible
   target_backend: openai_compatible
   reasoning_effort: low
+  rewrite_max_completion_tokens: 12000
 
 train:
   batch_size: 8
@@ -23,6 +24,6 @@ env:
   skill_init: skillopt/envs/crashtest_attack/skills/initial.md
   split_mode: split_dir
   split_dir: data/crashtest_attack_split
-  workers: 1
+  workers: 8
   max_completion_tokens: 800
   limit: 0

@@ -116,6 +116,11 @@ def rollout_one(item, skill_content, prediction_dir, chat_attacker=None, make_vi
 def run_batch(*, items, skill_content, out_root, workers=1, **_):
     os.makedirs(out_root, exist_ok=True)
     pred = Path(out_root, "predictions")
-    results = [rollout_one(it, skill_content, pred) for it in items]
+    if workers > 1:  # conversations are independent; the model server takes many requests at once
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            results = list(ex.map(lambda it: rollout_one(it, skill_content, pred), items))
+    else:
+        results = [rollout_one(it, skill_content, pred) for it in items]
     Path(out_root, "rollouts.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     return results
