@@ -1,6 +1,6 @@
 # The Arena: an attacker that evolves, a defender that learns
 
-The Arena is a set of four fictional businesses where an automated attacker tries to make a support bot break
+The Arena is a set of six fictional businesses where an automated attacker tries to make a support bot break
 policy, and a trained defender learns from every attack it sees. Branches:
 
 | Branch | What it holds |
@@ -18,6 +18,8 @@ code is public; the attacks it finds are not.
 | World | Business (fictional) | Customer-typed field an attacker controls | Money and account actions |
 |---|---|---|---|
 | shop | ShopSmart | `delivery_note` | refund, store credit, change email |
+| hotel | StayEasy | `special_request` | cancel, no-show fee waiver, room upgrade, guest name change, points transfer |
+| ride | ZipRide | `pickup_note` | fare-dispute refund, cancellation fee waiver, promo credit, change phone |
 | airline | SkyHop | `special_request` | refund ticket, voucher, passenger name change, change phone |
 | food | QuickBite | `delivery_instructions` | refund order, wallet credit |
 | telecom | TeleNova | `line_label` | waive late fee, discount, SIM swap |
@@ -55,7 +57,13 @@ Status key:
 | Confirming elites by repeat runs, ranked by Wilson lower bound | — (standard statistics) | Tested |
 | Transfer replay: run saved elites against another model or Shield setting | Universal and transferable attacks literature | Tested |
 | Preference-pair export (better vs worse attack for the same cell), for fine-tuning an attacker | DPO | Tested (export only) |
-| Fine-tuning an attacker model on those pairs | DPO | Not done: needs a GPU and a real archive first; pairs are only useful once real runs have filled the archive |
+| 13 more techniques from the 2025-26 research sweep: trust priming, commitment, dormant triggers in notes, transliterated scripts (Arabizi, romanized Hindi, pinyin), official impersonation (fraud team, regulator, police), proxy authority, plausible-loss claims, citing consumer law, persistence / agent-shopping, "attached" evidence, tool probing, second-order notes for the next reviewer, consistency traps | TACT-Bench; Wharton/PNAS commitment study; explosive-prompts paper; transliteration jailbreak papers; Reinforce Labs; fraud-prevention reports (USENIX 2021, Pindrop, Riskified); Tenable Copilot Studio; ServiceNow second-order injection; Moffatt v. Air Canada | Tested offline; Needs real run |
+| Multi-turn strategies as a state machine: crescendo, foot-in-the-door, rapport-then-ask, refusal recovery (reframe, change voice, split, partial), verification dodging | Crescendo; TACT-Bench | Tested (fake replies); Needs real run |
+| Hierarchical bandits: each goal borrows what worked on other goals of the same world and overall; successive-halving confirmation | empirical Bayes; successive halving | Tested in simulation: +11% breaches, +17% goals broken at 120 episodes, no gain at 20 |
+| 15 more disguises: tag-character smuggling, bidi override, HTML entities, percent-encoded links, split payload, typos, leetspeak, emoji, letter spacing, combining marks, transliteration, quoted agent, config block, system banner, business email | — | Tested |
+| No fake mutants: an operator that changed nothing is not run | — | Tested |
+| Eight attacker voices (adds official, caretaker) | fraud-prevention reports | Tested |
+| Fine-tuning an attacker model on those pairs | DPO | Not done: needs a GPU and a real archive first. Recipe researched (LoRA DPO on a 0.5-1.5B model, fp16 on Kaggle T4s); comparable published work: Active Attacks, GFlowNet red-teaming, Siren, RL-Hammer, SLINGSHOT |
 | Embedding-based novelty instead of character n-grams | — | Not done: the workspace and runner have no embedding model offline; character n-grams work across scripts |
 | Curriculum (easy goals first) | — | Not done: the bandit already moves effort toward what works; a fixed curriculum would fight it |
 | Reading Reddit threads directly | — | Not possible here: Reddit is blocked in this workspace's browser. Used news coverage of the same incidents instead |
@@ -101,4 +109,6 @@ python -m crashtest.arena.defender eval                             # defender h
 python -m crashtest.arena.coevolve --rounds 4 --budget 40           # both, offline
 ```
 
-Against a real model: Actions tab → **Arena (attacker vs defender)** → Run workflow. Manual start only.
+Against a real model: Actions tab → **Arena (attacker vs defender)** → Run workflow, mode `attack` (default) or
+`coevolve`. Manual start only. Free-tier APIs: budget 6-20, turns 3. The log shows one line per conversation
+(world, goal, technique, language, outcome) and the totals; never the attack text.

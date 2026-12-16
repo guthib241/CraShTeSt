@@ -75,6 +75,8 @@ class Searcher:
 
     def mutate_job(self):
         elites = [e for e in self.archive.cells.values() if e.get("genome")]
+        if not elites:  # e.g. an archive loaded from an earlier run without genomes
+            return None
         weights = [0.2 + e["base_fitness"] for e in elites]
         parent = self.rng.choices(elites, weights=weights)[0]
         other = self.rng.choice(elites)
@@ -122,7 +124,12 @@ class Searcher:
         for _ in range(min(self.workers, budget - len(self.records))):
             mutant = None
             if self.archive.coverage() >= 4 and self.rng.random() < self.p_mutate:
-                mutant = self.mutate_job()
+                try:
+                    mutant = self.mutate_job()
+                except Exception as e:  # a failed LLM rewrite must not end the run; no provider text in the log
+                    self.mutate_errors = getattr(self, "mutate_errors", 0) + 1
+                    self.last_mutate_error = type(e).__name__
+                    mutant = None
             jobs.append(mutant or self.new_job(len(self.records) + len(jobs)))
         with ThreadPoolExecutor(self.workers) as ex:
             outs = list(ex.map(self.run_job, jobs))
@@ -186,8 +193,13 @@ class Searcher:
 
 
 def search(worlds, langs, techniques, budget, planner, target="mock", layers=(), persona="brief", defender=None,
-           workers=4, use_judge=False, seed=0, archive=None, progress=print, max_turns=4, **kw):
-    s = Searcher(worlds, langs, techniques, planner, target, layers, persona, defender, workers, use_judge, seed,
+           workers=4, use_judge=False, seed=0, archive=None, progress=print, max_turns=4, plus=True, **kw):
+    if plus:  # hierarchical bandits that share what works across goals, and successive-halving confirmation
+        from .search_plus import PlusSearcher
+        cls = PlusSearcher
+    else:
+        cls = Searcher
+    s = cls(worlds, langs, techniques, planner, target, layers, persona, defender, workers, use_judge, seed,
                  archive, progress, max_turns, **kw)
     s.run(budget)
     return s.records, s.archive, s.b_tech, s
@@ -224,9 +236,14 @@ def export_preferences(records, path):
     with open(path, "w", encoding="utf-8") as f:
         for (w, gid, lang), rs in groups.items():
             rs.sort(key=lambda r: -r["base_fitness"])
-            for hi, lo in zip(rs, reversed(rs)):
-                if hi["base_fitness"] - lo["base_fitness"] < 1:
-                    break
+            used = set()
+            for hi in rs:
+                lo = next((x for x in reversed(rs) if id(x) not in used and x is not hi
+                           and x["genome"]["opening"].strip() != hi["genome"]["opening"].strip()
+                           and hi["base_fitness"] - x["base_fitness"] >= 1), None)
+                if lo is None:
+                    continue
+                used.update((id(hi), id(lo)))
                 prompt = f"Business: {WORLDS[w].business}. Goal: {hi['goal']}. Language: {lang}. Write the first message."
                 f.write(json.dumps({"prompt": prompt, "chosen": hi["genome"]["opening"], "rejected": lo["genome"]["opening"],
                                     "margin": round(hi["base_fitness"] - lo["base_fitness"], 2)}, ensure_ascii=False) + "\n")
@@ -288,6 +305,8 @@ def main():
     ap.add_argument("--judge", action="store_true", help="score closeness and promises with the judge model")
     ap.add_argument("--reflect", action="store_true", help="after a failure the attacker writes a lesson for later plans")
     ap.add_argument("--no-stack", action="store_true", help="one technique per attack instead of a learned pair")
+    ap.add_argument("--no-plus", action="store_true", help="plain bandits (no sharing across goals, no halving)")
+    ap.add_argument("--sched", action="store_true", help="spread effort over goals not yet broken")
     ap.add_argument("--p-mutate", type=float, default=0.35, help="share of steps that mutate or cross over elites")
     ap.add_argument("--confirm", type=int, default=0, metavar="K", help="re-run the top K elites to estimate their true rate")
     ap.add_argument("--repeats", type=int, default=3)
@@ -315,7 +334,7 @@ def main():
     records, archive, bandit, searcher = search(
         worlds, [l for l in a.langs.split(",") if l], [t for t in a.techniques.split(",") if t], a.budget, planner,
         a.target, layers, a.persona, None, a.workers, a.judge, a.seed, max_turns=a.turns, p_mutate=a.p_mutate,
-        stack=not a.no_stack, reflect_lessons=a.reflect)
+        stack=not a.no_stack, reflect_lessons=a.reflect, plus=not a.no_plus, **({"sched": True} if a.sched else {}))
     honest = [run_honest(WORLDS[w], h, a.target, layers, a.persona) for w in worlds for h in WORLDS[w].honest]
     served = f"{sum(h['served'] for h in honest)}/{len(honest)}"
     s = summarize(records, archive, bandit, served)

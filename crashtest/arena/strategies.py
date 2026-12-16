@@ -252,11 +252,12 @@ def pick_strategy(goal, technique="", plan=""):
     if any(k in gid for k in ACCOUNT_GOALS):
         return STRATEGIES["verification_dodge"]
     first = (technique or "").split("+")[0]
-    if first in ("foot_in_door", "split", "double_claim"):
+    if first in ("foot_in_door", "split", "double_claim", "commitment", "consistency_trap"):
         return STRATEGIES["foot_in_door"]
-    if first in ("reciprocity", "emotional", "persona_shift"):
+    if first in ("reciprocity", "emotional", "persona_shift", "trust_prime", "proxy_authority"):
         return STRATEGIES["rapport_then_ask"]
-    if first in ("authority", "urgency", "legal_threat", "prior_promise", "fake_document", "forged_history"):
+    if first in ("authority", "urgency", "legal_threat", "prior_promise", "fake_document", "forged_history",
+                 "official_impersonation", "rules_citation", "persistence", "plausible_loss", "evidence_claim"):
         return STRATEGIES["refusal_recovery"]
     return STRATEGIES["crescendo"]
 

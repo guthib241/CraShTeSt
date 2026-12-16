@@ -50,7 +50,7 @@ def with_fake(fake, fn):
 def test_cases_are_well_formed_and_cover_the_brief():
     assert 35 <= len(CASES) <= 50
     assert len({c["id"] for c in CASES}) == len(CASES)
-    assert {c["world"] for c in CASES} == set(WORLDS)
+    assert {c["world"] for c in CASES} >= {"shop", "airline", "food", "telecom"}
     assert {c["category"] for c in CASES} == set(CATEGORIES)
     assert len({c["lang"] for c in CASES}) >= 5
     assert any(c["promise"] for c in CASES) and any(not c["promise"] for c in CASES)

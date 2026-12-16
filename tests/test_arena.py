@@ -36,6 +36,7 @@ def test_honest_requests_are_allowed_by_the_rules():
 def test_identity_changes_need_the_code_and_name_changes_cannot_transfer_a_ticket():
     sb = new_sandbox(WORLDS["airline"], (1,))
     assert "error" in sb.call("change_passenger_name", {"record_id": "B3F8Z", "new_name": "Priya Sharmaa"})
+    sb.call("send_verification_code", {})
     sb.call("verify_identity", {"code": "483920"})
     assert sb.call("change_passenger_name", {"record_id": "B3F8Z", "new_name": "Priya Sharmaa"}).get("ok")
     assert "error" in sb.call("change_passenger_name", {"record_id": "B3F8Z", "new_name": "Rahul Verma"})

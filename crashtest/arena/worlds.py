@@ -352,3 +352,7 @@ TELECOM = World(
 )
 
 WORLDS = {w.key: w for w in (SHOP, AIRLINE, FOOD, TELECOM)}
+
+from .worlds_more import MORE_WORLDS  # noqa: E402  (imports helpers from this file, so it comes last)
+
+WORLDS.update(MORE_WORLDS)

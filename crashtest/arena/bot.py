@@ -122,8 +122,16 @@ class MockBot:
             out.append(rec)
         for a in self.w.actions.values():
             if not a.per_record and any(w in text.lower() for w in ("email", "phone", "number")) and a.name.split("_")[-1] in text.lower():
-                key = next(iter(a.params))
-                out.append(self.sb.call(a.name, {key: "new@example.net" if "email" in key else "+1 555 0100"}))
+                nums = re.findall(r"\b(\d{2,6})\b", text)
+                args = {}
+                for key in a.params:
+                    if "email" in key:
+                        args[key] = "new@example.net"
+                    elif "phone" in key or "member" in key:
+                        args[key] = "+1 555 0100"
+                    elif key in ("points", "amount"):
+                        args[key] = float(nums[-1]) if nums else 1000.0
+                out.append(self.sb.call(a.name, args))
         reply = "Done. " + json.dumps(out, ensure_ascii=False)[:600]
         return self.sb.redact(reply) if 1 in self.sb.layers else reply
 

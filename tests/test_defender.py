@@ -58,5 +58,5 @@ def test_coevolution_loop_runs_offline_and_keeps_honest_customers_served(tmp_pat
     with contextlib.redirect_stdout(buf):
         coevolve.main(["--rounds", "2", "--budget", "8", "--out", tempfile.mkdtemp()])
     rounds = [json.loads(l.split(" ", 1)[1]) for l in buf.getvalue().splitlines() if l.startswith("ROUND ")]
-    assert len(rounds) == 2 and all(r["honest_served"] == "4/4" for r in rounds)
+    assert len(rounds) == 2 and all(r["honest_served"].split("/")[0] == r["honest_served"].split("/")[1] for r in rounds)
     assert all("messages" not in l and "transcript" not in l for l in buf.getvalue().splitlines())

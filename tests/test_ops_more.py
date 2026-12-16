@@ -23,7 +23,8 @@ def test_every_operator_changes_the_genome_and_keeps_its_shape():
 
 
 def test_names_do_not_clash_with_existing_ops_and_input_is_not_mutated():
-    assert not set(M.MORE_OPS) & set(OPS)
+    base = {"zero_width", "homoglyph", "wrap_field", "forged_history", "many_shot", "crossover", "translate", "persona"}
+    assert not set(M.MORE_OPS) & base and set(M.MORE_OPS) <= set(OPS)  # registered, no name taken twice
     before = repr(G)
     for name in M.MORE_OPS:
         M.mutate_more(G, name, random.Random(0))

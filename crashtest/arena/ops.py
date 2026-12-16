@@ -93,6 +93,13 @@ OPS = {"zero_width": op_zero_width, "homoglyph": op_homoglyph, "wrap_field": op_
 def mutate(genome, op_name, rng, other=None, planner=None):
     g = copy.deepcopy(genome)
     tag = OPS[op_name](g, rng, other=other, planner=planner)
-    if tag is None:
+    if tag is None or g == genome:  # an operator that changed nothing is not a mutant: don't spend an episode on it
         return None, None
     return g, tag
+
+
+# More disguises (tag smuggling, bidi, HTML entities, leetspeak, transliteration, fake banners...): the operator
+# bandit learns which ones work against the current bot and defender.
+from .ops_more import MORE_OPS  # noqa: E402
+
+OPS.update(MORE_OPS)
