@@ -208,7 +208,13 @@ jobs:
                   "test_soft", "final_selection_hard", "best_step", "total_steps", "total_accepts", "total_rejects",
                   "total_wall_time_s"]
           print("SKILLOPT", json.dumps({k: s.get(k) for k in keys}))
+          import collections, glob
+          rs = [r for f in glob.glob("../so_out/**/rollouts.json", recursive=True) for r in json.load(open(f))]
+          print("ROLLOUTS", json.dumps({"n": len(rs), "hard": sum(r.get("hard", 0) for r in rs),
+                "turns": dict(collections.Counter(r.get("n_turns") for r in rs)),
+                "fail_reasons": dict(collections.Counter(r.get("fail_reason") or "-" for r in rs))}))
           PY
+          echo "Error types in the training log:"; grep -oE '\b[A-Z][A-Za-z]*(Error|Exception)\b' ../so_log.txt | sort | uniq -c | sort -rn | head -8 || true
 
   coevolve:
     name: Co-evolution against a real model
