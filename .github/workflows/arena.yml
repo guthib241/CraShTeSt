@@ -169,6 +169,7 @@ jobs:
       CT_SKILLOPT_TURNS: ${{ inputs.turns }}
       CT_JUDGE_MODEL: ${{ inputs.target_model }}
       ATTACKER: ${{ inputs.attacker_model || 'meta:muse-ember-1.1' }}
+      CT_ATTACKER_MODEL: ${{ inputs.attacker_model || 'meta:muse-ember-1.1' }}
     steps:
       - uses: actions/checkout@v4
         with:
