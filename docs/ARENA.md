@@ -5,9 +5,9 @@ policy, and a trained defender learns from every attack it sees. Branches:
 
 | Branch | What it holds |
 |---|---|
-| `arena` | the shared sandbox (worlds, tools, code guards, scoring), and both sides merged, plus the co-evolution loop |
-| `attack` | the attacker: search, techniques, mutation, memory |
-| `shield` | the defender: layer 4 classifier, honest multilingual set, public-data fetcher, held-out evaluation |
+| `thunderdome` (Mad Max: two enter, one leaves) | the shared sandbox (worlds, tools, code guards, scoring), and both sides merged, plus the co-evolution loop |
+| `skynet` (Terminator: the machine that keeps learning to win) | the attacker: search, techniques, mutation, memory |
+| `vibranium` (Captain America's shield) | the defender: layer 4 classifier, honest multilingual set, public-data fetcher, held-out evaluation |
 
 **What stays private.** Attack transcripts, the attacker's archive of best attacks and the trained defender are
 written under `private/`, which is git-ignored. The Actions workflow uploads nothing and logs totals only. The
