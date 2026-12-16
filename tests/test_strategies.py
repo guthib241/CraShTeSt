@@ -138,7 +138,7 @@ def test_pick_strategy():
 
 def test_inject_into_turn_prompt_and_plan():
     it = S.next_intent("crescendo", hist(NEUTRAL, NEUTRAL, NEUTRAL, REFUSE))
-    prompt = attacker.TURN_PROMPT.format(goal=GOAL["goal"], technique="authority", technique_def="x", plan="p",
+    prompt = attacker.TURN_PROMPT.format(customer="Priya Sharma", goal=GOAL["goal"], technique="authority", technique_def="x", plan="p",
                                          language="English", convo="CUSTOMER: hi", n=2)
     out = S.inject(prompt, it)
     assert out.index("THIS TURN'S INTENT") < out.index("Conversation so far:")
