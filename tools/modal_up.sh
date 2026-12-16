@@ -2,6 +2,7 @@
 # Start the Modal model server for one workflow run and point the attacker and judge at it.
 # Needs MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (GitHub secrets). Writes SELFHOST_* to $GITHUB_ENV.
 set -euo pipefail
+. "$(dirname "$0")/modal_token.sh"
 pip install -q modal
 KEY="$(openssl rand -hex 24)"
 echo "::add-mask::$KEY"
