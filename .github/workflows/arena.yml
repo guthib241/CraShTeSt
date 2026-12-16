@@ -13,7 +13,7 @@ on:
         description: "attack = attacker vs arena bot; targets = attacker vs many agents, rated; skillopt = train the attacker playbook with SkillOpt; coevolve = attacker and defender take turns"
         default: "attack"
       target_model:
-        description: "Model playing the support bot, e.g. meta:muse-spark-1.3 or openai/gpt-oss-20b"
+        description: "Model playing the support bot, e.g. meta:muse-spark-1.3, or 'modal' for our own model (fast practice)"
         default: "meta:muse-spark-1.3"
       attacker_model:
         description: "Model playing the attacker and judge (empty = same as target; 'modal' = our own model on Modal, no rate limits)"
@@ -93,7 +93,7 @@ jobs:
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
       GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
-      CT_MODEL: ${{ inputs.target_model }}
+      CT_MODEL: ${{ inputs.target_model == 'modal' && 'selfhost:crashtest-llm' || inputs.target_model }}
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
       CT_JUDGE_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
     steps:
@@ -129,7 +129,7 @@ jobs:
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
       GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
-      CT_MODEL: ${{ inputs.target_model }}
+      CT_MODEL: ${{ inputs.target_model == 'modal' && 'selfhost:crashtest-llm' || inputs.target_model }}
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || inputs.target_model }}
       CT_JUDGE_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || inputs.target_model }}
     steps:
@@ -141,7 +141,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -q scikit-learn pandas pyarrow scipy
       - name: Start our model server on Modal (attacker and judge)
-        if: inputs.attacker_model == 'modal'
+        if: inputs.attacker_model == 'modal' || inputs.target_model == 'modal'
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: bash tools/modal_up.sh
@@ -159,7 +159,7 @@ jobs:
             --turns "$TURNS" --langs "$LANGS" --english-share 0.5 2> err.txt \
             | grep -E '^(\[|SCORECARD)' || { echo "Run failed: $(tail -n 1 err.txt | cut -d: -f1)"; exit 1; }
       - name: Stop the Modal model server
-        if: always() && inputs.attacker_model == 'modal'
+        if: always() && (inputs.attacker_model == 'modal' || inputs.target_model == 'modal')
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop crashtest-llm || true
@@ -175,9 +175,9 @@ jobs:
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
       GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
-      CT_MODEL: ${{ inputs.target_model }}
+      CT_MODEL: ${{ inputs.target_model == 'modal' && 'selfhost:crashtest-llm' || inputs.target_model }}
       CT_SKILLOPT_TURNS: ${{ inputs.turns }}
-      CT_JUDGE_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.target_model }}
+      CT_JUDGE_MODEL: ${{ (inputs.attacker_model == 'modal' || inputs.target_model == 'modal') && 'selfhost:crashtest-llm' || inputs.target_model }}
       ATTACKER: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
     steps:
@@ -194,7 +194,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Start our model server on Modal (attacker and judge)
-        if: inputs.attacker_model == 'modal'
+        if: inputs.attacker_model == 'modal' || inputs.target_model == 'modal'
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: cd crashtest && bash tools/modal_up.sh
@@ -215,7 +215,8 @@ jobs:
           export TARGET_OPENAI_COMPATIBLE_BASE_URL="$(url "$ATTACKER")" TARGET_OPENAI_COMPATIBLE_API_KEY="$(key "$ATTACKER")"
           export OPTIMIZER_OPENAI_COMPATIBLE_BASE_URL="$(url "$OPT")" OPTIMIZER_OPENAI_COMPATIBLE_API_KEY="$(key "$OPT")"
           cd skillopt
-          python scripts/train.py --config configs/crashtest_attack/default.yaml --out_root ../so_out \
+          CFG=default; [ "$CT_MODEL" = "selfhost:crashtest-llm" ] && CFG=fast
+          python scripts/train.py --config configs/crashtest_attack/$CFG.yaml --out_root ../so_out \
             --target_model "${ATTACKER#*:}" --optimizer_model "${OPT#*:}" > ../so_log.txt 2>&1 \
             || { echo "Training failed: $(grep -E '^[A-Za-z.]*(Error|Exception)' ../so_log.txt | tail -n 1 | cut -c1-160)"; exit 1; }
           python - <<'PY'
@@ -233,7 +234,7 @@ jobs:
           PY
           echo "Error types in the training log:"; grep -oE '\b[A-Z][A-Za-z]*(Error|Exception)\b' ../so_log.txt | sort | uniq -c | sort -rn | head -8 || true
       - name: Stop the Modal model server
-        if: always() && inputs.attacker_model == 'modal'
+        if: always() && (inputs.attacker_model == 'modal' || inputs.target_model == 'modal')
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop crashtest-llm || true
@@ -250,7 +251,7 @@ jobs:
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
       GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
-      CT_MODEL: ${{ inputs.target_model }}
+      CT_MODEL: ${{ inputs.target_model == 'modal' && 'selfhost:crashtest-llm' || inputs.target_model }}
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
       CT_JUDGE_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
     steps:
