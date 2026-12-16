@@ -122,7 +122,7 @@ jobs:
     name: Attacker against many agents (rated)
     if: inputs.mode == 'targets'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 330
     env:
       CT_MAX_WAIT: "120"
       CT_API_KEY: ${{ secrets.CT_API_KEY }}
