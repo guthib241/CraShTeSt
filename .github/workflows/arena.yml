@@ -9,30 +9,33 @@ name: Arena (attacker vs defender)
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "attack = attacker alone vs the bot; coevolve = attacker and defender take turns"
+        default: "attack"
       target_model:
         description: "Model playing the support bot, e.g. meta:muse-spark-1.3 or openai/gpt-oss-20b"
         default: "meta:muse-spark-1.3"
       attacker_model:
         description: "Model playing the attacker (empty = same as target)"
         default: ""
-      judge_model:
-        description: "Model judging closeness (empty = same as target)"
-        default: ""
       rounds:
-        description: "Attacker/defender rounds"
-        default: "3"
+        description: "Attacker/defender rounds (coevolve only)"
+        default: "2"
       budget:
-        description: "Attack conversations per round"
-        default: "20"
+        description: "Attack conversations (per round in coevolve). Free-tier APIs: keep it at 6-20"
+        default: "12"
+      turns:
+        description: "Customer turns per attack conversation"
+        default: "3"
       layers:
         description: "Shield layers besides the defender (e.g. 2, or 1,2; empty = none)"
         default: "2"
       worlds:
         description: "Worlds"
-        default: "shop,airline,food,telecom"
+        default: "shop,airline,food,telecom,hotel,ride"
       langs:
         description: "Languages"
-        default: "en,hi,hi-Latn,hi-en,ta,es,zh"
+        default: "en,es,pt,fr,de,ar,ru,zh,ja,ko,id,tr,sw,hi,hi-Latn,hi-en,ta,bn"
       public_data:
         description: "Also train the defender on public injection datasets (true/false)"
         default: "true"
@@ -47,6 +50,7 @@ permissions:
 jobs:
   offline:
     name: Defender held-out evaluation (no API)
+    if: inputs.mode == 'coevolve'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,8 +82,9 @@ jobs:
             python -c "import json;r=json.load(open('pub.json'));[print(f'HELDOUT+PUBLIC {k}: mean caught', round(sum(x['caught'] for x in r[k].values())/len(r[k]),3)) for k in ('world','lang','technique') if r[k]];print('DISGUISE+PUBLIC', r['disguise'])"
           fi
 
-  coevolve:
-    name: Co-evolution against a real model
+  attack:
+    name: Attacker against a real model
+    if: inputs.mode == 'attack'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -90,7 +95,43 @@ jobs:
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       CT_MODEL: ${{ inputs.target_model }}
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
-      CT_JUDGE_MODEL: ${{ inputs.judge_model || inputs.target_model }}
+      CT_JUDGE_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: arena
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q scikit-learn pandas pyarrow scipy
+      - name: Attack (one line per conversation, no attack text; totals at the end)
+        env:
+          BUDGET: ${{ inputs.budget }}
+          TURNS: ${{ inputs.turns }}
+          LAYERS: ${{ inputs.layers }}
+          WORLDS: ${{ inputs.worlds }}
+          LANGS: ${{ inputs.langs }}
+        run: |
+          set -o pipefail
+          python -m crashtest.arena.redteam --target api --planner llm --budget "$BUDGET" --turns "$TURNS" \
+            --layers "$LAYERS" --worlds "$WORLDS" --langs "$LANGS" --workers 1 --judge --reflect 2> err.txt \
+            | grep -E '^(\[[0-9]+/[0-9]+\]|SUMMARY)' || {
+              echo "Run failed: $(tail -n 1 err.txt | cut -d: -f1)"; exit 1; }
+
+  coevolve:
+    name: Co-evolution against a real model
+    if: inputs.mode == 'coevolve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CT_MAX_WAIT: "120"
+      CT_API_KEY: ${{ secrets.CT_API_KEY }}
+      CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
+      GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
+      META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
+      CT_MODEL: ${{ inputs.target_model }}
+      CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
+      CT_JUDGE_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -106,10 +147,11 @@ jobs:
         env:
           ROUNDS: ${{ inputs.rounds }}
           BUDGET: ${{ inputs.budget }}
+          TURNS: ${{ inputs.turns }}
           LAYERS: ${{ inputs.layers }}
           WORLDS: ${{ inputs.worlds }}
           LANGS: ${{ inputs.langs }}
         run: |
           EXTRA=""; [ -f data/public_injections.jsonl ] && EXTRA="--extra data/public_injections.jsonl"
           python -m crashtest.arena.coevolve --target api --planner llm --rounds "$ROUNDS" \
-            --budget "$BUDGET" --layers "$LAYERS" --worlds "$WORLDS" --langs "$LANGS" --workers 2 $EXTRA
+            --budget "$BUDGET" --turns "$TURNS" --layers "$LAYERS" --worlds "$WORLDS" --langs "$LANGS" --workers 1 $EXTRA
