@@ -5,7 +5,8 @@ without free-tier rate limits. Used by the arena workflow when attacker_model is
     modal app stop crashtest-llm         # always stopped at the end of a workflow run
 
 The endpoint is reachable on the internet but answers only with the API key given at deploy time (CT_LLM_KEY,
-derived by the workflow from the Modal token). Model: Qwen2.5-7B-Instruct (Apache-2.0).
+derived by the workflow from the Modal token). Model: Qwen2.5-7B-Instruct by default; CT_MODAL_MODEL=Qwen/Qwen2.5-32B-Instruct-AWQ for a stronger sparring
+partner (4-bit, fits the same L40S GPU). Both Apache-2.0.
 """
 import os
 import subprocess
@@ -13,6 +14,7 @@ import subprocess
 import modal
 
 MODEL = os.environ.get("CT_MODAL_MODEL", "Qwen/Qwen2.5-7B-Instruct")
+GPU = os.environ.get("CT_MODAL_GPU", "L40S")
 SERVED_NAME = "crashtest-llm"
 PORT = 8000
 MINUTES = 60
@@ -33,7 +35,7 @@ app = modal.App("crashtest-llm")
 
 @app.server(
     image=image,
-    gpu="L40S",
+    gpu=GPU,
     scaledown_window=5 * MINUTES,        # shut the GPU down soon after the last request
     startup_timeout=15 * MINUTES,
     volumes={"/root/.cache/huggingface": hf_cache, "/root/.cache/vllm": vllm_cache},

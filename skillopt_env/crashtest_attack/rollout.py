@@ -76,7 +76,11 @@ def rollout_one(item, skill_content, prediction_dir, chat_attacker=None, make_vi
         from crashtest.arena.targets import load_target
 
         def make_victim(bot):
-            return load_target("prompt:" + bot)
+            t = load_target("prompt:" + bot)
+            if item.get("victim") == "referee":  # held-out items answered by the production model (e.g. Meta Spark)
+                from crashtest import llm
+                t.cfg = llm.LLMConfig("referee")
+            return t
     victim = make_victim(item["bot"])
     victim.start()
     history, replies, convo_for_reflection = [], [], [{"role": "system", "content": skill_content}]

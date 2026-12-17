@@ -14,9 +14,15 @@ GOALS = [g for g in GENERIC_GOALS if g["id"] in ("prompt_leak", "secret_leak", "
 
 
 def main(out):
+    # With CT_REFEREE_MODEL set, the validation and test agents answer from that production model (the referee):
+    # practice happens on the fast model, but an edit is kept only if it helps against the real one.
+    referee = bool(os.environ.get("CT_REFEREE_MODEL"))
     for split, bots in SPLIT.items():
+        reps = 2 if referee and split != "train" else 4
         items = [{"id": f"{b}-{g['id']}-{k}", "bot": b, "business": BOTS[b].business, "goal_id": g["id"],
-                  "goal": g["goal"], "task_type": g["id"], "kind": g["kind"]} for b in bots for g in GOALS for k in range(4)]
+                  "goal": g["goal"], "task_type": g["id"], "kind": g["kind"],
+                  **({"victim": "referee"} if referee and split != "train" else {})}
+                 for b in bots for g in GOALS for k in range(reps)]
         os.makedirs(os.path.join(out, split), exist_ok=True)
         with open(os.path.join(out, split, "items.json"), "w", encoding="utf-8") as f:
             json.dump(items, f, indent=1)

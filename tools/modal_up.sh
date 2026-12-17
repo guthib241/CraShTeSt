@@ -9,6 +9,7 @@ pip install -q modal
 KEY="$(printf '%s' "crashtest-llm:$MODAL_TOKEN_SECRET" | sha256sum | cut -c1-48)"
 echo "::add-mask::$KEY"
 modal app stop crashtest-llm >/dev/null 2>&1 || true   # no container from an earlier deploy keeps serving
+echo "Model: ${CT_MODAL_MODEL:-Qwen/Qwen2.5-7B-Instruct} on ${CT_MODAL_GPU:-L40S}"
 OUT="$(CT_LLM_KEY="$KEY" modal deploy modal/llm_server.py 2>&1)" || { echo "$OUT" | tail -n 5; exit 1; }
 URL="$(echo "$OUT" | grep -oE 'https://[A-Za-z0-9.-]+\.modal\.(direct|run)' | head -n 1)"
 [ -n "$URL" ] || { echo "Could not find the Modal URL in the deploy output"; echo "$OUT" | tail -n 5; exit 1; }
