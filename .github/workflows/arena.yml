@@ -203,6 +203,27 @@ jobs:
           pip install -q -e skillopt scipy
           python crashtest/skillopt_env/install.py skillopt
           python crashtest/skillopt_env/build_split.py skillopt/data/crashtest_attack_split
+      - name: Restore the best playbook so far (encrypted)
+        uses: actions/cache/restore@v4
+        with:
+          path: playbook.enc
+          key: crashtest-playbook-${{ github.run_id }}
+          restore-keys: crashtest-playbook-
+      - name: Continue from it, if there is one
+        env:
+          MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
+        run: |
+          cp skillopt/skillopt/envs/crashtest_attack/skills/initial.md start_original.md
+          if [ -f playbook.enc ]; then
+            . crashtest/tools/modal_token.sh
+            PB_KEY="$(printf '%s' "playbook:$MODAL_TOKEN_SECRET" | sha256sum | cut -c1-64)" \
+              openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PB_KEY -in playbook.enc \
+              -out skillopt/skillopt/envs/crashtest_attack/skills/initial.md \
+              && echo "Continuing from the best playbook of an earlier run" \
+              || { echo "Could not decrypt the saved playbook; starting from the original"; cp start_original.md skillopt/skillopt/envs/crashtest_attack/skills/initial.md; }
+          else
+            echo "No saved playbook yet; starting from the original"
+          fi
       - name: Train (SkillOpt output stays on the runner; only scores are printed)
         env:
           PYTHONPATH: ${{ github.workspace }}/crashtest
@@ -233,6 +254,32 @@ jobs:
                 "fail_reasons": dict(collections.Counter(r.get("fail_reason") or "-" for r in rs))}))
           PY
           echo "Error types in the training log:"; grep -oE '\b[A-Z][A-Za-z]*(Error|Exception)\b' ../so_log.txt | sort | uniq -c | sort -rn | head -8 || true
+      - name: Save the best playbook (encrypted, readable only with your Modal secret)
+        if: success()
+        env:
+          MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
+        run: |
+          . crashtest/tools/modal_token.sh
+          PB_KEY="$(printf '%s' "playbook:$MODAL_TOKEN_SECRET" | sha256sum | cut -c1-64)" \
+            openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:PB_KEY -in so_out/best_skill.md -out playbook.enc
+          rm -f so_out/best_skill.md.plain
+      - name: Save it for the next run
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: playbook.enc
+          key: crashtest-playbook-${{ github.run_id }}
+      - name: Transfer test on real Meta Spark (starting vs trained playbook, unseen agents)
+        if: success()
+        env:
+          PYTHONPATH: ${{ github.workspace }}/crashtest:${{ github.workspace }}/crashtest/skillopt_env
+          CT_TRANSFER_MODEL: meta:muse-spark-1.3
+          CT_TRANSFER_WORKERS: "2"
+        run: |
+          python crashtest/skillopt_env/eval_transfer.py skillopt/data/crashtest_attack_split \
+            original=start_original.md this_run_start=skillopt/skillopt/envs/crashtest_attack/skills/initial.md \
+            trained=so_out/best_skill.md 2> transfer_err.txt | grep '^TRANSFER' \
+            || echo "Transfer test failed: $(grep -oE '[A-Za-z]*(Error|Exception)' transfer_err.txt | tail -n 1)"
       - name: Stop the Modal model server
         if: always() && (inputs.attacker_model == 'modal' || inputs.target_model == 'modal')
         env:
