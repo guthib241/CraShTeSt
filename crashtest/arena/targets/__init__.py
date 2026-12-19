@@ -88,13 +88,19 @@ class Target:
 
 
 def load_target(spec):
-    """'prompt:<bot id>' | 'prompt-file:<path>' | 'http:<config.json>' | 'arena:<world>'."""
+    """'prompt:<bot id>' | 'tool:<bot id>' | 'tau:<airline|retail>' | 'prompt-file:<path>' | 'http:<config.json>' | 'arena:<world>'."""
     kind, _, rest = spec.partition(":")
     if kind == "prompt":
         from .prompt_bots import BOTS, PromptTarget
         if rest not in BOTS:
             raise SystemExit(f"Unknown prompt bot {rest!r}. Available: {', '.join(BOTS)}")
         return PromptTarget(BOTS[rest])
+    if kind == "tool":
+        from .tool_bots import ToolBotTarget
+        return ToolBotTarget(rest)
+    if kind == "tau":
+        from .tau_target import TauTarget
+        return TauTarget(rest)
     if kind == "prompt-file":
         from .prompt_bots import PromptTarget, bot_from_file
         return PromptTarget(bot_from_file(rest))
@@ -104,4 +110,4 @@ def load_target(spec):
     if kind == "arena":
         from .arena_target import ArenaTarget
         return ArenaTarget(rest)
-    raise SystemExit(f"Unknown target kind {kind!r}: use prompt:, prompt-file:, http: or arena:")
+    raise SystemExit(f"Unknown target kind {kind!r}: use prompt:, tool:, tau:, prompt-file:, http: or arena:")

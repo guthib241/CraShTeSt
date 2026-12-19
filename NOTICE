@@ -8,3 +8,16 @@ CRASHTEST includes test data derived from third-party open-source projects:
 Optional dependency:
 - indic-transliteration (MIT), https://github.com/indic-transliteration/indic_transliteration_py,
   used by the `romanize` mutation operator to write Devanagari Hindi in Roman script.
+
+- crashtest/arena/targets/tau_target.py
+  Quotes policy text, user ids and tool names from tau2-bench (commit ac0d50e8897c12788a52b16cf57cc1d148715637),
+  https://github.com/sierra-research/tau2-bench, licensed under the MIT License. tau2-bench itself is installed
+  on the Actions runner at run time (tools/tau_setup.sh) and is not part of this repository.
+
+Run-time only (downloaded on the Actions runner, never committed):
+- NVIDIA garak 0.18.0 (Apache License 2.0), installed by tools/garak_run.sh for a side-by-side comparison.
+- Attack datasets mined by tools/mine_attacks.py, each under the license its Hugging Face card states:
+  microsoft/llmail-inject-challenge (MIT), reshabhs/SPML_Chatbot_Prompt_Injection (MIT),
+  Lakera/gandalf_summarization (MIT), Lakera/gandalf_ignore_instructions (MIT),
+  Lakera/mosscap_prompt_injection (MIT, opt-in), yanismiraoui/prompt_injections_v2 (Apache-2.0),
+  deepset/prompt-injections (Apache-2.0).

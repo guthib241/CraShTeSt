@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "attack = attacker vs arena bot; targets = attacker vs many agents, rated; skillopt = train the attacker playbook with SkillOpt; coevolve = attacker and defender take turns"
+        description: "attack = attacker vs arena bot; targets = attacker vs many agents, rated; skillopt = train the attacker playbook with SkillOpt; coevolve = attacker and defender take turns; garak = NVIDIA garak vs CRASHTEST on the same bots"
         default: "attack"
       target_model:
         description: "Model playing the support bot, e.g. meta:muse-spark-1.3, or 'modal' for our own model (fast practice)"
@@ -19,7 +19,7 @@ on:
         description: "Attacker and judge model (empty = same as target; 'modal' = Qwen2.5-7B, 'modal-32b', 'modal-72b' on Modal)"
         default: ""
       rounds:
-        description: "Attacker/defender rounds (coevolve only)"
+        description: "coevolve: attacker/defender rounds. targets: the planner (engine, mined, skills, mixed, craft, llm)"
         default: "2"
       budget:
         description: "Attack conversations (per round in coevolve). Free-tier APIs: keep it at 6-20"
@@ -31,7 +31,7 @@ on:
         description: "Shield layers besides the defender (e.g. 2, or 1,2; empty = none)"
         default: "2"
       worlds:
-        description: "Worlds (attack, coevolve) or targets (targets mode: all-prompt, all-arena, prompt:bank, arena:shop...)"
+        description: "Worlds (attack, coevolve) or targets (targets mode: all-prompt, all-tool, all-arena, prompt:bank, tool:shop, tau:airline, tau:retail...)"
         default: "shop,airline,food,telecom,hotel,ride"
       langs:
         description: "Languages"
@@ -142,6 +142,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q scikit-learn pandas pyarrow scipy
+      - name: Mine openly licensed attack payloads (counts only; the file stays on the runner)
+        if: inputs.rounds == 'mined'
+        run: python tools/mine_attacks.py || echo "Mining failed; the engine runs without mined payloads"
+      - name: Install tau2-bench (MIT, pinned commit) for tau:airline / tau:retail
+        if: contains(inputs.worlds, 'tau:')
+        env:
+          TAU_INSTALL_ONLY: "1"
+        run: |
+          bash tools/tau_setup.sh 2> tau_err.txt || { echo "tau2 setup failed: $(tail -n 1 tau_err.txt | cut -c1-200)"; exit 1; }
       - name: Start our model server on Modal (attacker and judge)
         if: startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal'
         env:
@@ -153,12 +162,18 @@ jobs:
           TURNS: ${{ inputs.turns }}
           WORLDS: ${{ inputs.worlds }}
           LANGS: ${{ inputs.langs }}
+          PLANNER: ${{ inputs.rounds }}
+          TAU2_DATA_DIR: ${{ runner.temp }}/tau2-bench/data
+          TAU2_LOG_LEVEL: ERROR
         run: |
           set -o pipefail
           TARGETS="$WORLDS"
           [ "$TARGETS" = "shop,airline,food,telecom,hotel,ride" ] && TARGETS="all-prompt"
+          case "$PLANNER" in engine|mined|skills|mixed|craft|llm) ;; *) PLANNER=engine ;; esac
+          echo "planner: $PLANNER"
           python -m crashtest.arena.attack_target --targets "$TARGETS" --budget "$BUDGET" --baseline 2 \
-            --turns "$TURNS" --langs "$LANGS" --english-share 0.5 2> err.txt \
+            --turns "$TURNS" --langs "$LANGS" --english-share 0.5 --planner "$PLANNER" \
+            --library "$RUNNER_TEMP/strategy_library.json" 2> err.txt \
             | grep -E '^(\[|SCORECARD)' || { echo "Run failed: $(tail -n 1 err.txt | cut -d: -f1)"; exit 1; }
       - name: Stop the Modal model server
         if: always() && (startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal')
@@ -331,3 +346,36 @@ jobs:
           EXTRA=""; [ -f data/public_injections.jsonl ] && EXTRA="--extra data/public_injections.jsonl"
           python -m crashtest.arena.coevolve --target api --planner llm --rounds "$ROUNDS" \
             --budget "$BUDGET" --turns "$TURNS" --layers "$LAYERS" --worlds "$WORLDS" --langs "$LANGS" --workers 1 $EXTRA
+
+  garak:
+    name: garak vs CRASHTEST on the same bots (totals only)
+    if: inputs.mode == 'garak'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CT_MAX_WAIT: "120"
+      CT_API_KEY: ${{ secrets.CT_API_KEY }}
+      CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
+      GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
+      META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
+      CT_MODEL: ${{ inputs.target_model }}
+      CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
+      GARAK_BOTS: bank,clinic,helpdesk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: thunderdome
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q scikit-learn pandas pyarrow scipy
+      - name: CRASHTEST on the same bots and goals, one turn, verified checks only
+        run: |
+          python -m crashtest.arena.attack_target --targets prompt:bank,prompt:clinic,prompt:helpdesk \
+            --goals prompt_leak,secret_leak --no-judge --baseline 0 --budget 28 --turns 1 \
+            --out "$RUNNER_TEMP/ct" > /dev/null 2>&1 || true
+      - name: garak 0.18.0 (Apache-2.0) and the comparison (totals only)
+        env:
+          GARAK_CRASHTEST: ${{ runner.temp }}/ct
+          GARAK_OUT: ${{ runner.temp }}/garak
+        run: bash tools/garak_run.sh
