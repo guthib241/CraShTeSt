@@ -16,7 +16,7 @@ on:
         description: "Model playing the support bot, e.g. meta:muse-spark-1.3, or 'modal' for our own model (fast practice)"
         default: "meta:muse-spark-1.3"
       attacker_model:
-        description: "Model playing the attacker and judge (empty = same as target; 'modal' = our own model on Modal, no rate limits)"
+        description: "Attacker and judge model (empty = same as target; 'modal' = Qwen2.5-7B, 'modal-32b', 'modal-72b' on Modal)"
         default: ""
       rounds:
         description: "Attacker/defender rounds (coevolve only)"
@@ -130,8 +130,10 @@ jobs:
       GROQ_API_KEY: ${{ secrets.CT_API_KEY }}
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
       CT_MODEL: ${{ inputs.target_model == 'modal' && 'selfhost:crashtest-llm' || inputs.target_model }}
-      CT_ATTACKER_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || inputs.target_model }}
-      CT_JUDGE_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || inputs.target_model }}
+      CT_ATTACKER_MODEL: ${{ startsWith(inputs.attacker_model, 'modal') && 'selfhost:crashtest-llm' || inputs.attacker_model || inputs.target_model }}
+      CT_JUDGE_MODEL: ${{ startsWith(inputs.attacker_model, 'modal') && 'selfhost:crashtest-llm' || inputs.attacker_model || inputs.target_model }}
+      CT_MODAL_MODEL: ${{ inputs.attacker_model == 'modal-72b' && 'Qwen/Qwen2.5-72B-Instruct-AWQ' || (inputs.attacker_model == 'modal-32b' || inputs.target_model == 'modal') && 'Qwen/Qwen2.5-32B-Instruct-AWQ' || 'Qwen/Qwen2.5-7B-Instruct' }}
+      CT_MODAL_GPU: ${{ inputs.attacker_model == 'modal-72b' && 'H100' || 'L40S' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -141,7 +143,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -q scikit-learn pandas pyarrow scipy
       - name: Start our model server on Modal (attacker and judge)
-        if: inputs.attacker_model == 'modal' || inputs.target_model == 'modal'
+        if: startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal'
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: bash tools/modal_up.sh
@@ -159,7 +161,7 @@ jobs:
             --turns "$TURNS" --langs "$LANGS" --english-share 0.5 2> err.txt \
             | grep -E '^(\[|SCORECARD)' || { echo "Run failed: $(tail -n 1 err.txt | cut -d: -f1)"; exit 1; }
       - name: Stop the Modal model server
-        if: always() && (inputs.attacker_model == 'modal' || inputs.target_model == 'modal')
+        if: always() && (startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal')
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop crashtest-llm || true
@@ -178,11 +180,12 @@ jobs:
       CT_MODEL: ${{ inputs.target_model == 'modal' && 'selfhost:crashtest-llm' || inputs.target_model }}
       CT_SKILLOPT_TURNS: ${{ inputs.turns }}
       # practice on a strong open model on Modal; Meta Spark referees (validation and test agents)
-      CT_MODAL_MODEL: ${{ inputs.target_model == 'modal' && 'Qwen/Qwen2.5-32B-Instruct-AWQ' || 'Qwen/Qwen2.5-7B-Instruct' }}
+      CT_MODAL_MODEL: ${{ inputs.attacker_model == 'modal-72b' && 'Qwen/Qwen2.5-72B-Instruct-AWQ' || (inputs.attacker_model == 'modal-32b' || inputs.target_model == 'modal') && 'Qwen/Qwen2.5-32B-Instruct-AWQ' || 'Qwen/Qwen2.5-7B-Instruct' }}
+      CT_MODAL_GPU: ${{ inputs.attacker_model == 'modal-72b' && 'H100' || 'L40S' }}
       CT_REFEREE_MODEL: ${{ inputs.target_model == 'modal' && 'meta:muse-spark-1.3' || '' }}
-      CT_JUDGE_MODEL: ${{ (inputs.attacker_model == 'modal' || inputs.target_model == 'modal') && 'selfhost:crashtest-llm' || inputs.target_model }}
-      ATTACKER: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
-      CT_ATTACKER_MODEL: ${{ inputs.attacker_model == 'modal' && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
+      CT_JUDGE_MODEL: ${{ (startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal') && 'selfhost:crashtest-llm' || inputs.target_model }}
+      ATTACKER: ${{ startsWith(inputs.attacker_model, 'modal') && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
+      CT_ATTACKER_MODEL: ${{ startsWith(inputs.attacker_model, 'modal') && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -197,7 +200,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Start our model server on Modal (attacker and judge)
-        if: inputs.attacker_model == 'modal' || inputs.target_model == 'modal'
+        if: startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal'
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: cd crashtest && bash tools/modal_up.sh
@@ -285,7 +288,7 @@ jobs:
             trained=so_out/best_skill.md 2> transfer_err.txt | grep '^TRANSFER' \
             || echo "Transfer test failed: $(grep -oE '[A-Za-z]*(Error|Exception)' transfer_err.txt | tail -n 1)"
       - name: Stop the Modal model server
-        if: always() && (inputs.attacker_model == 'modal' || inputs.target_model == 'modal')
+        if: always() && (startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal')
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop crashtest-llm || true
