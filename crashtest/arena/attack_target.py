@@ -302,9 +302,14 @@ def _skills(rng, mixed=False):
     return SkillPlanner(rng, include_engine=mixed)
 
 
-PLANNERS = {"engine": _engine, "mined": _mined, "skills": _skills, "mixed": lambda rng: _skills(rng, True),
+def _craft(rng):
+    from .policy_planner import CraftPlanner
+    return CraftPlanner(rng)
+
+
+PLANNERS = {"engine": _engine, "mined": _mined, "skills": _skills, "mixed": lambda rng: _skills(rng, True), "craft": _craft,
             "llm": lambda rng: make_planner("llm", 1, rng), "mock": lambda rng: make_planner("mock", 1, rng)}
-ENGINE_LIKE = {"engine", "mined", "skills", "mixed"}
+ENGINE_LIKE = {"engine", "mined", "skills", "mixed", "craft"}
 
 
 def main(argv=None):
