@@ -41,7 +41,8 @@ on:
         default: "true"
 
 concurrency:
-  group: arena
+  # runs that use our Modal server share one app, so they wait for each other; API-only runs may run side by side
+  group: ${{ (startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal') && 'arena-modal' || format('arena-{0}', github.run_id) }}
   cancel-in-progress: false
 
 permissions:
