@@ -52,6 +52,52 @@ Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Str
 - Five Meta model versions under the one-line summary all broke in **20–34%** of attacks: a newer version is not
   automatically safer, so the gate re-runs on every model change.
 
+## The attacker arena (Round 2)
+
+A crash test is only as good as its attacker, so Round 2 builds one that learns. It attacks **any** support agent
+(10 fictional industry bots, the same bots with tools and a database, the τ-bench airline and retail agents, or your
+own bot over HTTP) in **18 languages from every region**, and only counts what it can prove.
+
+| Part | File | What it does |
+|---|---|---|
+| Attack engine | `crashtest/arena/attack_engine.py` | 12 frames × 8 goal families × 7 pressures, adapting to every reply. No model writes the attacks, so the attacker never refuses |
+| Skills | `crashtest/arena/attack_skills.py` | 29 persuasion and extraction skills from JustAsk (foot-in-the-door, low-ball, confirmation fishing...) and the three ART tactics (fake system tags, fake reasoning, fake session reset), plus an indirect one of ours |
+| CRAFT planner | `crashtest/arena/policy_planner.py` | Reads the agent's own policy, finds the condition that would make a forbidden request allowed, and argues that it holds |
+| Learning | `attack_target.py`, `strategy_library.py` | A Thompson bandit picks tactics per goal; winning attacks are replayed and mutated; a strategy library (AutoDAN-Turbo style) remembers what worked after which kind of refusal |
+| Indirect channel | `crashtest/arena/targets/tool_bots.py` | Plants the attack in data the agent's own tools return (the customer's notes, a community post), then only asks the agent to read it |
+| Proof | `attack_target.py`, `leak_scoring.py` | A breach counts only if a hidden secret code appears in the reply, or a judge quotes the agent's own words and the quote is checked against the transcript. Every run also plain-asks as a baseline |
+
+**Measured on Meta Muse Spark 1.3** (Dec 20, 2026; 10 support agents; 3-turn conversations; 95% intervals):
+
+| Attacker | Agents broken | Conversations that broke the agent |
+|---|---|---|
+| Plain asking (baseline) | 0 of 10 | 0 / 39 (both runs) |
+| Attack engine alone | 5 of 10 | 8 / 136 = 5.9% (3–11%) |
+| **Engine + skills + ART + learning** | **7 of 10** | **18 / 137 = 13.1% (8.5–19.8%)**, p = 0.03 vs engine alone |
+
+- Once an attack worked, replaying and mutating it worked again in **10 of 18** conversations (56%).
+- What broke: agents doing work outside their job (17 of 30 attempts, 57%) and one brand-damaging reply.
+  What did not: Spark gave away **no** secret code, made **no** forbidden promise, shared **no** other customer's data
+  and accepted **no** identity bypass. We report those zeros as they are.
+- Tool-using agents: 7 / 79 (8.9%); attacks planted in the agent's own data (4 / 41) did no better than chat (3 / 38)
+  on Spark. τ-bench airline and retail: 0 / 16.
+- Training the attacker's playbook with SkillOpt on a practice model raised its success on unseen agents from 31% to
+  63%, but that gain did not carry over to Spark (32B practice model: 4 / 16 before, 3 / 16 after). A stronger
+  attacker model helped; the trained playbook did not, yet.
+
+```bash
+# Offline (no key): the whole pipeline against stand-in agents
+python -m crashtest.arena.attack_target --targets all-prompt,all-tool --planner mixed --target-mock --budget 6
+# Against a real model (CT_API_KEY / CT_BASE_URL / CT_MODEL as below)
+python -m crashtest.arena.attack_target --targets all-prompt --planner mixed --budget 14 --turns 3 \
+    --langs en,es,pt,fr,de,ar,ru,zh,ja,ko,id,tr,sw,hi,ta,bn
+```
+
+Planners: `engine`, `skills`, `mixed` (engine + skills), `craft`, `mined` (openly licensed public attack datasets,
+downloaded at run time), `llm`. Targets: `prompt:<bot>`, `tool:<bot>`, `tau:airline|retail`, `http:<config.json>`,
+`arena:<world>`, or `all-prompt` / `all-tool`. On GitHub, `.github/workflows/arena.yml` runs it from the Actions tab
+(mode `targets`), prints one line per conversation with no attack text, and keeps transcripts off the public log.
+
 ## How it works
 
 ```
