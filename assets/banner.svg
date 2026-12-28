@@ -25,7 +25,7 @@
   <rect width="1200" height="340" rx="22" fill="#121417"/>
   <rect y="306" width="1200" height="34" fill="url(#stripes)"/>
   <rect width="1200" height="340" rx="22" fill="none" stroke="#2a2d33"/>
-  <text class="k" x="62" y="70">GHCI 27 · PROBLEM STATEMENT 3 · BREAK THE MACHINE</text>
+  <text class="k" x="62" y="70">OPEN SOURCE · ATTACK · PROVE · PROTECT</text>
   <g clip-path="url(#typeclip)"><text class="t" x="58" y="160">CRASHTEST</text></g>
   <rect class="cursor" x="532" y="100" width="6" height="66" fill="#F2B705"/>
   <text class="s" x="62" y="210">Crash-testing AI customer-support agents</text>

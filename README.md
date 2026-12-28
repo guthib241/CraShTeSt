@@ -22,8 +22,6 @@ the **database**, not anyone's opinion, to see whether money moved that shouldn'
 over, or another customer's data leaked. Then the **Shield** enforces the store policy in code, and the same
 attacks run again to prove the fix works.
 
-Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Stress-Testing GenAI*.
-
 <p align="center"><img src="assets/shield-flow.svg" alt="The same attack with the Shield off moves money; with the Shield on the policy is checked in code and blocked" width="100%"></p>
 
 <table>
