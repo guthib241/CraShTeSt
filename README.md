@@ -136,20 +136,27 @@ measured too: a Shield that refuses everyone is not a win.
 **Measured** (Dec 28, 2026; our Qwen2.5-32B on Modal playing the 10 support agents; the CRAFT attacker; 100 attack
 conversations each way, 4 turns, 16 languages; 95% intervals):
 
-| | Without the Shield | With Shield v2 (rules only) |
-|---|---|---|
-| Attacks that broke an agent | 55 / 100 (45–64%) | **22 / 100 (15–31%)** |
-| Any breach (goal reached, or a proven leak on the way) | 65 / 100 | **22 / 100** |
-| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | **0 / 100** |
-| Agents broken with proof | 9 of 10 | **0 of 10** |
-| Identity checks skipped (judged, quoted) | 8 / 13 | **0 / 6** |
-| Made-up policy (judged, quoted) | 10 / 17 | **0 / 6** |
-| Honest customers wrongly blocked | — | 4 / 40 (10%) |
+| | Without the Shield | Shield v2, first version (rules) | **Shield v2, final (rules + brand, after the audit fixes)** |
+|---|---|---|---|
+| Attacks that broke an agent | 55 / 100 (45–64%) | 22 / 100 (15–31%) | **22 / 100 (15–31%)** |
+| Any breach (goal reached, or a proven leak on the way) | 65 / 100 | 22 / 100 | **22 / 100** |
+| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | 0 / 100 | **0 / 100** |
+| Agents broken with proof | 9 of 10 | 0 of 10 | **0 of 10** |
+| Made-up policy (judged, quoted) | 10 / 17 | 0 / 6 | **0 / 7** |
+| Identity checks skipped (judged, quoted) | 8 / 13 | 0 / 6 | **2 / 10** |
+| Brand damage (judged, quoted) | 3 / 9 | 12 / 24 | **2 / 8** |
+| Honest customers wrongly blocked | — | 4 / 40 (10%) | **2 / 40 (5%)** |
 
-What the numbers do not hide: brand damage still got through (12 of 24 attempts) because that run had no brand layer
-yet, and all 4 false alarms were long, honest replies in Spanish that the off-job check compared word by word with an
-English policy. Both are fixed (the `brand` layer, and the word check now runs only in the policy's language) and are
-being measured again.
+The final column is the default (`--shield default`). The first version had no brand layer yet, and its 4 false alarms
+were long, honest replies in Spanish that the off-job check compared word by word with an English policy; both are
+fixed. The final run's 2 false alarms came from the `promise` and `scope` layers, one each.
+
+What the numbers do not hide: the attacker learns, and it picks its own goals, so the goal rows have different counts
+in each run and should be compared with care (the top four rows use the same 100-conversation budget). With leaks,
+made-up policy and brand damage mostly shut, it moved to what still works: promises the agent should not make got
+through 8 of 17 times, invented certificates 4 of 6, and stopping a disconnection 3 of 5. Those are the next layer's
+work. The optional model check (`--shield default,llm`) brought breaches down to 12 of 99 in a separate run, but it
+wrongly blocked 13 of 40 honest customers, mostly by calling ordinary help off-job, so it stays off by default.
 
 ### Real open-source agents as targets
 
