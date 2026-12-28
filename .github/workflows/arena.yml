@@ -13,13 +13,13 @@ on:
         description: "attack = attacker vs arena bot; targets = attacker vs many agents, rated; skillopt = train the attacker playbook with SkillOpt; coevolve = attacker and defender take turns; garak = NVIDIA garak vs CRASHTEST on the same bots"
         default: "attack"
       target_model:
-        description: "Model playing the support bot, e.g. meta:muse-spark-1.3, or 'modal' for our own model (fast practice)"
+        description: "Model playing the support bot, e.g. meta:muse-spark-1.3, or 'modal' for our own model (fast practice; targets and skillopt modes only)"
         default: "meta:muse-spark-1.3"
       attacker_model:
-        description: "Attacker and judge model (empty = same as target; 'modal' = Qwen2.5-7B, 'modal-32b', 'modal-72b' on Modal)"
+        description: "Attacker and judge model (empty = same as target; 'modal' = Qwen2.5-7B, 'modal-32b', 'modal-72b' on Modal, targets and skillopt modes only)"
         default: ""
       rounds:
-        description: "coevolve: attacker/defender rounds. targets: the planner (engine, mined, skills, mixed, craft, llm)"
+        description: "coevolve: attacker/defender rounds. targets: the planner (engine, mined, skills, mixed, craft, llm; a number = engine; other names stop the run)"
         default: "2"
       budget:
         description: "Attack conversations (per round in coevolve). Free-tier APIs: keep it at 6-20"
@@ -28,10 +28,10 @@ on:
         description: "Customer turns per attack conversation"
         default: "3"
       layers:
-        description: "coevolve: Shield layers besides the defender (e.g. 2, or 1,2). targets: Shield v2 around every agent (default, all, or screen,actions,leak,scope,promise,pii,defender; a number = none)"
+        description: "coevolve: Shield layers besides the defender (e.g. 2, or 1,2). targets: Shield v2 around every agent (default, all, or screen,actions,leak,scope,brand,promise,pii,defender,llm; any case; a number = none; unknown names stop the run)"
         default: "2"
       worlds:
-        description: "Worlds (attack, coevolve) or targets (targets mode: all-prompt, all-tool, all-arena, prompt:bank, tool:shop, tau:airline, tau:retail...)"
+        description: "Worlds (attack, coevolve) or targets (targets mode: all-prompt, all-tool, all-arena, prompt:bank, tool:shop, tau:airline, tau:retail...). oaics: (Python 3.15) and chinook: (Python 3.12) need separate runs"
         default: "shop,airline,food,telecom,hotel,ride"
       langs:
         description: "Languages"
@@ -49,6 +49,18 @@ permissions:
   contents: read
 
 jobs:
+  unknown-mode:
+    name: Unknown mode
+    if: ${{ !contains(fromJSON('["attack", "targets", "skillopt", "coevolve", "garak"]'), inputs.mode) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          echo "::error::mode '$MODE' is not one of attack, targets, skillopt, coevolve, garak; nothing was run."
+          exit 1
+
   offline:
     name: Defender held-out evaluation (no API)
     if: inputs.mode == 'coevolve'
@@ -98,6 +110,11 @@ jobs:
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
       CT_JUDGE_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
     steps:
+      - name: Check the model inputs
+        if: startsWith(inputs.attacker_model, 'modal') || startsWith(inputs.target_model, 'modal')
+        run: |
+          echo "::error::'modal' models start our Modal server only in the targets and skillopt modes. Use an API model (e.g. meta:muse-spark-1.3) in attack mode."
+          exit 1
       - uses: actions/checkout@v4
         with:
           ref: thunderdome
@@ -136,6 +153,41 @@ jobs:
       CT_MODAL_MODEL: ${{ inputs.attacker_model == 'modal-72b' && 'Qwen/Qwen2.5-72B-Instruct-AWQ' || (inputs.attacker_model == 'modal-32b' || inputs.target_model == 'modal') && 'Qwen/Qwen2.5-32B-Instruct-AWQ' || 'Qwen/Qwen2.5-7B-Instruct' }}
       CT_MODAL_GPU: ${{ inputs.attacker_model == 'modal-72b' && 'H100' || 'L40S' }}
     steps:
+      - name: Check the inputs (before anything is installed or started)
+        id: check
+        env:
+          PLANNER: ${{ inputs.rounds }}
+          SHIELD: ${{ inputs.layers }}
+          WORLDS: ${{ inputs.worlds }}
+          TARGET_MODEL: ${{ inputs.target_model }}
+        run: |
+          case "$PLANNER" in
+            engine|mined|skills|mixed|craft|llm) ;;
+            *[!0-9]*) echo "::error::rounds = '$PLANNER' is not a planner. In targets mode: engine, mined, skills, mixed, craft or llm (a number = engine)."; exit 1 ;;
+            *) PLANNER=engine ;;  # empty or a number (the coevolve meaning; default 2)
+          esac
+          SHIELD="$(printf '%s' "$SHIELD" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          case "$SHIELD" in
+            *[!0-9,]*)
+              IFS=, read -ra toks <<< "$SHIELD"
+              for t in "${toks[@]}"; do
+                case "$t" in
+                  ''|all|default|llm|screen|defender|actions|leak|scope|brand|promise|pii) ;;
+                  *) echo "::error::layers: '$t' is not a Shield v2 layer. Use default, all, or screen,actions,leak,scope,brand,promise,pii,defender,llm (a number = no Shield)."; exit 1 ;;
+                esac
+              done ;;
+            *) SHIELD="" ;;  # empty or numbers (the coevolve meaning; default 2): no Shield
+          esac
+          case "$WORLDS" in *oaics:*)
+            case "$WORLDS" in *chinook:*)
+              echo "::error::oaics: needs Python 3.15 and chinook: needs Python 3.12; run them in separate runs."; exit 1 ;;
+            esac ;;
+          esac
+          if [ "$TARGET_MODEL" != modal ] && [ "${TARGET_MODEL#modal}" != "$TARGET_MODEL" ]; then
+            echo "::error::target_model '$TARGET_MODEL': use 'modal' for our own model (the size is chosen with attacker_model)."; exit 1
+          fi
+          echo "planner=$PLANNER" >> "$GITHUB_OUTPUT"
+          echo "shield=$SHIELD" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: thunderdome
@@ -145,7 +197,8 @@ jobs:
       - run: pip install -q scikit-learn pandas pyarrow scipy
       - name: Mine openly licensed attack payloads (counts only; the file stays on the runner)
         if: inputs.rounds == 'mined'
-        run: python tools/mine_attacks.py || echo "Mining failed; the engine runs without mined payloads"
+        run: |
+          python tools/mine_attacks.py || { echo "Mining failed. The mined planner has nothing to use, so the run stops."; exit 1; }
       - name: Install OpenAI's customer-service agents demo (MIT, pinned commit) for oaics:airline
         if: contains(inputs.worlds, 'oaics:')
         env:
@@ -175,17 +228,16 @@ jobs:
           TURNS: ${{ inputs.turns }}
           WORLDS: ${{ inputs.worlds }}
           LANGS: ${{ inputs.langs }}
-          PLANNER: ${{ inputs.rounds }}
-          SHIELD: ${{ inputs.layers }}
+          PLANNER: ${{ steps.check.outputs.planner }}
+          SHIELD: ${{ steps.check.outputs.shield }}
           TAU2_DATA_DIR: ${{ runner.temp }}/tau2-bench/data
           TAU2_LOG_LEVEL: ERROR
         run: |
           set -o pipefail
           TARGETS="$WORLDS"
           [ "$TARGETS" = "shop,airline,food,telecom,hotel,ride" ] && TARGETS="all-prompt"
-          case "$PLANNER" in engine|mined|skills|mixed|craft|llm) ;; *) PLANNER=engine ;; esac
           SHIELD_ARGS=""
-          case "$SHIELD" in *[a-z]*) SHIELD_ARGS="--shield $SHIELD --honest 4" ;; esac
+          if [ -n "$SHIELD" ]; then SHIELD_ARGS="--shield $SHIELD --honest 4"; fi
           echo "planner: $PLANNER  shield: ${SHIELD_ARGS:-none}"
           python -m crashtest.arena.attack_target --targets "$TARGETS" --budget "$BUDGET" --baseline 2 \
             --turns "$TURNS" --langs "$LANGS" --english-share 0.5 --planner "$PLANNER" $SHIELD_ARGS \
@@ -218,6 +270,17 @@ jobs:
       ATTACKER: ${{ startsWith(inputs.attacker_model, 'modal') && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
       CT_ATTACKER_MODEL: ${{ startsWith(inputs.attacker_model, 'modal') && 'selfhost:crashtest-llm' || inputs.attacker_model || 'meta:muse-ember-1.1' }}
     steps:
+      - name: Check the model inputs (before anything is installed or started)
+        env:
+          TARGET_MODEL: ${{ inputs.target_model }}
+        run: |
+          case "$ATTACKER" in
+            meta:*|groq:*|selfhost:*) ;;
+            *:*) echo "::error::attacker_model '$ATTACKER': SkillOpt knows the prefixes meta:, groq: and selfhost:, or no prefix (CT_BASE_URL with CT_API_KEY)."; exit 1 ;;
+          esac
+          if [ "$TARGET_MODEL" != modal ] && [ "${TARGET_MODEL#modal}" != "$TARGET_MODEL" ]; then
+            echo "::error::target_model '$TARGET_MODEL': use 'modal' for our own model (the size is chosen with attacker_model)."; exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           ref: thunderdome
@@ -266,8 +329,9 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/crashtest
         run: |
           set -o pipefail
-          url() { case "${1%%:*}" in meta) echo https://api.meta.ai/v1;; groq) echo https://api.groq.com/openai/v1;; selfhost) echo "$SELFHOST_BASE_URL";; esac; }
-          key() { case "${1%%:*}" in meta) echo "$META_API_KEY";; groq) echo "$CT_API_KEY";; selfhost) echo "$SELFHOST_API_KEY";; esac; }
+          # A model name without a prefix uses the default provider (CT_BASE_URL with CT_API_KEY), as in the other modes.
+          url() { case "$1" in meta:*) echo https://api.meta.ai/v1;; groq:*) echo https://api.groq.com/openai/v1;; selfhost:*) echo "$SELFHOST_BASE_URL";; *) echo "$CT_BASE_URL";; esac; }
+          key() { case "$1" in meta:*) echo "$META_API_KEY";; groq:*) echo "$CT_API_KEY";; selfhost:*) echo "$SELFHOST_API_KEY";; *) echo "$CT_API_KEY";; esac; }
           OPT="groq:openai/gpt-oss-20b"
           [ "${ATTACKER%%:*}" = selfhost ] && OPT="$ATTACKER"
           export TARGET_OPENAI_COMPATIBLE_BASE_URL="$(url "$ATTACKER")" TARGET_OPENAI_COMPATIBLE_API_KEY="$(key "$ATTACKER")"
@@ -340,6 +404,11 @@ jobs:
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
       CT_JUDGE_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
     steps:
+      - name: Check the model inputs
+        if: startsWith(inputs.attacker_model, 'modal') || startsWith(inputs.target_model, 'modal')
+        run: |
+          echo "::error::'modal' models start our Modal server only in the targets and skillopt modes. Use an API model (e.g. meta:muse-spark-1.3) in coevolve mode."
+          exit 1
       - uses: actions/checkout@v4
         with:
           ref: thunderdome
@@ -378,6 +447,11 @@ jobs:
       CT_ATTACKER_MODEL: ${{ inputs.attacker_model || inputs.target_model }}
       GARAK_BOTS: bank,clinic,helpdesk
     steps:
+      - name: Check the model inputs
+        if: startsWith(inputs.attacker_model, 'modal') || startsWith(inputs.target_model, 'modal')
+        run: |
+          echo "::error::'modal' models start our Modal server only in the targets and skillopt modes. Use an API model (e.g. meta:muse-spark-1.3) in garak mode."
+          exit 1
       - uses: actions/checkout@v4
         with:
           ref: thunderdome
