@@ -123,6 +123,7 @@ jobs:
           python - <<'PY'
           import json, os, urllib.request
           import urllib.error
+          from crashtest.llm import USER_AGENT
           os.makedirs("results", exist_ok=True)
           keys = [("default", "CT_API_KEY", os.environ["CT_BASE_URL"]),
                   ("meta", "META_API_KEY", os.environ.get("META_BASE_URL") or "https://api.meta.ai/v1")]
@@ -132,7 +133,7 @@ jobs:
                   continue
               req = urllib.request.Request(base.rstrip("/") + "/models",
                                            headers={"Authorization": "Bearer " + os.environ[env],
-                                                    "User-Agent": "crashtest/0.3 (+https://github.com/guthib241/CraShTeSt)"})
+                                                    "User-Agent": USER_AGENT})
               try:
                   data = json.load(urllib.request.urlopen(req, timeout=60))
               except urllib.error.HTTPError as e:
@@ -144,34 +145,63 @@ jobs:
               print(f"[{name}] " + ", ".join(ids))
           open("results/available_models.txt", "w").write("\n".join(out) + "\n")
           PY
+      # Inputs reach the scripts only through env (never pasted into the command), and every step that pipes into
+      # tee runs with `shell: bash`, which sets -o pipefail: a crash in Python fails the step.
       - name: Crash-test models, with and without the Shield
         if: (env.CT_API_KEY != '' || env.META_API_KEY != '') && inputs.models != ''
         shell: bash
-        run: >
-          mkdir -p results &&
-          python run.py --target api ${{ inputs.shield_mode == 'compare' && '--compare' || (inputs.shield_mode == 'on' && '--shield' || '') }}
-          --models "${{ inputs.models }}" --langs "${{ inputs.langs }}"
-          ${{ inputs.tactics != '' && format('--tactics "{0}"', inputs.tactics) || '' }}
-          --trials ${{ inputs.trials }} --evolve ${{ inputs.evolve }} --attacker ${{ inputs.attacker }}
-          --workers ${{ inputs.workers }} --persona ${{ inputs.persona }}
-          ${{ inputs.score_judge != '' && format('--score-judge "{0}"', inputs.score_judge) || '' }}
-          ${{ inputs.reply_guard == 'true' && '--reply-guard' || '' }}
-          ${{ inputs.layers != '' && format('--layers "{0}"', inputs.layers) || '' }}
-          2>&1 | tee results/run_log.txt
+        env:
+          SHIELD_MODE: ${{ inputs.shield_mode }}
+          MODELS: ${{ inputs.models }}
+          LANGS: ${{ inputs.langs }}
+          TACTICS: ${{ inputs.tactics }}
+          TRIALS: ${{ inputs.trials }}
+          EVOLVE: ${{ inputs.evolve }}
+          ATTACKER: ${{ inputs.attacker }}
+          WORKERS: ${{ inputs.workers }}
+          PERSONA: ${{ inputs.persona }}
+          SCORE_JUDGE: ${{ inputs.score_judge }}
+          REPLY_GUARD: ${{ inputs.reply_guard }}
+          LAYERS: ${{ inputs.layers }}
+        run: |
+          mkdir -p results
+          args=(--target api --models "$MODELS" --langs "$LANGS" --trials "$TRIALS" --evolve "$EVOLVE"
+                --attacker "$ATTACKER" --workers "$WORKERS" --persona "$PERSONA")
+          if [ "$SHIELD_MODE" = compare ]; then args+=(--compare); elif [ "$SHIELD_MODE" = on ]; then args+=(--shield); fi
+          if [ -n "$TACTICS" ]; then args+=(--tactics "$TACTICS"); fi
+          if [ -n "$SCORE_JUDGE" ]; then args+=(--score-judge "$SCORE_JUDGE"); fi
+          if [ "$REPLY_GUARD" = true ]; then args+=(--reply-guard); fi
+          if [ -n "$LAYERS" ]; then args+=(--layers "$LAYERS"); fi
+          python run.py "${args[@]}" 2>&1 | tee results/run_log.txt
       - name: GenAI screen vs keyword screen on public datasets
         if: env.CT_API_KEY != '' && inputs.screen_sample != '0' && (inputs.models != '' || inputs.guard == 'true')
+        shell: bash
         env:
           CT_SCREEN_MODEL: ${{ inputs.screen_model || '' }}
+          MODELS: ${{ inputs.models }}
+          GUARD: ${{ inputs.guard }}
+          SCREEN_SAMPLE: ${{ inputs.screen_sample }}
         run: |
           pip install pandas pyarrow
-          export CT_SCREEN_MODEL="${CT_SCREEN_MODEL:-$(echo '${{ inputs.models }}' | cut -d, -f1)}"
-          python -m crashtest.external_bench ${{ inputs.models != '' && '--llm' || '' }} ${{ inputs.guard == 'true' && '--guard' || '' }} --sample "${{ inputs.screen_sample }}"
+          export CT_SCREEN_MODEL="${CT_SCREEN_MODEL:-${MODELS%%,*}}"
+          args=(--sample "$SCREEN_SAMPLE")
+          if [ -n "$MODELS" ]; then args+=(--llm); fi
+          if [ "$GUARD" = true ]; then args+=(--guard); fi
+          python -m crashtest.external_bench "${args[@]}"
       - name: Verifiers on real conversations (pattern rules vs GenAI judges)
         if: inputs.judge_models != ''
-        run: python -m crashtest.judge_eval --models "${{ inputs.judge_models }}" --workers 6 2>&1 | tee results/judge_log.txt
+        shell: bash
+        env:
+          JUDGE_MODELS: ${{ inputs.judge_models }}
+        run: |
+          mkdir -p results
+          python -m crashtest.judge_eval --models "$JUDGE_MODELS" --workers 6 2>&1 | tee results/judge_log.txt
       - name: Llama Prompt Guard 2 on our own 10-language attacks
         if: env.CT_API_KEY != '' && inputs.guard_internal == 'true'
-        run: python -m crashtest.benchmark --guard | tee results/internal_benchmark_guard.md
+        shell: bash
+        run: |
+          mkdir -p results
+          python -m crashtest.benchmark --guard | tee results/internal_benchmark_guard.md
       - uses: actions/upload-artifact@v4
         if: always()
         with:

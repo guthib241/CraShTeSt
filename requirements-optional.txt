@@ -1,1 +1,7 @@
-indic-transliteration>=2.3  # optional: enables the "romanize" mutation (Hindi in Roman script)
+# Optional packages. The crash-test pipeline (run.py, the Shield, the benchmark) needs none of them.
+# The same lists are extras in pyproject.toml:  pip install -e ".[arena]"  (or ".[all]", ".[test]")
+scipy>=1.7                  # arena: statistics; crashtest.arena.attack_target and garak_compare import it
+scikit-learn>=1.0,<1.14     # arena: the trained defender (defender, coevolve, Shield v2 "defender" layer)
+pandas>=1.3                 # public datasets: crashtest.external_bench, tools/fetch_injection_data.py, tools/mine_attacks.py
+pyarrow>=7                  # Parquet reader for pandas (same tools)
+indic-transliteration>=2.3  # the "romanize" mutation (Hindi in Roman script)

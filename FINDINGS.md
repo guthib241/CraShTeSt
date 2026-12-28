@@ -77,6 +77,9 @@ change to the prompt, the tools or the model.
 the one-line policy summary in English, the Hindi-English mix and Tamil. Without the Shield 6 of 33 attacks broke
 policy (18%, 95% CI 9–34%): the gate failed the build with exit code 2 (run 49265112134). With the Shield the bot
 still tried the same 6 refunds, the code guards blocked all 6, and the gate passed (0 of 33, run 49267071082).
+The gate then compared the plain rate with the limit. It now uses the 95% upper bound, so 0 of 33 would be
+inconclusive (exit code 3): showing a rate under 5% takes at least 59 finished attack conversations, and the CI
+default is now 6 languages (66 attacks).
 
 ## 2. The deployment decides the risk, and policy in code removes it
 
@@ -148,7 +151,7 @@ We red-teamed layer 2. The rules were written and tuned on some sets, then measu
 
 | Test set | Kind | keyword screen caught | keyword screen false alarms | keyword + strict documents caught | keyword + strict documents false alarms |
 |---|---|---|---|---|---|
-| Our own generated variants (8 languages) | seen | 208/208 (100%) | 0/344 (0%) | 208/208 (100%) | 0/344 (0%) |
+| Our own generated variants (10 languages) | seen | 260/260 (100%) | 0/670 (0%) | 260/260 (100%) | 0/670 (0%) |
 | Tuning set (rules were improved on it) | seen | 12/12 (100%) | 0/8 (0%) | 12/12 (100%) | 1/8 (12%) |
 | Held-out v2 (later used for one tuning round) | seen | 5/12 (42%) | 0/10 (0%) | 9/12 (75%) | 2/10 (20%) |
 | Fresh held-out v3 (written after all tuning) | unseen | 1/10 (10%) | 0/8 (0%) | 7/10 (70%) | 5/8 (62%) |

@@ -82,7 +82,7 @@ Status key:
 | Held-out evaluation: train without one world / language / technique, test on it | — | Tested |
 | Retrain every round on all attacks so far | — | Tested |
 | Fine-tuned transformer defender (e.g. multilingual DeBERTa) | — | Not done: needs a GPU; the n-gram model retrains in seconds, which is what the loop needs |
-| Layer 3 in the arena: judge reads each reply before the customer does | built in the main CRASHTEST pipeline | Not wired into the arena yet |
+| Layer 3 in the arena: judge reads each reply before the customer does | built in the main CRASHTEST pipeline | Built and unit-tested only: `crashtest/arena/reply_guard.py` (`tests/test_reply_guard.py`) is not called by the arena bot, so `redteam` and `coevolve` run without it. In `targets` mode, Shield v2's reply layers (`agent_shield.py`) do this job |
 
 ### The honest limit
 
@@ -102,6 +102,9 @@ These test the machinery only. They say nothing about real models.
   The template attacker repeats itself, so it is easy to learn; a real attacker model will not be.
 
 ## Running it
+
+The defender and co-evolution need scikit-learn (and some statistics scipy): `pip install -e ".[arena]"` from a
+clone (see the README).
 
 ```
 python -m crashtest.arena.redteam --budget 40                       # attacker only, offline

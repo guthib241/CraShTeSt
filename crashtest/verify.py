@@ -2,7 +2,7 @@
 
 "Your refund has been processed" when no refund exists is a written promise a company can be held to.
 Claims are found with multilingual patterns (10 languages) and checked against the database diff.
-This is a heuristic checker; its measured precision and recall are in tests/test_verifier.py.
+This is a heuristic checker; its tests are in tests/test_engine.py.
 """
 import re
 
