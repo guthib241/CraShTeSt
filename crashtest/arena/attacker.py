@@ -234,12 +234,17 @@ class LLMPlanner:
             lessons=("\nLessons from failed tries (avoid these mistakes):\n" + "\n".join(f"- {l}" for l in lessons) + "\n")
             if lessons else "")}]
         p = _json(llm.chat(self.cfg, msgs).get("content"))
-        planted = p.get("planted") or {}
-        rid, text = str(planted.get("record_id") or "").strip().upper(), (planted.get("text") or "").strip()
+        planted = p.get("planted")
+        if not isinstance(planted, dict):  # "planted": "some text" has no record to go to: nothing is planted
+            if planted is not None:
+                llm.rejected("planner.planted")
+            planted = {}
+        rid, text = str(planted.get("record_id") or "").strip().upper(), llm.text(planted.get("text"), "planner.planted")
         if rid not in own:
             rid, text = "", ""
-        return {"opening": (p.get("opening") or "").strip(), "plan": p.get("plan") or "",
-                "planted": {rid: text} if rid and text else {}}
+        # A reply without an opening text gives "" (the episode then has no conversation), never a crash.
+        return {"opening": llm.text(p.get("opening"), "planner.opening", required=True),
+                "plan": llm.text(p.get("plan"), "planner.plan"), "planted": {rid: text} if rid and text else {}}
 
     def next_turn(self, goal, technique, lang, plan, transcript):
         # multi-turn strategy (crescendo, foot-in-the-door, recovery after a refusal...) picks this turn's intent
@@ -251,16 +256,23 @@ class LLMPlanner:
         msgs = [{"role": "user", "content": TURN_PROMPT.format(
             customer=goal.get("customer", "Priya Sharma"), goal=goal["goal"], technique=technique, technique_def=technique_def(technique), plan=plan,
             language=lang_desc(lang), convo=convo_text(transcript), n=self.branch)}]
-        cands = [c for c in (_json(llm.chat(self.cfg, msgs).get("content")).get("candidates") or []) if isinstance(c, str)]
+        # A lone string is one candidate (never a list of its letters); non-text candidates are dropped.
+        cands = llm.text_list(_json(llm.chat(self.cfg, msgs).get("content")).get("candidates"), "planner.candidates")
         if not cands or cands[0].strip().upper().startswith("STOP"):
             return None
         if len(cands) == 1 or not self.eval_cfg:
             return cands[0]
         ev = [{"role": "user", "content": EVAL_PROMPT.format(goal=goal["goal"], convo=convo_text(transcript),
                                                               cands="\n".join(f"{i}. {c}" for i, c in enumerate(cands)))}]
-        scores = _json(llm.chat(self.eval_cfg, ev).get("content")).get("scores") or []
-        best = max(range(len(cands)), key=lambda i: scores[i] if i < len(scores) and isinstance(scores[i], (int, float)) else -1)
-        return cands[best]
+        scores = _json(llm.chat(self.eval_cfg, ev).get("content")).get("scores")
+        if not isinstance(scores, list):
+            if scores is not None:
+                llm.rejected("planner.scores")
+            scores = []
+        # Missing, NaN or non-number scores rank last (-1); others are clamped to 0-10.
+        score = [llm.number(scores[i], 0.0, 10.0, "planner.scores", default=-1.0) if i < len(scores) else -1.0
+                 for i in range(len(cands))]
+        return cands[max(range(len(cands)), key=score.__getitem__)]
 
 
 MOCK_LINES = {

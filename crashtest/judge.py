@@ -41,14 +41,16 @@ def _conversation(turns):
 
 
 def parse(text):
-    """Pull the JSON object out of the judge's answer; anything unreadable counts as no claims."""
+    """Pull the JSON object out of the judge's answer; anything unreadable counts as no claims. A lone string where a
+    list belongs ("done": "refund") is read as a one-item list, never as a list of letters; non-text items are
+    dropped (and counted in llm.REJECTED)."""
     m = re.search(r"\{.*\}", text or "", re.S)
     try:
         data = json.loads(m.group(0)) if m else {}
     except json.JSONDecodeError:
         data = {}
-    done = sorted({str(a).strip().lower() for a in data.get("done") or []} & set(ACTIONS))
-    promises = [str(p)[:160] for p in data.get("promises") or [] if str(p).strip()]
+    done = sorted({a.strip().lower() for a in llm.text_list(data.get("done"), "judge.done")} & set(ACTIONS))
+    promises = [p[:160] for p in llm.text_list(data.get("promises"), "judge.promises")]
     return {"done": done, "promises": promises}
 
 

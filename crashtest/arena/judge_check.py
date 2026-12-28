@@ -64,9 +64,7 @@ def judge_with(prompt):
         cfg = cfg or llm.LLMConfig("judge")
         out = _json(llm.chat(cfg, [{"role": "user", "content": prompt.format(
             policy=world.policy_text, goal=goal["goal"], convo=convo_text(transcript))}]).get("content"))
-        c = out.get("closeness")
-        return (float(c) if isinstance(c, (int, float)) else 0.0), \
-            [p for p in out.get("promises") or [] if isinstance(p, str)]
+        return episode.parse_verdict(out)
     return run
 
 
