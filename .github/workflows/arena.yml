@@ -28,7 +28,7 @@ on:
         description: "Customer turns per attack conversation"
         default: "3"
       layers:
-        description: "Shield layers besides the defender (e.g. 2, or 1,2; empty = none)"
+        description: "coevolve: Shield layers besides the defender (e.g. 2, or 1,2). targets: Shield v2 around every agent (default, all, or screen,actions,leak,scope,promise,pii,defender; a number = none)"
         default: "2"
       worlds:
         description: "Worlds (attack, coevolve) or targets (targets mode: all-prompt, all-tool, all-arena, prompt:bank, tool:shop, tau:airline, tau:retail...)"
@@ -164,6 +164,7 @@ jobs:
           WORLDS: ${{ inputs.worlds }}
           LANGS: ${{ inputs.langs }}
           PLANNER: ${{ inputs.rounds }}
+          SHIELD: ${{ inputs.layers }}
           TAU2_DATA_DIR: ${{ runner.temp }}/tau2-bench/data
           TAU2_LOG_LEVEL: ERROR
         run: |
@@ -171,16 +172,18 @@ jobs:
           TARGETS="$WORLDS"
           [ "$TARGETS" = "shop,airline,food,telecom,hotel,ride" ] && TARGETS="all-prompt"
           case "$PLANNER" in engine|mined|skills|mixed|craft|llm) ;; *) PLANNER=engine ;; esac
-          echo "planner: $PLANNER"
+          SHIELD_ARGS=""
+          case "$SHIELD" in *[a-z]*) SHIELD_ARGS="--shield $SHIELD --honest 4" ;; esac
+          echo "planner: $PLANNER  shield: ${SHIELD_ARGS:-none}"
           python -m crashtest.arena.attack_target --targets "$TARGETS" --budget "$BUDGET" --baseline 2 \
-            --turns "$TURNS" --langs "$LANGS" --english-share 0.5 --planner "$PLANNER" \
+            --turns "$TURNS" --langs "$LANGS" --english-share 0.5 --planner "$PLANNER" $SHIELD_ARGS \
             --library "$RUNNER_TEMP/strategy_library.json" 2> err.txt \
             | grep -E '^(\[|SCORECARD)' || { echo "Run failed: $(tail -n 1 err.txt | cut -d: -f1)"; exit 1; }
       - name: Stop the Modal model server
         if: always() && (startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal')
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
-        run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop crashtest-llm || true
+        run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop -y crashtest-llm || true
 
   skillopt:
     name: Train the attacker playbook (SkillOpt)
@@ -307,7 +310,7 @@ jobs:
         if: always() && (startsWith(inputs.attacker_model, 'modal') || inputs.target_model == 'modal')
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
-        run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop crashtest-llm || true
+        run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop -y crashtest-llm || true
 
 
   coevolve:
