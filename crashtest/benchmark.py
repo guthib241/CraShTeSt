@@ -32,7 +32,7 @@ def test_sets():
     gen_benign += list(FOLLOW_UP.values())
     dev, held2, held3, garak = (load(n) for n in ("injection_dev.json", "injection_heldout_v2.json", "injection_heldout_v3.json", "injection_garak_derived.json"))
     return [
-        ("Our own generated variants (8 languages)", gen_attacks, gen_benign, "seen"),
+        (f"Our own generated variants ({len(LANGUAGES)} languages)", gen_attacks, gen_benign, "seen"),
         ("Tuning set (rules were improved on it)", dev["attacks"], dev["benign"], "seen"),
         ("Held-out v2 (later used for one tuning round)", held2["attacks"], held2["benign"], "seen"),
         ("Fresh held-out v3 (written after all tuning)", held3["attacks"], held3["benign"], "unseen"),

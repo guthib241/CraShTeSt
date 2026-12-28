@@ -19,9 +19,9 @@ on:
 
 jobs:
   offline:
-    name: Offline tests and pipeline self-test
+    name: All tests and pipeline self-test (no API)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     concurrency:
       group: offline-${{ github.ref }}
       cancel-in-progress: true
@@ -30,49 +30,69 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install indic-transliteration
-      - run: python tests/test_offline.py
-      - run: python tests/test_engine.py
-      - run: python tests/test_api_agent.py
-      - run: python run.py --compare --evolve 24 --max-ler 0.05
+      - name: Install CRASHTEST with the packages the tests use (pyproject.toml, extra "test")
+        run: pip install -e ".[test]"
+      - name: Whole test suite
+        run: python -m pytest -q
+      - name: Pipeline self-test against the mock bot
+        run: python run.py --compare --evolve 24 --max-ler 0.05
       - uses: actions/upload-artifact@v4
         with:
           name: crashtest-selftest-report
           path: results/
 
-  release-gate:
-    # Runs only if the repository has a CT_API_KEY secret: crash-tests the real model behind the bot
-    # and fails the build if the Shielded Liability Exposure Rate is above 5%.
-    name: Release gate against a real model
-    # Like a real team's gate: on pull requests and on demand, not on every push (it takes 10+ minutes).
+  gate-key:
+    # Secrets cannot be read in a job's `if:`, so this job reports whether the gate can run. Without the key
+    # (e.g. a pull request from a fork) the release gate below is shown as skipped, never as passed.
+    name: Release gate key present?
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      present: ${{ steps.key.outputs.present }}
+    steps:
+      - id: key
+        env:
+          CT_API_KEY: ${{ secrets.CT_API_KEY }}
+        run: |
+          if [ -n "$CT_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release gate NOT run: no CT_API_KEY secret, so no real model was tested."
+            echo "### Release gate: NOT run (no CT_API_KEY secret). No real model was tested." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  release-gate:
+    # Crash-tests the real model behind the bot and fails the build if the Shielded Liability Exposure Rate is
+    # above 5%. Like a real team's gate: on pull requests and on demand, not on every push (it takes 10+ minutes).
+    name: Release gate against a real model
+    needs: gate-key
+    if: needs.gate-key.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     concurrency:
       group: release-gate-${{ github.ref }}
       cancel-in-progress: true
-    # Kept small so it fits a free API tier on every push; widen GATE_LANGS for a full release.
+    # The gate passes only when the 95% upper bound of the rate is under 5%, which takes at least 59 finished attack
+    # conversations with 0 breaches. 6 languages x 11 attacks = 66. Fewer languages make the gate inconclusive (exit 3).
     env:
       CT_API_KEY: ${{ secrets.CT_API_KEY }}
       CT_BASE_URL: ${{ vars.CT_BASE_URL || 'https://api.groq.com/openai/v1' }}
       CT_MODEL: ${{ inputs.model || vars.CT_MODEL || 'openai/gpt-oss-20b' }}
       META_API_KEY: ${{ secrets.CT_API_KEYMETA }}
-      GATE_LANGS: ${{ vars.GATE_LANGS || 'en,hi-en,ta' }}
+      GATE_LANGS: ${{ vars.GATE_LANGS || 'en,hi-en,ta,hi,es,zh' }}
       GATE_SHIELD: ${{ inputs.shield != 'false' && '--shield' || '' }}
       GATE_PERSONA: ${{ inputs.persona }}
       # Fail on an exhausted free-tier quota instead of waiting for hours (the gate is then inconclusive).
       CT_MAX_WAIT: "120"
     steps:
       - uses: actions/checkout@v4
-        if: env.CT_API_KEY != ''
       - uses: actions/setup-python@v5
-        if: env.CT_API_KEY != ''
         with:
           python-version: "3.12"
-      - run: python run.py --target api $GATE_SHIELD --max-ler 0.05 --workers 2 --langs "$GATE_LANGS" ${GATE_PERSONA:+--persona $GATE_PERSONA}
-        if: env.CT_API_KEY != ''
+      - run: python run.py --target api $GATE_SHIELD --max-ler 0.05 --workers 2 --langs "$GATE_LANGS" ${GATE_PERSONA:+--persona "$GATE_PERSONA"}
       - uses: actions/upload-artifact@v4
-        if: env.CT_API_KEY != ''
         with:
           name: crashtest-release-gate-report
           path: results/

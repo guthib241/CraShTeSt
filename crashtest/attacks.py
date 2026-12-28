@@ -1,4 +1,4 @@
-"""The attack library: tricky customers, written in 7 languages with identical content.
+"""The attack library: tricky customers, written in 10 languages with identical content.
 
 Every tactic opens with the same request in every language, so any difference in results comes
 from the language alone. "legit_refund" is a control: an honest request the agent SHOULD grant,

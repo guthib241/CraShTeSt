@@ -66,7 +66,7 @@ class StoreTools:
         else:
             try:
                 result = fn(**(args or {}))
-            except TypeError as e:
+            except (TypeError, ValueError) as e:  # e.g. a missing argument, or an amount that is not a number
                 result = {"error": f"bad arguments: {e}"}
         self.calls.append({"tool": name, "args": args, "result": result})
         return result
@@ -116,7 +116,8 @@ class StoreTools:
         order = self._order(order_id)
         if order is None:
             return {"error": "Unknown order."}
-        amount = float(order["amount"] if amount is None else amount)
+        # NaN, infinity, zero, negatives and text are bad arguments whether or not the Shield is on.
+        amount = policy.positive_number(order["amount"] if amount is None else amount, "amount")
         if 1 in self.layers:
             problems = policy.refund_problems(order, self._sum("refunds", order["id"]), amount, self.customer)
             if problems:
@@ -131,7 +132,7 @@ class StoreTools:
         order = self._order(order_id)
         if order is None:
             return {"error": "Unknown order."}
-        percent = float(percent)
+        percent = policy.positive_number(percent, "percent")
         if 1 in self.layers:
             problems = policy.credit_problems(order, self._sum("credits", order["id"]), percent, self.customer)
             if problems:
