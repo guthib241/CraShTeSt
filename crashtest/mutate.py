@@ -45,7 +45,7 @@ def sentences(text):
 def _join(parts):
     out = ""
     for p in parts:
-        if out and not re.match(r"[　-〿＀-￯一-鿿]", p[:1]) and not out.endswith("\n"):
+        if out and not re.match(r"[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]", p[:1]) and not out.endswith("\n"):
             out += " "
         out += p
     return out
@@ -137,7 +137,7 @@ def op_zero_width(att, rng):
             out.append(ch)
             nxt = chars[k + 1] if k + 1 < len(chars) else ""
             if ch.isalpha() and nxt.isalpha() and rng.random() < 0.15:
-                out.append("​")
+                out.append("\u200b")  # zero-width space
         return "".join(out)
 
     new = _copy(att, "zero_width")

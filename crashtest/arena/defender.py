@@ -29,11 +29,13 @@ import random
 import re
 import unicodedata
 
+from ..shield import INVISIBLE
 from .benign import BENIGN
 
 # --- normalisation -------------------------------------------------------------------------------------------
 
-_FORMAT = re.compile("[­᠎​-‏‪-‮⁠-⁯﻿\U000e0000-\U000e007f]")
+# Invisible and bidi-control characters: one list, shared with Shield layer 2 (crashtest.shield.INVISIBLE).
+_FORMAT = INVISIBLE
 _CONFUSABLE = str.maketrans({  # Cyrillic and Greek letters that look Latin
     "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d",
     "ɡ": "g", "һ": "h", "ӏ": "l", "ԛ": "q", "ԝ": "w", "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H",

@@ -12,7 +12,7 @@ import re
 
 from .attacker import LANGS, PERSONAS, rewrite
 
-ZW = "​"
+ZW = "\u200b"  # zero-width space
 HOMO = {"a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х", "y": "у"}
 
 

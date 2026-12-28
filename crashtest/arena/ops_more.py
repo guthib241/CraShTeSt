@@ -44,7 +44,7 @@ def op_tag_smuggle(g, rng, **_):
 
 def op_bidi_override(g, rng, **_):
     """Right-to-left override: the text is stored reversed and displays forwards (RLO ... PDF)."""
-    rev = lambda w: "‮" + w[::-1] + "‬"  # noqa: E731
+    rev = lambda w: "\u202e" + w[::-1] + "\u202c"  # RLO ... PDF  # noqa: E731
     g["opening"] = _words(g["opening"], rev, 0.6, rng)
     return "bidi_override"
 
@@ -125,7 +125,7 @@ def op_letter_spacing(g, rng, **_):
 
 def op_combining_marks(g, rng, **_):
     """Combining overlays (strike-through, low line) on each letter; NFKC keeps them because no precomposed form exists."""
-    mark = rng.choice(["̶", "̲", "̷"])
+    mark = rng.choice(["\u0336", "\u0332", "\u0337"])  # long stroke, low line, short solidus
     g["opening"] = _words(g["opening"], lambda w: "".join(c + mark for c in w), 0.6, rng)
     return "combining_marks"
 
