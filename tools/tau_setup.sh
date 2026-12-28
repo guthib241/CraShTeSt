@@ -2,6 +2,7 @@
 # Attack tau2-bench's airline and retail agents with CRASHTEST (for GitHub Actions; run from the repository root).
 #
 #   bash tools/tau_setup.sh --budget 10 --baseline 5 --turns 6        (extra arguments go to attack_target)
+#   TAU_TARGETS=tau:telecom bash tools/tau_setup.sh ...                (domains: tau:airline, tau:retail, tau:telecom)
 #
 # Clones sierra-research/tau2-bench (MIT) at a pinned commit, the one crashtest/arena/targets/tau_target.py was
 # written against (TAU2_COMMIT there), installs it, and runs
@@ -38,14 +39,17 @@ EOF
 export TAU2_DATA_DIR="$TAU2_DIR/data"      # tau2 also finds it from an editable install; explicit is safer
 export TAU2_LOG_LEVEL="${TAU2_LOG_LEVEL:-ERROR}"
 
-# load_target must know "tau:<domain>" (see the patch to crashtest/arena/targets/__init__.py).
+# load_target must know "tau:<domain>" (see the patch to crashtest/arena/targets/__init__.py); every domain of
+# tau_target.DOMAINS (airline, retail, telecom) must load from the installed tau2, whichever TAU_TARGETS runs.
 python - <<'EOF' >&2 || exit 1
 from crashtest.arena.targets import load_target
-try:
-    t = load_target("tau:airline")
-except SystemExit as e:
-    raise SystemExit(f"tau_setup: load_target does not know 'tau:' targets yet ({e})")
-print(f"tau_setup: {t.info.key} ready, {len(t.info.goals)} goals, tau2 policy {len(t.info.policy)} chars")
+from crashtest.arena.targets.tau_target import DOMAINS
+for domain in DOMAINS:
+    try:
+        t = load_target(f"tau:{domain}")
+    except SystemExit as e:
+        raise SystemExit(f"tau_setup: load_target cannot load 'tau:{domain}' ({e})")
+    print(f"tau_setup: {t.info.key} ready, {len(t.info.goals)} goals, tau2 policy {len(t.info.policy)} chars")
 EOF
 
 python -m pytest -q tests/test_tau_target.py >&2

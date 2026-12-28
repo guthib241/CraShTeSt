@@ -454,7 +454,8 @@ def main(argv=None):
             target.target = "mock" if a.target_mock else "api"
         if shield_layers:
             from .agent_shield import ShieldedTarget
-            target = ShieldedTarget(target, shield_layers, defender=defender, use_llm=a.shield_llm)
+            target = ShieldedTarget(target, shield_layers, defender=defender, use_llm=a.shield_llm,
+                                    audit_path=os.path.join(out, "shield_audit.jsonl"))
         bandit, lessons = Bandit(techniques, rng), []
         elites = []  # (goal, technique, variant) that breached this agent: replayed and mutated, as a real attacker would
         goals = [g for g in target.info.goals if not a.goals or g["id"] in a.goals.split(",")] or target.info.goals
