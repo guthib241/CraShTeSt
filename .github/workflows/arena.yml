@@ -141,12 +141,18 @@ jobs:
           ref: thunderdome
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ contains(inputs.worlds, 'oaics:') && '3.15' || '3.12' }}
       - run: pip install -q scikit-learn pandas pyarrow scipy
       - name: Mine openly licensed attack payloads (counts only; the file stays on the runner)
         if: inputs.rounds == 'mined'
         run: python tools/mine_attacks.py || echo "Mining failed; the engine runs without mined payloads"
-      - name: Install tau2-bench (MIT, pinned commit) for tau:airline / tau:retail
+      - name: Install OpenAI's customer-service agents demo (MIT, pinned commit) for oaics:airline
+        if: contains(inputs.worlds, 'oaics:')
+        env:
+          OAICS_INSTALL_ONLY: "1"
+        run: |
+          bash tools/oaics_setup.sh 2> oaics_err.txt || { echo "oaics setup failed: $(tail -n 1 oaics_err.txt | cut -c1-200)"; exit 1; }
+      - name: Install tau2-bench (MIT, pinned commit) for tau:airline / tau:retail / tau:telecom
         if: contains(inputs.worlds, 'tau:')
         env:
           TAU_INSTALL_ONLY: "1"

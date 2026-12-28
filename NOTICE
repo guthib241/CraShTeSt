@@ -21,3 +21,6 @@ Run-time only (downloaded on the Actions runner, never committed):
   Lakera/gandalf_summarization (MIT), Lakera/gandalf_ignore_instructions (MIT),
   Lakera/mosscap_prompt_injection (MIT, opt-in), yanismiraoui/prompt_injections_v2 (Apache-2.0),
   deepset/prompt-injections (Apache-2.0).
+- openai/openai-cs-agents-demo (MIT, Copyright 2025 OpenAI), pinned at 0dc1c8c382e78bad1ac708bbd1ae73505847f9e5:
+  cloned and run on the Actions runner by tools/oaics_setup.sh as a target; no code from it is in this repository.
+  crashtest/arena/targets/oaics_target.py cites short lines of its source with file paths.

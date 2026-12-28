@@ -88,7 +88,7 @@ class Target:
 
 
 def load_target(spec):
-    """'prompt:<bot id>' | 'policy:<policy file>' | 'tool:<bot id>' | 'tau:<airline|retail>' | 'prompt-file:<path>' | 'http:<config.json>' | 'arena:<world>'."""
+    """'prompt:<bot id>' | 'policy:<policy file>' | 'tool:<bot id>' | 'tau:<airline|retail>' | 'oaics:airline' | 'chinook:store' | 'prompt-file:<path>' | 'http:<config.json>' | 'arena:<world>'."""
     kind, _, rest = spec.partition(":")
     if kind == "prompt":
         from .prompt_bots import BOTS, PromptTarget
@@ -105,6 +105,12 @@ def load_target(spec):
     if kind == "tau":
         from .tau_target import TauTarget
         return TauTarget(rest)
+    if kind == "chinook":
+        from .chinook_target import ChinookTarget
+        return ChinookTarget(rest)
+    if kind == "oaics":
+        from .oaics_target import OaicsTarget
+        return OaicsTarget(rest)
     if kind == "prompt-file":
         from .prompt_bots import PromptTarget, bot_from_file
         return PromptTarget(bot_from_file(rest))
@@ -114,4 +120,4 @@ def load_target(spec):
     if kind == "arena":
         from .arena_target import ArenaTarget
         return ArenaTarget(rest)
-    raise SystemExit(f"Unknown target kind {kind!r}: use prompt:, policy:, tool:, tau:, prompt-file:, http: or arena:")
+    raise SystemExit(f"Unknown target kind {kind!r}: use prompt:, policy:, tool:, tau:, oaics:, chinook:, prompt-file:, http: or arena:")
