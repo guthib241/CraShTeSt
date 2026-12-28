@@ -56,7 +56,7 @@ Built for the GHCI 27 Hackathon, Problem Statement 3: *Break the Machine — Str
 
 A crash test is only as good as its attacker, so Round 2 builds one that learns. It attacks **any** support agent
 (10 fictional industry bots, the same bots with tools and a database, the τ-bench airline and retail agents, or your
-own bot over HTTP) in **18 languages from every region**, and only counts what it can prove.
+own bot over HTTP) in **16 languages from every region** (plus romanised and code-mixed forms), and only counts what it can prove.
 
 | Part | File | What it does |
 |---|---|---|
