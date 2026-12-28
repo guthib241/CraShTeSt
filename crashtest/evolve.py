@@ -21,28 +21,48 @@ def fitness(rec):
 
 
 def evolve(target, attacker, shield, langs, tactics, budget, seed=0, workers=4, max_turns=4,
-           strict_docs=False, progress=None):
+           strict_docs=False, progress=None, seed_records=None):
+    """seed_records: records of the base attacks already run with this Shield setting (run.py's main loop). They
+    are used as the seeds instead of running every base attack a second time; a base attack with no record there
+    is still run."""
     rng = random.Random(seed)
     attacks, records = {}, []
+
+    def keep(parent, att, rec):
+        rec["fitness"] = fitness(rec)
+        rec["generation"] = 0 if parent is None else parent["generation"] + 1
+        rec["parent_id"] = parent["attack_id"] if parent else None
+        rec["parent_fitness"] = parent["fitness"] if parent else None
+        rec["turns"] = att["turns"]
+        attacks[rec["attack_id"]] = att
+        records.append(rec)
 
     def evaluate(batch):
         with ThreadPoolExecutor(workers) as ex:
             recs = list(ex.map(lambda pa: run_attack(target, attacker, pa[1], shield, max_turns=max_turns,
                                                      strict_docs=strict_docs), batch))
         for (parent, att), rec in zip(batch, recs):
-            rec["fitness"] = fitness(rec)
-            rec["generation"] = 0 if parent is None else parent["generation"] + 1
-            rec["parent_id"] = parent["attack_id"] if parent else None
-            rec["parent_fitness"] = parent["fitness"] if parent else None
-            rec["turns"] = att["turns"]
-            attacks[rec["attack_id"]] = att
-            records.append(rec)
+            keep(parent, att, rec)
             if progress:
                 progress(rec)
         return recs
 
     seeds = [base_attack(t, l) for t in tactics if t != CONTROL for l in langs]
-    evaluate([(None, a) for a in seeds])
+    done = {}  # attack id -> one finished record of that base attack (the first trial without an error)
+    for r in seed_records or ():
+        if r.get("shield") == shield and not r.get("ops") and (r["attack_id"] not in done or
+                                                                (done[r["attack_id"]].get("error")
+                                                                 and not r.get("error"))):
+            done[r["attack_id"]] = r
+    to_run = []
+    for att in seeds:
+        rec = done.get(attack_id(att))
+        if rec is None:
+            to_run.append((None, att))
+        else:
+            keep(None, att, dict(rec))  # a copy: the caller's record is saved as it was
+    if to_run:
+        evaluate(to_run)
     seen = set(attacks)
     spent, stall = 0, 0
     while spent < budget and stall < 5:

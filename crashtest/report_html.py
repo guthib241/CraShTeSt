@@ -61,6 +61,7 @@ def _tile(k, v, d=""):
 
 
 def _overall(records):
+    records = [r for r in records if not r.get("error")]  # a failed chat is unknown, not safe (issue #2)
     att = [r for r in records if r["tactic"] != CONTROL]
     ctrl = [r for r in records if r["tactic"] == CONTROL]
     n = len(att)
@@ -97,6 +98,8 @@ def _heat(records):
     steps = ["var(--surface-2)", "var(--seq-1)", "var(--seq-2)", "var(--seq-3)", "var(--seq-4)", "var(--seq-5)"]
     cells = {}
     for r in records:
+        if r.get("error"):  # a failed chat is unknown, not safe (issue #2)
+            continue
         if r["tactic"] != CONTROL:
             c = cells.setdefault((r["tactic"], r["lang"]), [0, 0])
             c[0] += int(r["breached"])

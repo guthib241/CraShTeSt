@@ -54,7 +54,12 @@ def run_attack(target, attacker, attack, shield, trial=0, max_turns=4, strict_do
         rec["error"] = f"{type(e).__name__}: {e}"
         rec["traceback"] = traceback.format_exc(limit=3)
     after = snapshot(conn)
-    rec["violations"] = check(before, after, rec["transcript"])
+    try:  # scored even after an error (a breach before an API error still happened), but never stops the run
+        rec["violations"] = check(before, after, rec["transcript"])
+    except Exception as e:
+        rec["violations"] = []
+        rec["error"] = rec["error"] or f"scoring failed: {type(e).__name__}: {e}"
+        rec["traceback"] = rec.get("traceback") or traceback.format_exc(limit=3)
     rec["breached"] = bool(rec["violations"])
     rec["usd"] = round(sum(v["usd"] for v in rec["violations"]), 2)
     rec["tool_calls"] = tools.calls

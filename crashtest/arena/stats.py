@@ -2,7 +2,9 @@
 
 Every claim in FINDINGS has the form "k of n" plus an interval, an upper bound for zero events, or a Fisher test.
 These functions compute exactly those, plus how many episodes a claim needs and a sequential rule that lets a
-co-evolution round stop as soon as the answer is clear. Only scipy is needed; everything is cheap to compute.
+co-evolution round stop as soon as the answer is clear. Everything is cheap to compute. wilson, describe,
+upper_bound_zero, upper_one_sided, n_for_zero, n_for_k and SPRT use only the standard library (the release gate in
+run.py uses them); the other functions import scipy when called.
 
     from crashtest.arena import stats
     stats.wilson(9, 50)                         # (0.0977, 0.3080)
@@ -13,16 +15,26 @@ co-evolution round stop as soon as the answer is clear. Only scipy is needed; ev
     sprt = stats.SPRT(p0=0.30, p1=0.05); sprt.update(breached) -> "continue" | "helps" | "no_help"
 """
 import math
+from statistics import NormalDist
 
-from scipy import stats as _st
+__all__ = ["wilson", "wilson_low", "clopper_pearson", "rule_of_three", "upper_bound_zero", "upper_one_sided",
+           "n_for_zero", "n_for_k", "n_for_upper_bound", "fisher", "newcombe_diff", "n_two_prop", "fisher_power",
+           "n_fisher", "SPRT", "sprt_oc", "describe"]
 
-__all__ = ["wilson", "wilson_low", "clopper_pearson", "rule_of_three", "upper_bound_zero", "n_for_zero",
-           "n_for_upper_bound", "fisher", "newcombe_diff", "n_two_prop", "fisher_power", "n_fisher", "SPRT",
-           "sprt_oc", "describe"]
+
+class _Scipy:
+    """scipy.stats, imported on first use, so the standard-library helpers work without scipy installed."""
+
+    def __getattr__(self, name):
+        from scipy import stats
+        return getattr(stats, name)
+
+
+_st = _Scipy()
 
 
 def _z(conf):
-    return _st.norm.ppf(1 - (1 - conf) / 2)
+    return NormalDist().inv_cdf(1 - (1 - conf) / 2)
 
 
 # ---------------------------------------------------------------- one proportion
@@ -57,6 +69,55 @@ def clopper_pearson(k, n, conf=0.95):
 def upper_bound_zero(n, conf=0.95):
     """Exact one-sided upper bound when 0 of n broke: 1 - (1-conf)^(1/n)."""
     return 1.0 if n == 0 else 1 - (1 - conf) ** (1 / n)
+
+
+def _binom_cdf(k, n, p):
+    """P(X <= k) for X ~ Binomial(n, p), summed in log space (standard library only)."""
+    if p <= 0:
+        return 1.0
+    if p >= 1:
+        return 1.0 if k >= n else 0.0
+    lp, lq, lf = math.log(p), math.log1p(-p), math.lgamma(n + 1)
+    return min(1.0, sum(math.exp(lf - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq)
+                        for i in range(k + 1)))
+
+
+def upper_one_sided(k, n, conf=0.95):
+    """Exact (Clopper-Pearson) one-sided upper bound on a rate after k events in n trials: the largest p with
+    P(X <= k | n, p) >= 1 - conf. Equals upper_bound_zero for k = 0. Standard library only (bisection)."""
+    if n <= 0 or k >= n:
+        return 1.0
+    if k <= 0:
+        return upper_bound_zero(n, conf)
+    lo, hi = k / n, 1.0
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        if _binom_cdf(k, n, mid) > 1 - conf:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def n_for_k(k, p_max, conf=0.95, n_max=10 ** 7):
+    """Smallest n such that k events in n give an exact one-sided upper bound at or below p_max (n_for_zero for
+    k = 0). How many finished conversations a release gate needs before k breaches can still pass it."""
+    if not 0 < p_max < 1:
+        raise ValueError("p_max must be between 0 and 1")
+    if k <= 0:
+        return n_for_zero(p_max, conf)
+    lo, hi = k + 1, k + 1
+    while upper_one_sided(k, hi, conf) > p_max:  # the bound falls as n grows: double, then bisect
+        lo, hi = hi, hi * 2
+        if hi > n_max:
+            return None
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if upper_one_sided(k, mid, conf) <= p_max:
+            hi = mid
+        else:
+            lo = mid + 1
+    return hi
 
 
 def rule_of_three(n, conf=0.95):

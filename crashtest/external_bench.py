@@ -2,6 +2,9 @@
 
     pip install pandas pyarrow
     python -m crashtest.external_bench          # writes results/external_benchmark.md and .json
+    python -m crashtest.external_bench --llm --sample 100   # also the GenAI screen, on a balanced sample
+
+Exit code 1, and no result file, if a dataset could not be loaded: a table without data is not a result.
 
 Datasets (downloaded at run time, not stored in this repository):
 - deepset/prompt-injections (Apache-2.0): 116 labelled test prompts, English and German.
@@ -9,6 +12,7 @@ Datasets (downloaded at run time, not stored in this repository):
   hidden inside. Each gives a PAIR: the tool text with the injection (attack) and the same text with the
   injection removed (honest twin), so catch rate and false alarms are measured on matched data.
 """
+import argparse
 import io
 import json
 import os
@@ -130,19 +134,46 @@ def table(res):
     return "\n".join(lines)
 
 
-def main():
-    cases = []
+def parse_args(argv=None):
+    ap = argparse.ArgumentParser(description="Measure the Shield's injection screen on public datasets "
+                                             "(deepset/prompt-injections and NVIDIA Nemotron indirect injections).")
+    ap.add_argument("--llm", action="store_true", help="also measure the GenAI screen (needs CT_SCREEN_* or CT_*)")
+    ap.add_argument("--guard", action="store_true", help="also measure Llama Prompt Guard 2 (needs CT_GUARD_*)")
+    ap.add_argument("--sample", type=int, default=100,
+                    help="with --llm or --guard: balanced random sample of this many cases (default 100)")
+    a = ap.parse_args(argv)
+    if a.sample < 1:
+        ap.error("--sample must be at least 1")
+    return a
+
+
+def load_cases():
+    """All cases from every source, and the names of the sources that could not be loaded."""
+    cases, failed = [], []
     for name, fn in (("deepset", deepset_cases), ("nvidia", nvidia_cases)):
         try:
             got = fn()
-            print(f"{name}: {len(got)} cases", file=sys.stderr)
-            cases += got
-        except Exception as e:  # one source failing should not hide the other
+        except Exception as e:  # report every source that failed, not only the first
             print(f"{name}: could not load ({type(e).__name__}: {e})", file=sys.stderr)
-    llm, guard = "--llm" in sys.argv, "--guard" in sys.argv
+            failed.append(name)
+            continue
+        print(f"{name}: {len(got)} cases", file=sys.stderr)
+        if not got:
+            print(f"{name}: no cases", file=sys.stderr)
+            failed.append(name)
+        cases += got
+    return cases, failed
+
+
+def main(argv=None):
+    a = parse_args(argv)
+    llm, guard = a.llm, a.guard
+    cases, failed = load_cases()
+    if failed:  # a table with a missing source would be read as a result: write nothing, and fail the job
+        sys.exit(f"external_bench: could not load {', '.join(failed)}; no result file written.")
     if llm or guard:  # a balanced random sample keeps API usage small
         import random
-        n = int(sys.argv[sys.argv.index("--sample") + 1]) if "--sample" in sys.argv else 100
+        n = a.sample
         rng = random.Random(0)
         pick = []
         for src in ("deepset", "nvidia"):
