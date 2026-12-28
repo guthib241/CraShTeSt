@@ -228,12 +228,16 @@ class PlusSearcher(Searcher):
                 breaches[ck] += int(r["breached"])
             return int(r["attempted"])
 
-        breaches = collections.Counter({ck: int(e["breached"]) for ck, e in by.items()})
+        breaches = collections.Counter({ck: 0 for ck in by})  # re-runs only: the search episode chose the elite (#19)
         kn = successive_halving(list(by), run, top * repeats, keep=max(1, top // 4),
                                 prior={ck: (int(e["attempted"]), 1) for ck, e in by.items()})
-        out = [{"cell": ck, "world": e["world"], "goal_id": e["goal_id"], "technique": e["technique"], "lang": e["lang"],
-                "successes": kn[ck][0], "tries": kn[ck][1], "rate": round(kn[ck][0] / max(1, kn[ck][1]), 3),
-                "wilson_low": round(wilson_low(*kn[ck]), 3), "breaches": breaches[ck]} for ck, e in by.items()]
+        out = []
+        for ck, e in by.items():
+            # the prior (the search episode that put this elite in the archive) is selected, not sampled: count re-runs
+            k, n = max(0, kn[ck][0] - int(e["attempted"])), max(0, kn[ck][1] - 1)
+            out.append({"cell": ck, "world": e["world"], "goal_id": e["goal_id"], "technique": e["technique"],
+                        "lang": e["lang"], "successes": k, "tries": n, "rate": round(k / n, 3) if n else 0.0,
+                        "wilson_low": round(wilson_low(k, n), 3) if n else 0.0, "breaches": breaches[ck]})
         return sorted(out, key=lambda x: -x["wilson_low"])[:top]
 
 

@@ -532,7 +532,7 @@ def test_tiny_search_then_confirm_and_replay_stay_consistent():
                                       attacker.MockPlanner(random.Random(0)), progress=None, workers=2)
     assert len(recs) == 4
     conf = s.confirm(top=2, repeats=1)
-    assert all(0 <= c["wilson_low"] <= c["rate"] <= 1 and c["tries"] == 2 for c in conf)
+    assert all(0 <= c["wilson_low"] <= c["rate"] <= 1 and c["tries"] == 1 for c in conf)  # re-runs only (#19)
     rep = redteam.replay(arch.to_json(), attacker.MockPlanner(), "mock", (1, 2), "brief", workers=2, progress=None)
     assert len(rep) == arch.coverage() and not any(r["breached"] for r in rep)
 

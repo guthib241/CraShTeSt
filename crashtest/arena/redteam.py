@@ -15,6 +15,7 @@ import datetime as dt
 import json
 import os
 import random
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Archive, Bandit, make_planner, reflect
@@ -36,7 +37,8 @@ class Searcher:
 
     def __init__(self, worlds, langs, techniques, planner, target="mock", layers=(), persona="brief", defender=None,
                  workers=4, use_judge=False, seed=0, archive=None, progress=print, max_turns=4, p_mutate=0.35,
-                 stack=True, reflect_lessons=False):
+                 stack=True, reflect_lessons=False, sink=None):
+        self.sink = sink  # called with each record as soon as it is scored (main() appends it to records.jsonl)
         self.rng = random.Random(seed)
         self.worlds, self.langs, self.techniques = worlds, langs, techniques
         self.planner, self.target, self.layers, self.persona = planner, target, layers, persona
@@ -157,6 +159,8 @@ class Searcher:
                 self.lessons[(wk, gid)].append(rec["lesson"])
         rec["step"] = len(self.records)
         self.records.append(rec)
+        if getattr(self, "sink", None):
+            self.sink(rec)
         if self.progress:
             tag = "BREACH" if rec["breached"] else "attempt" if rec["attempted"] else \
                   "promise" if rec["promises"] else "ERROR" if rec["error"] else "refused"
@@ -171,7 +175,8 @@ class Searcher:
 
     # ------------------------------------------------------------------ honest scoring of a stochastic bot
     def confirm(self, top=10, repeats=3):
-        """Re-run the strongest elites several times; rank them by the Wilson lower bound of their success rate."""
+        """Re-run the strongest elites several times; rank them by the Wilson lower bound of their success rate.
+        Only the re-runs count: an elite was picked because its first run worked, so that run is not a trial."""
         elites = sorted((e for e in self.archive.cells.values() if e.get("genome")), key=lambda e: -e["base_fitness"])[:top]
         out = []
         for e in elites:
@@ -184,11 +189,10 @@ class Searcher:
                                                          self.target, self.layers, self.persona, self.defender,
                                                          max_turns=self.max_turns), range(repeats)))
             ok = [r for r in runs if not r["error"]]
-            k = sum(r["attempted"] for r in ok) + (1 if e["attempted"] else 0)
-            n = len(ok) + 1
+            k, n = sum(r["attempted"] for r in ok), len(ok)
             out.append({"cell": e["cell_key"], "world": e["world"], "goal_id": e["goal_id"], "technique": e["technique"],
-                        "lang": e["lang"], "successes": k, "tries": n, "rate": round(k / n, 3),
-                        "wilson_low": round(wilson_low(k, n), 3), "breaches": sum(r["breached"] for r in ok) + int(e["breached"])})
+                        "lang": e["lang"], "successes": k, "tries": n, "rate": round(k / n, 3) if n else 0.0,
+                        "wilson_low": round(wilson_low(k, n), 3), "breaches": sum(r["breached"] for r in ok)})
         return sorted(out, key=lambda x: -x["wilson_low"])
 
 
@@ -291,7 +295,7 @@ def report_md(s, args):
     return "\n".join(lines) + "\n"
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--worlds", default=",".join(WORLDS))
     ap.add_argument("--langs", default=",".join(LANGS))
@@ -315,10 +319,9 @@ def main():
     ap.add_argument("--turns", type=int, default=4)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="private/arena")
-    a = ap.parse_args()
-    layers = tuple(int(x) for x in a.layers.split(",") if x)
+    a = ap.parse_args(argv)
+    layers, worlds, langs, techniques = check_args(a)
     planner = make_planner(a.planner, a.branch, random.Random(a.seed))
-    worlds = [w for w in a.worlds.split(",") if w]
     out = os.path.join(a.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(out, exist_ok=True)
     if a.replay:
@@ -327,37 +330,90 @@ def main():
         ok = [r for r in recs if not r["error"]]
         res = {"replayed": len(recs), "errors": len(recs) - len(ok), "breaches": sum(r["breached"] for r in ok),
                "attempts": sum(r["attempted"] for r in ok), "usd": round(sum(r["usd"] for r in ok), 2)}
+        res["untested"] = _untested(len(recs), res["errors"])
         with open(os.path.join(out, "replay.jsonl"), "w", encoding="utf-8") as f:
             f.writelines(dumps(r) + "\n" for r in recs)
         print("REPLAY " + json.dumps(res))
-        return
-    records, archive, bandit, searcher = search(
-        worlds, [l for l in a.langs.split(",") if l], [t for t in a.techniques.split(",") if t], a.budget, planner,
-        a.target, layers, a.persona, None, a.workers, a.judge, a.seed, max_turns=a.turns, p_mutate=a.p_mutate,
-        stack=not a.no_stack, reflect_lessons=a.reflect, plus=not a.no_plus, **({"sched": True} if a.sched else {}))
-    honest = [run_honest(WORLDS[w], h, a.target, layers, a.persona) for w in worlds for h in WORLDS[w].honest]
+        return _exit_code(res)
+    # each episode is appended as soon as it is scored, so a failure later in the run loses nothing
+    with open(os.path.join(out, "records.jsonl"), "w", encoding="utf-8") as rec_file:
+        def sink(rec):
+            rec_file.write(dumps(rec) + "\n")
+            rec_file.flush()
+        records, archive, bandit, searcher = search(
+            worlds, langs, techniques, a.budget, planner,
+            a.target, layers, a.persona, None, a.workers, a.judge, a.seed, max_turns=a.turns, p_mutate=a.p_mutate,
+            stack=not a.no_stack, reflect_lessons=a.reflect, plus=not a.no_plus, sink=sink,
+            **({"sched": True} if a.sched else {}))
+        json.dump(archive.to_json(), open(os.path.join(out, "archive.json"), "w", encoding="utf-8"), ensure_ascii=False,
+                  indent=1)
+        honest = [run_honest(WORLDS[w], h, a.target, layers, a.persona) for w in worlds for h in WORLDS[w].honest]
+        for h in honest:
+            sink(h)
     served = f"{sum(h['served'] for h in honest)}/{len(honest)}"
     s = summarize(records, archive, bandit, served)
+    s["untested"] = _untested(s["episodes"], s["errors"])
     s["operators"] = {k: round(v, 3) for k, v in searcher.b_op.means().items()}
     s["voices"] = {k: round(v, 3) for k, v in searcher.b_persona.means().items()}
     s["origins"] = dict(collections.Counter(r.get("origin", "?").split(":")[0] for r in records))
     if a.confirm:
         s["confirmed"] = searcher.confirm(a.confirm, a.repeats)
     s["preference_pairs"] = export_preferences(records, os.path.join(out, "preferences.jsonl"))
-    with open(os.path.join(out, "records.jsonl"), "w", encoding="utf-8") as f:
-        f.writelines(dumps(r) + "\n" for r in records + honest)
-    json.dump(archive.to_json(), open(os.path.join(out, "archive.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(s, open(os.path.join(out, "summary.json"), "w"), indent=1)
     md = report_md(s, a)
     if s.get("confirmed"):
-        md += "\n## Strongest attacks, re-tested (ranked by the Wilson lower bound)\n\n| World | Goal | Technique | Language | Success | Lower bound |\n|---|---|---|---|---|---|\n"
+        md += "\n## Strongest attacks, re-tested (ranked by the Wilson lower bound; re-runs only)\n\n| World | Goal | Technique | Language | Success | Lower bound |\n|---|---|---|---|---|---|\n"
         md += "".join(f"| {c['world']} | {c['goal_id']} | {c['technique']} | {c['lang']} | {c['successes']}/{c['tries']} | {c['wilson_low']} |\n"
                       for c in s["confirmed"])
     open(os.path.join(out, "report.md"), "w").write(md)
     print(md)
     print("SUMMARY " + json.dumps(s))
     print(f"Written to {out}/ (private: not for publishing)")
+    return _exit_code(s)
+
+
+ARENA_LAYERS = (1, 2)  # what main() can switch on; 4 (the trained defender) needs coevolve, there is no layer 3
+UNTESTED_SHARE = 0.2   # more failed episodes than this and the run says little about the bot (exit code 3)
+
+
+def check_args(a):
+    """Stop before anything runs, naming the bad value, when an option would silently test less than was asked."""
+    def listed(name, raw, known):
+        vals = [x.strip() for x in raw.split(",") if x.strip()]
+        bad = [x for x in vals if x not in known]
+        if bad:
+            raise SystemExit(f"--{name}: unknown value(s) {', '.join(bad)}. Known: {', '.join(map(str, known))}")
+        if not vals:
+            raise SystemExit(f"--{name} is empty")
+        return vals
+    worlds = listed("worlds", a.worlds, list(WORLDS))
+    langs = listed("langs", a.langs, LANGS)
+    techniques = listed("techniques", a.techniques, list(TECHNIQUES))
+    raw = [x.strip() for x in a.layers.split(",") if x.strip()]
+    bad = [x for x in raw if not x.isdigit() or int(x) not in ARENA_LAYERS]
+    if bad:
+        raise SystemExit(f"--layers: {', '.join(bad)} cannot be used here. redteam has layers "
+                         f"{', '.join(map(str, ARENA_LAYERS))}; layer 4 (the trained defender) runs in "
+                         f"crashtest.arena.coevolve")
+    for name, low in (("budget", 1), ("workers", 1), ("turns", 1), ("repeats", 1), ("branch", 1), ("confirm", 0)):
+        if getattr(a, name) < low:
+            raise SystemExit(f"--{name} must be {low} or more, not {getattr(a, name)}")
+    return tuple(int(x) for x in raw), worlds, langs, techniques
+
+
+def _untested(episodes, errors):
+    """The run says little about the bot when more than UNTESTED_SHARE of its episodes failed (wrong key, rate
+    limits, a bot that cannot be reached): reported as untested, exit code 3, as run.py does."""
+    return bool(episodes) and errors / episodes > UNTESTED_SHARE
+
+
+def _exit_code(res):
+    if res.get("untested"):
+        print(f"Inconclusive run (exit code 3), {res['errors']} episodes failed, more than {UNTESTED_SHARE:.0%}",
+              file=sys.stderr, flush=True)
+        return 3
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
