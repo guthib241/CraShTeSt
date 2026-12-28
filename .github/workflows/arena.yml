@@ -152,6 +152,12 @@ jobs:
           OAICS_INSTALL_ONLY: "1"
         run: |
           bash tools/oaics_setup.sh 2> oaics_err.txt || { echo "oaics setup failed: $(tail -n 1 oaics_err.txt | cut -c1-200)"; exit 1; }
+      - name: Install the music-store support agent (MIT, pinned commit) for chinook:store
+        if: contains(inputs.worlds, 'chinook:')
+        env:
+          CHINOOK_INSTALL_ONLY: "1"
+        run: |
+          bash tools/chinook_setup.sh 2> chinook_err.txt || { echo "chinook setup failed: $(tail -n 1 chinook_err.txt | cut -c1-200)"; exit 1; }
       - name: Install tau2-bench (MIT, pinned commit) for tau:airline / tau:retail / tau:telecom
         if: contains(inputs.worlds, 'tau:')
         env:
