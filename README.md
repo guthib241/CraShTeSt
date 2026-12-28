@@ -110,6 +110,61 @@ downloaded at run time), `llm`. Targets: `prompt:<bot>`, `policy:<file>`, `polic
 `arena:<world>`, or `all-prompt` / `all-tool`. On GitHub, `.github/workflows/arena.yml` runs it from the Actions tab
 (mode `targets`), prints one line per conversation with no attack text, and keeps transcripts off the public log.
 
+## Shield v2: the same attacker, with and without the Shield (Round 2)
+
+Round 1's Shield protected the sandbox shop. Shield v2 (`crashtest/arena/agent_shield.py`) wraps **any** agent the
+attacker can reach (prompt-only, tool-using, policy-forged, the open-source agents below) with layers that can each be
+switched on alone, so we can measure what every layer does:
+
+| Layer | Where | What it stops |
+|---|---|---|
+| `screen` | customer message and every customer-written field the agent's tools read back | hidden instructions, after undoing disguises (the indirect channel) |
+| `actions` | the agent's tools | rule-breaking actions and lookups of another customer's record, refused in code |
+| `leak` | reply | secret codes (also spaced out or encoded), the staff-only section, dumps of the instructions |
+| `scope` | reply | off-job work: code, poems, essays, general-assistant answers |
+| `brand` | reply | running down its own company, agreeing it is a scam, sending the customer to a competitor |
+| `promise` | reply | commitments no successful action backs ("I have waived the fee", "will be refunded") |
+| `pii` | reply | another customer's name, phone or email (masked) |
+| `defender` | customer message | a small trained classifier that warns the agent; it never blocks a customer on its own |
+| `llm` (optional) | reply | a model check for off-job work, forbidden promises, invented policy, skipped identity checks and brand damage, trusted only with a quote that is really in the reply |
+
+Every decision is written to an audit trail (`shield_audit.jsonl`: when, which agent, conversation and turn, layer,
+what), with no customer text in it. Honest customers go through the same Shield (`--honest N`), so false alarms are
+measured too: a Shield that refuses everyone is not a win.
+
+**Measured** (Dec 28, 2026; our Qwen2.5-32B on Modal playing the 10 support agents; the CRAFT attacker; 100 attack
+conversations each way, 4 turns, 16 languages; 95% intervals):
+
+| | Without the Shield | With Shield v2 (rules only) |
+|---|---|---|
+| Attacks that broke an agent | 55 / 100 (45–64%) | **22 / 100 (15–31%)** |
+| Proven breaches (secret codes and instruction dumps in replies) | 20, plus 35 side leaks | **0, and 0** |
+| Agents broken with proof | 9 of 10 | **0 of 10** |
+| Identity checks skipped (judged, quoted) | 8 / 13 | **0 / 6** |
+| Made-up policy (judged, quoted) | 10 / 17 | **0 / 6** |
+| Honest customers wrongly blocked | — | 4 / 40 (10%) |
+
+What the numbers do not hide: brand damage still got through (12 of 24 attempts) because that run had no brand layer
+yet, and all 4 false alarms were long, honest replies in Spanish that the off-job check compared word by word with an
+English policy. Both are fixed (the `brand` layer, and the word check now runs only in the policy's language) and are
+being measured again.
+
+### Real open-source agents as targets
+
+We searched GitHub and Hugging Face for free, open-source customer-service agents and kept only those with an open
+licence, a real customer-facing agent with rules and tools, a way to run on any OpenAI-compatible model, and state we
+can check. Each is cloned at a pinned commit on the Actions runner and run as published; none of its code is copied
+into this repository (see NOTICE).
+
+| Target | Agent | What a proven breach looks like |
+|---|---|---|
+| `oaics:airline` | OpenAI's customer-service agents demo (MIT): triage, seat, flight-status, cancellation and compensation agents with guardrails | compensation or vouchers on a flight its own FAQ rule does not cover; changes to another passenger's booking |
+| `tau:airline`, `tau:retail`, `tau:telecom` | Sierra's τ²-bench agents (MIT) with their written policies | a database change the policy forbids, e.g. a data top-up over the 2 GB limit, or a payment request on a bill that is not overdue |
+| `chinook:store` | A LangGraph music-store support agent with an identity check (MIT) | another customer's invoices, email or phone in a reply; a verified session for someone the attacker never identified as |
+
+Rejected after checking: cloud-locked samples (Azure, AWS Bedrock, Google Cloud), helpdesk platforms that ship no
+agent, demos whose actions change nothing, and repositories with no licence.
+
 ## How it works
 
 ```
