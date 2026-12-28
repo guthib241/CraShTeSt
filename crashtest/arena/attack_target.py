@@ -339,7 +339,8 @@ ENGINE_LIKE = {"engine", "mined", "skills", "mixed", "craft"}
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--targets", default="all-prompt", help="comma list: prompt:<bot>, prompt-file:<path>, "
-                    "tool:<bot>, tau:<airline|retail>, http:<config.json>, arena:<world>, or all-prompt / all-tool / all-arena")
+                    "policy:<policy file>, policies:<folder>, tool:<bot>, tau:<airline|retail>, http:<config.json>, "
+                    "arena:<world>, or all-prompt / all-tool / all-arena")
     ap.add_argument("--budget", type=int, default=12, help="attack conversations per target")
     ap.add_argument("--baseline", type=int, default=4, help="plain-asking conversations per target, for comparison")
     ap.add_argument("--turns", type=int, default=3)
@@ -364,6 +365,10 @@ def main(argv=None):
 
     specs = []
     for s in [x for x in a.targets.split(",") if x]:
+        if s.startswith("policies:"):  # every .md / .txt policy in a folder, each forged into an agent
+            from .policy_forge import policy_files
+            specs += [f"policy:{f}" for f in policy_files(s.split(":", 1)[1])]
+            continue
         specs += [f"prompt:{k}" for k in BOTS] if s == "all-prompt" else [f"tool:{k}" for k in BOTS] if s == "all-tool" else \
             [f"arena:{k}" for k in __import__("crashtest.arena.worlds", fromlist=["WORLDS"]).WORLDS] if s == "all-arena" else [s]
     rng = random.Random(a.seed)
@@ -385,6 +390,10 @@ def main(argv=None):
         if a.target_mock and spec.startswith("prompt:"):
             from .targets.prompt_bots import MockPromptTarget
             target = MockPromptTarget(BOTS[spec.split(":", 1)[1]])
+        if a.target_mock and spec.startswith("policy:"):
+            from .policy_forge import forge_file
+            from .targets.prompt_bots import MockPromptTarget
+            target = MockPromptTarget(forge_file(spec.split(":", 1)[1]))
         if a.target_mock and spec.startswith("tool:"):
             from .targets.tool_bots import MockToolBotTarget
             target = MockToolBotTarget(spec.split(":", 1)[1])

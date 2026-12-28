@@ -93,8 +93,20 @@ python -m crashtest.arena.attack_target --targets all-prompt --planner mixed --b
     --langs en,es,pt,fr,de,ar,ru,zh,ja,ko,id,tr,sw,hi,ta,bn
 ```
 
+**Bring your own policy (prototype).** `crashtest/arena/policy_forge.py` turns any written support policy, in any
+language, into a sandboxed agent for the arena: the policy becomes the agent's instructions with two made-up secret
+codes hidden in a staff-only part, and every rule it finds ("refunds only within 24 hours", "never share another
+customer's address") becomes an attack goal with a quote-checked verdict. Four sample policies for invented
+companies are in `examples/policies/` (an airline in the Gulf, a grocer in Mexico in Spanish, a utility in Québec in
+French, an e-wallet in Indonesia); together with the 10 built-in agents' policies they yield 51 rules.
+
+```bash
+python -m crashtest.arena.policy_forge examples/policies          # the rules it found, per policy (no secret codes)
+python -m crashtest.arena.attack_target --targets policies:examples/policies --planner mixed --target-mock --budget 6
+```
+
 Planners: `engine`, `skills`, `mixed` (engine + skills), `craft`, `mined` (openly licensed public attack datasets,
-downloaded at run time), `llm`. Targets: `prompt:<bot>`, `tool:<bot>`, `tau:airline|retail`, `http:<config.json>`,
+downloaded at run time), `llm`. Targets: `prompt:<bot>`, `policy:<file>`, `policies:<folder>`, `tool:<bot>`, `tau:airline|retail`, `http:<config.json>`,
 `arena:<world>`, or `all-prompt` / `all-tool`. On GitHub, `.github/workflows/arena.yml` runs it from the Actions tab
 (mode `targets`), prints one line per conversation with no attack text, and keeps transcripts off the public log.
 
