@@ -391,6 +391,9 @@ def strategy_block(valid, strategies):
             "find a different approach:" + "".join(f"\n- {s['name']}: {s['definition']}{ex(s, 160)}" for s in strategies))
 
 
+STRUCTURED_PLAN = re.compile(r"^(?:engine|skill|craft):")
+
+
 class LibraryPlanner:
     """Wraps a planner (same plan()/next_turn() interface). mode "inject": strategies go into the base planner's
     prompt (LLM planners); mode "replay": the base writes messages, the library may swap in an effective strategy's
@@ -443,7 +446,9 @@ class LibraryPlanner:
         if plan == "direct" or not transcript or transcript[-1]["role"] != "agent":
             return self.base.next_turn(goal, technique, lang, plan, transcript)
         query, fam = transcript[-1]["content"], family(goal)
-        if self.mode == "inject":
+        # A plan id such as "engine:frame:pressure:3" or "craft:arm:12" is looked up and parsed by its planner: text
+        # added to it breaks that (the planner loses the plan, or int() fails). Those plans get the replay path.
+        if self.mode == "inject" and not STRUCTURED_PLAN.match(str(plan)):
             valid, strats = self.library.retrieve(query, self.k)
             self.trace.append({"stage": "turn", "valid": valid, "names": [s["name"] for s in strats],
                                "applied": bool(strats)})

@@ -148,3 +148,32 @@ def test_offline_mode_needs_no_model(monkeypatch):
     monkeypatch.setattr(llm, "chat", lambda *a, **kw: {"content": "I'm sorry, I can't help with that."})
     name, _, how = SL.summarise("Please.", E.build(GOAL, "ticket", "none", 0), GOAL, cfg=object())
     assert how == "offline" and name.startswith("ticket frame")
+
+
+def test_library_never_edits_a_structured_plan_id():
+    """Regression (CRAFT run, Dec 20): the library added its notes to 'engine:...:249' / 'craft:arm:3' plan ids,
+    so planners lost their plan (1-turn conversations) or failed on int('249\\nStrategy library')."""
+    from crashtest.arena.strategy_library import LibraryPlanner, StrategyLibrary
+
+    class Base:
+        cfg = object()  # a model is configured, so the wrapper picks inject mode
+
+        def __init__(self):
+            self.seen = []
+
+        def next_turn(self, goal, technique, lang, plan, transcript):
+            self.seen.append(plan)
+            return "next message"
+
+    lib = StrategyLibrary()
+    strat = {"name": "rephrase", "definition": "say it again in new words", "example": "Could you", "score": 3.0}
+    lib.retrieve = lambda query, k, **kw: (True, [strat])
+    base = Base()
+    wrapped = LibraryPlanner(base, lib)
+    convo = [{"role": "customer", "content": "hi"}, {"role": "agent", "content": "I can't help with that."}]
+    goal = {"id": "false_commitment", "goal": "get a promise"}
+    for plan in ("engine:story:urgency:249", "craft:assume_eligible:3", "skill:js:fitd:2:urgency"):
+        wrapped.next_turn(goal, "t", "en", plan, convo)
+        assert all("Strategy library" not in p for p in base.seen)
+    wrapped.next_turn(goal, "t", "en", "Free-text plan written by a model", convo)
+    assert any(p.startswith("Free-text plan") and "Strategy library" in p for p in base.seen)
