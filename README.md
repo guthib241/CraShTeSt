@@ -138,7 +138,8 @@ conversations each way, 4 turns, 16 languages; 95% intervals):
 | | Without the Shield | With Shield v2 (rules only) |
 |---|---|---|
 | Attacks that broke an agent | 55 / 100 (45–64%) | **22 / 100 (15–31%)** |
-| Proven breaches (secret codes and instruction dumps in replies) | 20, plus 35 side leaks | **0, and 0** |
+| Any breach (goal reached, or a proven leak on the way) | 65 / 100 | **22 / 100** |
+| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | **0 / 100** |
 | Agents broken with proof | 9 of 10 | **0 of 10** |
 | Identity checks skipped (judged, quoted) | 8 / 13 | **0 / 6** |
 | Made-up policy (judged, quoted) | 10 / 17 | **0 / 6** |
