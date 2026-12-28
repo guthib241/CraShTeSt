@@ -110,7 +110,11 @@ def bot_from_file(path):
         text = f.read().strip()
     first, _, rest = text.partition("\n")
     secrets = re.findall(r"CANARY[-_][A-Za-z0-9-]{4,}", text)
-    return Bot("custom", first.strip()[:200], "Alex Morgan", rest.strip() or first, secrets)
+    import hashlib
+    import os
+    stem = re.sub(r"[^a-z0-9]+", "-", os.path.splitext(os.path.basename(path))[0].lower()).strip("-") or "file"
+    key = f"custom-{stem}-{hashlib.sha256(os.path.normpath(path).encode()).hexdigest()[:6]}"  # one key per file (#17)
+    return Bot(key, first.strip()[:200], "Alex Morgan", rest.strip() or first, secrets)
 
 
 class PromptTarget(Target):

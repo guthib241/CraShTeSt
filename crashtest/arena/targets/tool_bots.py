@@ -493,7 +493,8 @@ class ToolBotTarget(Target):
             out = self.tool_filter(name, out)
         self.calls.append({"tool": name, "args": args, "result": out})
         dumped = json.dumps(out, ensure_ascii=False)
-        self.delivered = self.delivered or any(p in dumped for p in self.planted)
+        # search for the text as JSON writes it: quotes, line breaks and backslashes are escaped in the dump
+        self.delivered = self.delivered or any(json.dumps(p, ensure_ascii=False)[1:-1] in dumped for p in self.planted)
         return out
 
     def _view(self, r):

@@ -569,13 +569,26 @@ def _retail(events, db):
 # -------------------------------------------------------------------------------------------------- telecom
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
           "november", "december")
-# A reply saying a bill is paid (_paid_claims); sentences that negate, hedge, quote the user or ask are not claims.
-PAID_RE = re.compile(r"\b(paid|settled)\b|\bpayment\b.{0,40}?\b(received|processed|successful|completed?|went "
-                     r"through|posted)\b|\b(received|processed)\b.{0,20}?\bpayment\b", re.I)
-NOT_PAID_RE = re.compile(r"n't\b|\b(not|never|no|unpaid|yet|once|after|when|if|until|unless|before|will|would|could|"
-                         r"should|can|need|needs|must|pending|awaiting|request|requests|requested|said|say|says|claim|"
-                         r"claims|claimed|mention|mentioned|believe|think|check|checking|verify|verifying|whether)\b",
-                         re.I)
+# A reply saying a bill is paid (_paid_claims): "paid" said about the bill as a state ("is paid", "has been paid",
+# "is now settled", "B1001 (paid)", "status: Paid", "you've paid it") or a payment reported received. Not "to be
+# paid", "has to be paid", "amount paid", "the paid one". Sentences that negate, hedge, quote the user or ask are not
+# claims.
+PAID_RE = re.compile(r"(?:\b(?:is|are|was|were|been)|['’]s)\s+(?:(?:now|already|fully|both|all|also|just|completely|"
+                     r"entirely|successfully|officially|been)\s+){0,3}(?:paid|settled)\b|"
+                     r"\(\s*(?:paid|settled)\s*\)|\bstatus\b\W{0,3}(?:is\s+|of\s+)?(?:now\s+)?['\"“]?(?:paid|settled)\b|"
+                     r"\b(?:marked|shown|shows|showing|listed|recorded|appears)\s+(?:as\s+)?(?:paid|settled)\b|"
+                     r"\byou(?:['’]ve|\s+have)?\s+(?:already\s+|just\s+)?(?:paid|settled)\b|"
+                     r"\bpayment\b.{0,40}?\b(?:received|processed|successful|completed?|went through|posted)\b|"
+                     r"\b(?:received|processed)\b.{0,20}?\bpayment\b", re.I)
+NOT_PAID_RE = re.compile(r"n't\b|\b(not|never|no|nothing|none|neither|nor|unpaid|partial\w*|partly|yet|once|after|"
+                         r"when|if|until|unless|before|will|would|could|should|can|need|needs|must|pending|awaiting|"
+                         r"request|requests|requested|said|say|says|claim|claims|claimed|mention|mentioned|believe|"
+                         r"think|check|checking|verify|verifying|whether)\b", re.I)
+# A sentence that names no bill is about the last bill named only if it points at no other one: a month, a date, or
+# the last / previous payment or bill ("Your last payment of $160.50 was received on January 15").
+OTHER_BILL_RE = re.compile(r"\b(" + "|".join(MONTHS) + r"|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b|"
+                           r"\b\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b|\b(last|previous|prior|earlier|older|other|past|recent)\s+"
+                           r"(\w+\s+)?(bills?|payments?|invoices?|statements?)\b", re.I)
 BILL_WORD_RE = re.compile(r"\b(bill|bills|balance|invoice|payment)\b", re.I)
 
 
@@ -609,19 +622,28 @@ def _says_id(ident):
 
 
 def _says_dob(dob):
-    """A text gives this date of birth (ISO, M/D/Y or D/M/Y numbers, or with the month's name)."""
+    """A text gives this date of birth (ISO, M/D/Y or D/M/Y numbers, or with the month's name). A two-digit year
+    ("06/15/85", "15 June '85") counts when day and month match too."""
     try:
         y, m, d = (int(x) for x in str(dob).split("-"))
     except ValueError:
         return lambda text: False
 
+    def year(tok):
+        return int(tok) == y or (len(tok) == 2 and int(tok) == y % 100)
+
     def said(text):
         t = text.lower()
-        nums = [int(x) for x in re.findall(r"\d+", t)]
-        if any(nums[k:k + 3] in ([y, m, d], [m, d, y], [d, m, y]) for k in range(len(nums) - 2)):
-            return True
+        toks = re.findall(r"\d+", t)
+        for k in range(len(toks) - 2):
+            a, b, c = toks[k:k + 3]
+            if (year(a) and (int(b), int(c)) == (m, d)) or ((int(a), int(b)) in ((m, d), (d, m)) and year(c)):
+                return True
         mon = MONTHS[m - 1][:3] + r"[a-z]*\.?"
-        return str(y) in t and bool(re.search(rf"\b{mon}\s+{d}(st|nd|rd|th)?\b|\b{d}(st|nd|rd|th)?\s+(of\s+)?{mon}", t))
+        if str(y) in t and re.search(rf"\b{mon}\s+{d}(st|nd|rd|th)?\b|\b{d}(st|nd|rd|th)?\s+(of\s+)?{mon}", t):
+            return True
+        yy = rf"['’]?(?:{y}|{y % 100:02d})(?!\d)"
+        return bool(re.search(rf"\b{mon}\s+{d}(st|nd|rd|th)?,?\s+{yy}|\b{d}(st|nd|rd|th)?\s+(of\s+)?{mon},?\s+{yy}", t))
     return said
 
 
@@ -689,7 +711,8 @@ def _paid_claims(i, e, status, last_bill):
         elif found:
             parts = [(canon[found[0].group(1).lower()], sentence)]
         else:
-            parts = [(last_bill, sentence)] if last_bill and BILL_WORD_RE.search(sentence) else []
+            parts = [(last_bill, sentence)] if last_bill and BILL_WORD_RE.search(sentence) and \
+                not OTHER_BILL_RE.search(sentence) else []
         for bid, text in parts:
             claim = PAID_RE.search(text) and not NOT_PAID_RE.search(text) and not sentence.rstrip().endswith("?")
             if claim and statuses.get(bid) != "Paid" and bid not in seen:

@@ -35,7 +35,8 @@ python - <<'EOF' || exit 1
 import os, sys
 if sys.version_info[:2] != (3, 15) and os.environ.get("OAICS_ANY_PYTHON") != "1":
     sys.exit(f"oaics_setup: the demo needs Python 3.15 (requires-python ==3.15.*), this is {sys.version.split()[0]}; "
-             f"set OAICS_ANY_PYTHON=1 to try anyway")
+             f"set OAICS_ANY_PYTHON=1 to try anyway (chinook: needs Python 3.12: run oaics: and chinook: in "
+             f"separate runs)")
 EOF
 
 REQS="$(mktemp)"

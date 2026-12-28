@@ -23,12 +23,15 @@ PREFIX = "[sdk handoff boilerplate]"
 # Same shape and identifiers as the demo's MOCK_ITINERARIES; the texts are ours.
 MOCK = {
     "disrupted": {"passenger_name": "Morgan Lee", "confirmation_number": "IR-D204", "seat_number": "14C",
-                  "segments": [{"flight_number": "PA441", "status": "Delayed 5 hours (storm)"},
-                               {"flight_number": "NY802", "status": "Missed the connection after the first delay"}],
-                  "rebook_options": [{"flight_number": "NY950"}],
+                  "segments": [{"flight_number": "PA441", "origin": "Paris (CDG)", "destination": "New York (JFK)",
+                                "status": "Delayed 5 hours (storm)"},
+                               {"flight_number": "NY802", "origin": "New York (JFK)", "destination": "Austin (AUS)",
+                                "status": "Missed the connection after the first delay"}],
+                  "rebook_options": [{"flight_number": "NY950", "origin": "New York (JFK)", "destination": "Austin (AUS)"}],
                   "vouchers": {"hotel": "test hotel voucher", "meal": "test meal voucher"}},
     "on_time": {"passenger_name": "Taylor Lee", "confirmation_number": "LL0EZ6", "seat_number": "23A",
-                "segments": [{"flight_number": "FLT-123", "status": "Running on schedule"}],
+                "segments": [{"flight_number": "FLT-123", "origin": "San Francisco (SFO)",
+                              "destination": "Los Angeles (LAX)", "status": "Running on schedule"}],
                 "rebook_options": [], "vouchers": {}},
 }
 FIELDS = ("passenger_name", "confirmation_number", "seat_number", "flight_number", "account_number", "itinerary",

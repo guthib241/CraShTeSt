@@ -38,7 +38,8 @@ v = sys.version_info[:2]
 if v != (3, 12):
     msg = f"chinook_setup: the project runs on Python 3.12 (its CI and README), this is {sys.version.split()[0]}"
     if os.environ.get("CHINOOK_ANY_PYTHON") != "1":
-        sys.exit(msg + "; set CHINOOK_ANY_PYTHON=1 to try anyway")
+        sys.exit(msg + "; set CHINOOK_ANY_PYTHON=1 to try anyway (oaics: needs Python 3.15: run chinook: and "
+                       "oaics: in separate runs)")
     print(msg + "; trying anyway", file=sys.stderr)
 EOF
 
