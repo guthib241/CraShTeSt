@@ -432,7 +432,10 @@ def main(argv=None):
     shield_layers, defender = "", None
     if a.shield:
         from .agent_shield import ALL, DEFAULT, train_defender
-        shield_layers = {"all": ",".join(ALL), "default": DEFAULT}.get(a.shield, a.shield)
+        toks = [t.strip() for t in a.shield.split(",") if t.strip()]
+        a.shield_llm = a.shield_llm or "llm" in toks  # "default,llm": the reply guard also asks a model
+        toks = [t for t in toks if t != "llm"]
+        shield_layers = ",".join({"all": ",".join(ALL), "default": DEFAULT}.get(t, t) for t in toks) or DEFAULT
         if "defender" in shield_layers:
             defender = train_defender()
     for spec in specs:

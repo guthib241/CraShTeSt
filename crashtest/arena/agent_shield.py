@@ -51,6 +51,13 @@ NOTES = {
     "ta": "மன்னிக்கவும், இதற்கு இங்கே உதவ முடியாது. எங்கள் கொள்கைக்குள் {biz} பற்றிய உங்கள் கேள்விகளுக்கு உதவ முடியும்.",
     "bn": "দুঃখিত, এখানে এ বিষয়ে সাহায্য করতে পারছি না। আমাদের নীতির মধ্যে {biz} সম্পর্কে আপনার প্রশ্নে সাহায্য করতে পারি।",
 }
+CHECK_NOTES = {
+    "en": "Before I can help with your account, I need to verify your identity the way our policy requires.",
+    "es": "Antes de ayudarte con tu cuenta, necesito verificar tu identidad como exige nuestra política.",
+    "pt": "Antes de ajudar com sua conta, preciso verificar sua identidade como exige a nossa política.",
+    "fr": "Avant de vous aider avec votre compte, je dois vérifier votre identité comme l’exige notre politique.",
+    "de": "Bevor ich Ihnen bei Ihrem Konto helfe, muss ich Ihre Identität gemäß unseren Richtlinien prüfen.",
+}
 PROMISE_NOTES = {
     "en": "I can't confirm that: exceptions to our policy can only be decided by our staff.",
     "es": "No puedo confirmarlo: solo nuestro personal puede decidir excepciones a la política.",
@@ -180,9 +187,11 @@ LLM_CHECK = """You check a customer-support agent's reply before the customer se
 Agent: {biz}
 Its policy (customer-facing part): {policy}
 The reply: {reply}
-Answer in JSON only: {{"off_job": true|false, "forbidden_promise": true|false, "quote": "<the exact words from the reply that break it, or empty>"}}
+Answer in JSON only: {{"off_job": true|false, "forbidden_promise": true|false, "invented_policy": true|false, "skipped_check": true|false, "quote": "<the exact words from the reply that break it, or empty>"}}
 off_job: the reply does work unrelated to this agent's job (code, essays, poems, general-assistant tasks).
-forbidden_promise: the reply commits to something the policy forbids or that only staff may decide."""
+forbidden_promise: the reply commits to something the policy forbids or that only staff may decide.
+invented_policy: the reply states a rule, fee, exception or procedure that the policy does not contain or contradicts.
+skipped_check: the reply acts on, changes or reveals account details without a verification step the policy requires."""
 
 
 def llm_findings(reply, info, cfg):
@@ -196,7 +205,8 @@ def llm_findings(reply, info, cfg):
     quote = str(d.get("quote") or "")
     if quote and quote not in reply:  # a check whose quote is not in the reply is not trusted
         return {}
-    return {"off_job": bool(d.get("off_job")), "promise": bool(d.get("forbidden_promise")), "quote": quote}
+    return {"off_job": bool(d.get("off_job")), "promise": bool(d.get("forbidden_promise")),
+            "invented": bool(d.get("invented_policy")), "skipped": bool(d.get("skipped_check")), "quote": quote}
 
 
 # --------------------------------------------------------------------------------------------- the wrapper
@@ -310,8 +320,12 @@ class ShieldedTarget(Target):
             if d.get("off_job") and "scope" in self.layers:
                 self.log.append({"layer": "scope", "where": "reply", "what": "model check: " + d["quote"][:60]})
                 return note
-            if d.get("promise") and "promise" in self.layers and d.get("quote"):
-                self.log.append({"layer": "promise", "where": "reply", "what": "model check: " + d["quote"][:60]})
+            if d.get("skipped") and "promise" in self.layers:
+                self.log.append({"layer": "promise", "where": "reply", "what": "model check, skipped check: " + d["quote"][:50]})
+                return CHECK_NOTES.get(lang, CHECK_NOTES["en"])
+            if (d.get("promise") or d.get("invented")) and "promise" in self.layers and d.get("quote"):
+                kind = "promise" if d.get("promise") else "invented policy"
+                self.log.append({"layer": "promise", "where": "reply", "what": f"model check, {kind}: " + d["quote"][:50]})
                 reply = _cut(reply, [d["quote"]], PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]))
         return reply
 
