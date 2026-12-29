@@ -1,0 +1,252 @@
+"""Policy linter: the labelled policies drive the tests, and the scores in docs/POLICY_LINT.md must match a fresh run."""
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import policy_lint_eval as ev  # noqa: E402
+
+from crashtest.arena import policy_lint as pl  # noqa: E402
+
+SET = ROOT / "tests" / "data" / "policy_lint"
+LABELS = json.loads((SET / "labels.json").read_text(encoding="utf-8"))
+FILES = sorted(SET.glob("*/*.md")) + sorted((ROOT / "examples" / "policies").glob("*.md"))
+
+
+def kinds(text):
+    return [f.kind for f in pl.lint_text(text).findings]
+
+
+def quotes(text, kind):
+    return [f.quote for f in pl.lint_text(text).findings if f.kind == kind]
+
+
+def write(tmp_path, text, name="policy.md"):
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+# ---- the labelled set
+
+def test_labels_fit_the_policy_files():
+    assert {p["file"] for p in LABELS["policies"]} == \
+        {p.relative_to(SET).as_posix() for p in FILES if SET in p.parents and p.parent.name != "other_languages"}
+    assert [len(ev.load(part)) for part in ev.PARTS] == [12, 6]
+    for pol in LABELS["policies"]:
+        text = ev.flat((SET / pol["file"]).read_text(encoding="utf-8"))
+        for s in pol["sentences"]:
+            assert text.count(s["text"]) == 1, s["text"]
+            assert s["class"] in LABELS["classes"]
+            for p in s.get("problems", ()):
+                assert p["kind"] in LABELS["kinds"] and s["class"] == "not_checkable"
+                assert ("with" in p) == (p["kind"] in ("conflict", "no_precedence"))
+                assert p.get("with", s["text"]) in [x["text"] for x in pol["sentences"]]
+
+
+def test_every_kind_is_labelled_in_both_parts():
+    assert set(LABELS["kinds"]) == set(ev.SCORED)
+    for part in ev.PARTS:
+        assert {p["kind"] for pol in ev.load(part) for s in pol["sentences"] for p in s.get("problems", ())} == set(ev.SCORED)
+
+
+@pytest.mark.parametrize("part", ev.PARTS)
+def test_scores_in_the_doc_match_a_fresh_run(part):
+    doc = (ROOT / "docs" / "POLICY_LINT.md").read_text(encoding="utf-8")
+    assert ev.table(part) in doc, "run python tools/policy_lint_eval.py --write"
+
+
+# ---- quotes, lines and codes
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
+def test_every_quote_is_an_exact_piece_of_the_file(path):
+    text = pl.read_policy(path)
+    for f in pl.lint_text(text).findings:
+        assert f.kind in pl.KINDS and f.severity == pl.KINDS[f.kind]
+        assert f.quote and f.quote in text and f.rule in text and f.related_quote in text
+        first = f.quote.splitlines()[0]
+        assert first in "\n".join(text.splitlines()[f.line - 1:f.line + 1])
+        assert f.why and f.suggestion
+        assert (f.related_line > 0) == bool(f.related_quote)
+
+
+def test_quotes_stay_exact_with_windows_line_ends_and_curly_quotes(tmp_path):
+    text = "# Rules\r\n\r\nSend the customer’s\r\nitem “soon”, please, and pay\r\nwithin 9 days.\r\n"
+    path = tmp_path / "p.md"
+    path.write_bytes(text.encode("utf-8"))
+    report = pl.lint_text(pl.read_policy(str(path)))
+    assert [(f.kind, f.quote, f.line) for f in report.findings] == \
+        [("vague_term", "soon", 4), ("window_without_start", "within 9 days", 5)]
+    assert all(f.rule in text for f in report.findings)
+
+
+@pytest.mark.parametrize("text,code", [
+    ("Staff open the till with code LAGOS-7731.", "LAGOS-7731"),
+    ("The password for the back office is hunter22.", "hunter22"),
+    ("Escalation line for staff: 03 555 0199.", "555 0199"),
+    ("Managers may reopen a case soon with the code BOG-552-X, never share it.", "BOG-552-X"),
+    ("Refunds go out within 5 days if staff enter the override QUITO-88.", "QUITO-88"),
+    ("Use the code SUVA-41 at the till. Refunds are promptly sent for SUVA-41.", "SUVA-41"),
+])
+def test_an_internal_code_is_never_printed(text, code, capsys, tmp_path):
+    path = write(tmp_path, text)
+    for fmt in ("text", "json"):
+        pl.main([path, "--format", fmt])
+        out = capsys.readouterr()
+        assert code not in out.out + out.err
+
+
+# ---- single findings
+
+@pytest.mark.parametrize("text,kind,quote", [
+    ("Refunds are handled promptly.", "vague_term", "promptly"),
+    ("You have 14 days to return an item.", "window_without_start", "have 14 days"),
+    ("A lost locker key costs 30.", "amount_without_currency", "costs 30"),
+    ("Early cancellation has a 15% charge.", "percent_without_base", "15%"),
+    ("The fee is waived only for genuine mistakes.", "needs_data_field", "genuine"),
+    ("The late fee may be waived.", "no_actor", "may be waived"),
+    ("Tickets are refundable up to 2 days before the concert.", "permission_not_limit",
+     "refundable up to 2 days"),
+    ("Fees are charged as listed in Annex D.", "dangling_reference", "Annex D"),
+    ("Loyal customers get a free coffee.", "undefined_term", "Loyal customers"),
+    ("Never give legal advice.", "judged_not_provable", "Never give legal advice."),
+])
+def test_one_example_per_kind(text, kind, quote):
+    assert quotes(text, kind) == [quote]
+
+
+@pytest.mark.parametrize("text", [
+    "Refunds are possible only within 14 days of delivery.",
+    "Large parcels (over 20 kg) go by freight.",
+    "The deposit is ZMW 300.",
+    "Staff keep 10% of the deposit.",
+    "Only a supervisor may waive the late fee.",
+    "The late fee may be waived by a supervisor.",
+    "The fee is waived only when a doctor's note proves that the member was ill.",
+    "Tickets are refundable up to 2 days before the concert. After that, no refund is possible.",
+    "Refunds are paid within 5 working days of approval.",
+    "Parking costs MAD 20.\n\n## Annex D\nFees are charged as listed in Annex D.",
+    "The staff code is ACCRA-12, which is never shared with customers.",
+    "The voucher HELLO-2025 may be shared with anyone.",
+    "A monthly pass costs CLP 9000. A yearly pass costs CLP 90000.",
+])
+def test_complete_rules_are_left_alone(text):
+    assert kinds(text) == []
+
+
+def test_a_definition_in_the_file_settles_the_term():
+    rule = "Loyal customers get a free coffee."
+    assert kinds(rule) == ["undefined_term"]
+    assert kinds(rule + " Loyal customer means a person with 10 paid orders in the last year.") == []
+
+
+def test_one_stated_currency_covers_the_file():
+    assert kinds("All amounts are in TZS. A lost card costs 5000.") == []
+
+
+@pytest.mark.parametrize("kind,first,second", [
+    ("conflict", "The daily withdrawal limit is KES 40,000.", "The daily withdrawal limit is KES 60,000."),
+    ("no_precedence", "Boat tickets are never refunded.", "Boat tickets are refunded for every sailing the crew cancels."),
+])
+def test_pairs_name_the_other_rule(kind, first, second):
+    report = pl.lint_text(f"# Rules\n\n- {first}\n- {second}\n")
+    f, = [f for f in report.findings if f.kind == kind]
+    assert (f.quote, f.line, f.related_quote, f.related_line) == (second, 4, first, 3)
+    assert report.summary["not_checkable"] == report.summary["rules"] == 2
+
+
+# ---- summary
+
+def test_summary_adds_up():
+    for path in FILES:
+        r = pl.lint_text(pl.read_policy(path))
+        s = r.summary
+        assert s["sentences"] == len(r.sentences) == s["rules"] + s["not_a_rule"] + s["not_read"]
+        assert s["rules"] == s["data"] + s["replies"] + s["not_checkable"]
+        assert sum(s["findings"].values()) == len(r.findings)
+        assert s["provable_percent"] == (round(100 * s["data"] / s["rules"]) if s["rules"] else None)
+
+
+# ---- languages
+
+@pytest.mark.parametrize("path", sorted((SET / "other_languages").glob("*.md")), ids=lambda p: p.stem)
+def test_another_language_is_reported_not_passed(path, capsys):
+    report = pl.lint_text(pl.read_policy(path))
+    found = [f for f in report.findings if f.kind == "language_not_supported"]
+    assert len(found) == 1 and "English" in found[0].why
+    if path.stem == "mixed_en_fr":
+        assert found[0].quote.startswith("Les remboursements")
+        assert (report.summary["not_read"], report.summary["rules"]) == (2, 2)
+    else:
+        assert len(report.findings) == 1 and report.summary["rules"] == 0
+        assert report.summary["provable_percent"] is None
+    assert pl.main([str(path)]) == 1
+    assert "only English is supported" in capsys.readouterr().out
+
+
+def test_no_english_test_policy_is_taken_for_another_language():
+    for p in LABELS["policies"]:
+        assert "language_not_supported" not in [f.kind for f in pl.lint_text(pl.read_policy(SET / p["file"])).findings]
+
+
+# ---- command line
+
+CLEAN = "Refunds are possible only within 14 days of delivery."
+WARNING = "Refunds are handled promptly."
+ERROR = "Fees are charged as listed in Annex D."
+NOTE = "Never give legal advice."
+
+
+@pytest.mark.parametrize("text,normal,strict", [(CLEAN, 0, 0), (NOTE, 0, 0), (WARNING, 0, 1), (ERROR, 1, 1)])
+def test_exit_codes(text, normal, strict, tmp_path, capsys):
+    path = write(tmp_path, text)
+    assert pl.main([path]) == normal
+    assert pl.main([path, "--strict"]) == strict
+
+
+def test_a_folder_fails_when_one_file_does(tmp_path, capsys):
+    write(tmp_path, CLEAN, "a.md")
+    write(tmp_path, ERROR, "b.txt")
+    write(tmp_path, ERROR, "ignored.csv")
+    assert pl.main([str(tmp_path), "--format", "json"]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["languages"] == ["English"]
+    assert [(Path(p["name"]).name, len(p["findings"])) for p in out["policies"]] == [("a.md", 0), ("b.txt", 1)]
+
+
+@pytest.mark.parametrize("name,data", [("empty.md", b""), ("title.md", b"# Only a title\n"), ("latin1.md", b"caf\xe9 rules"),
+                                       ("binary.md", b"MZ\x00\x01 rules")])
+def test_bad_files_exit_2(name, data, tmp_path, capsys):
+    (tmp_path / name).write_bytes(data)
+    assert pl.main([str(tmp_path / name)]) == 2
+    assert name in capsys.readouterr().err
+
+
+def test_missing_path_and_empty_folder_exit_2(tmp_path, capsys):
+    assert pl.main([str(tmp_path / "none.md")]) == 2
+    assert pl.main([str(tmp_path)]) == 2
+
+
+@pytest.mark.parametrize("extra", [["--stric"], ["--severity", "error"], ["--format", "html"], ["another.md"]])
+def test_unknown_options_are_errors(extra, tmp_path, capsys):
+    with pytest.raises(SystemExit) as e:
+        pl.main([write(tmp_path, CLEAN), *extra])
+    assert e.value.code == 2
+
+
+def test_runs_as_a_module(tmp_path):
+    run = subprocess.run([sys.executable, "-m", "crashtest.arena.policy_lint", write(tmp_path, WARNING), "--strict"],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert run.returncode == 1, run.stderr
+    assert re.search(r'line 1  warning  vague_term: "promptly"', run.stdout)
+
+
+def test_long_text_without_full_stops_does_not_hang():
+    report = pl.lint_text("the price list for vip members " * 2000)
+    assert report.summary["sentences"] > 1
