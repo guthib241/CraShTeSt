@@ -83,6 +83,11 @@ class Target:
         """Anything the target can show beyond the replies: tool calls, state changes, verified violations."""
         return {}
 
+    def record(self):
+        """The conversation so far as a ConversationRecord (crashtest.arena.record), read from this target's own log.
+        A target without a log cannot say what happened inside it; record_of() then uses what its caller saw."""
+        raise NotImplementedError(f"{type(self).__name__} keeps no log to make a conversation record from")
+
     def close(self):
         pass
 

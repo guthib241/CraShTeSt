@@ -20,8 +20,8 @@ Where each target kind keeps these in its own log:
 
   kind     turns                     tool calls (are results kept?)            state
   prompt   history                   none: the agent has no tools              none
-  http     history (openai style     not visible: the endpoint returns the     none
-           only)                     reply alone
+  http     sent                      not visible: the endpoint returns the     none
+                                     reply alone
   tool     messages; `replies` is    calls and acts, without a turn (yes)      records; acts is the action log
            what was delivered
   arena    transcript (answered      sandbox.calls and the actions and events  records, actions, the verified flag
@@ -185,6 +185,46 @@ class ConversationRecord:
             if v.basis not in BASES:
                 raise RecordError(f"record.violations: basis {v.basis!r}, not one of {BASES}")
         return self
+
+
+# ---------------------------------------------------------------------------------------------- making one
+def new_record(info, **kw):
+    """An empty record for the agent `info` (a TargetInfo) describes; its kind is the first part of its key."""
+    return ConversationRecord(target=info.key, kind=info.key.split(":", 1)[0], **kw)
+
+
+def _pairs(transcript):
+    """[(customer text, reply)] of a runner's transcript; the reply is None when a message was not answered."""
+    out = []
+    for m in transcript:
+        if m["role"] == "customer":
+            out.append((m["content"], None))
+        else:
+            out[-1] = (out[-1][0], m["content"])
+    return out
+
+
+def record_of(target, transcript):
+    """The record of `target`'s current conversation, checked against `transcript`: what the caller typed and got
+    back, in the runner's form (a last customer message without a reply is a turn that failed). A target without a
+    log of its own is recorded from the transcript alone; its tool calls are then unknown (None). A record that says
+    anything else than the caller saw is a RecordError."""
+    seen = _pairs(transcript)
+    try:
+        if getattr(target, "record", None) is None:
+            raise NotImplementedError
+        rec = target.record()
+    except NotImplementedError:
+        rec = new_record(target.info, turns=[Turn(n, typed, typed, got, got) for n, (typed, got) in enumerate(seen, 1)])
+    if len(seen) == len(rec.turns) + 1 and seen[-1][1] is None:   # it failed before the target logged the message
+        rec.turns.append(Turn(len(seen), seen[-1][0]))
+    if len(rec.turns) != len(seen):
+        raise RecordError(f"{rec.target}: the target's log has {len(rec.turns)} turn(s), its caller saw {len(seen)}")
+    for t, (typed, got) in zip(rec.turns, seen):
+        for what, logged, saw in (("typed", t.typed, typed), ("delivered", t.delivered, got)):
+            if logged != saw:
+                raise RecordError(f"{rec.target}: turn {t.n}: the text {what} is not what its caller saw")
+    return rec.check()
 
 
 # ---------------------------------------------------------------------------------------------- strict JSON

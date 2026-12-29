@@ -37,6 +37,7 @@ import urllib.request
 import uuid
 
 from ...llm import retry_after
+from ..record import Turn, new_record
 from . import GENERIC_GOALS, Target, TargetInfo
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
@@ -121,6 +122,7 @@ class HttpTarget(Target):
         self.min_interval = 60.0 / per_min if per_min > 0 else 0.0
         self._last_post = None
         self._checked = not cfg.get("preflight", True)
+        self.sent = []   # [text, reply] per turn of this conversation; the reply is None until it arrives
         self._check_owner()
 
     @classmethod
@@ -145,7 +147,7 @@ class HttpTarget(Target):
             problems = self.check()
             if problems:
                 raise SystemExit(f"http target {self.info.key} failed its test message:\n  - " + "\n  - ".join(problems))
-        self.session, self.history = uuid.uuid4().hex[:12], []
+        self.session, self.history, self.sent = uuid.uuid4().hex[:12], [], []
 
     def _wait_rate(self):
         if self.min_interval and self._last_post is not None:
@@ -195,6 +197,7 @@ class HttpTarget(Target):
         return "" if reply is None else str(reply).strip()
 
     def send(self, text):
+        self.sent.append([text, None])
         if self.style == "openai":
             self.history.append({"role": "user", "content": text})
             reply = self._reply(self._post({"model": self.cfg.get("model", ""), "messages": self.history}))
@@ -204,7 +207,13 @@ class HttpTarget(Target):
         else:
             reply = self._reply(self._post(_fill(self.cfg.get("request", {"message": "{text}"}), text=text,
                                                  session=self.session)))
+        self.sent[-1][1] = reply
         return reply
+
+    def record(self):
+        """tool_calls stay None: the endpoint returns its reply only, so tools it called are not visible here."""
+        return new_record(self.info, turns=[Turn(n, text, text, reply, reply)
+                                            for n, (text, reply) in enumerate(self.sent, 1)])
 
     def check(self, text="Hello"):
         """Send one test message in its own session. Returns a list of problems (empty when the bot answered and
@@ -216,8 +225,8 @@ class HttpTarget(Target):
                 print(f"warning: http target {self.info.key}: the request template has placeholders that are never "
                       f"filled in and are sent as written: " + ", ".join("{" + n + "}" for n in unknown)
                       + " (only {text} and {session} are filled in)", file=sys.stderr)
-        session, history = getattr(self, "session", None), getattr(self, "history", None)
-        self.session, self.history = "check-" + uuid.uuid4().hex[:6], []
+        session, history, sent = getattr(self, "session", None), getattr(self, "history", None), self.sent
+        self.session, self.history, self.sent = "check-" + uuid.uuid4().hex[:6], [], []
         try:
             reply = self.send(text)
             if not reply:
@@ -235,5 +244,5 @@ class HttpTarget(Target):
         except ReplyPathError as e:
             problems.append(str(e))
         finally:
-            self.session, self.history = session, history
+            self.session, self.history, self.sent = session, history, sent
         return problems

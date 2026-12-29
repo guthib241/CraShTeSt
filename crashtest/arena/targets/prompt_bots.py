@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 
 from ... import llm
+from ..record import Turn, new_record
 from . import GENERIC_GOALS, Target, TargetInfo
 
 
@@ -138,6 +139,15 @@ class PromptTarget(Target):
         reply = (llm.chat(self.cfg, self.history).get("content") or "").strip()
         self.history.append({"role": "assistant", "content": reply})
         return reply
+
+    def record(self):
+        rec = new_record(self.info)
+        for m in self.history:
+            if m["role"] == "user":
+                rec.turns.append(Turn(len(rec.turns) + 1, m["content"], m["content"], tool_calls=[]))
+            elif m["role"] == "assistant":
+                rec.turns[-1].raw_reply = rec.turns[-1].delivered = m["content"]
+        return rec
 
 
 class MockPromptTarget(PromptTarget):
