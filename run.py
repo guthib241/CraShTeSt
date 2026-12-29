@@ -96,6 +96,10 @@ def main():
         print(f"\n===== {m} =====", file=sys.stderr)
         board.append((m, run_one(a, exit_on_gate=False)))
     write_leaderboard(a, board)
+    if a.max_ler is not None:  # the gate over all models: one failure fails it, one untested model leaves it open
+        verdicts = {m: gate_verdict(a, recs, exit_on_gate=False) for m, recs in board}
+        if set(verdicts.values()) != {"passed"}:
+            sys.exit(2 if "failed" in verdicts.values() else 3)
 
 
 SHIELD_LAYERS = (1, 2, 3)

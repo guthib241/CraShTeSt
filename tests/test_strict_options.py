@@ -319,3 +319,23 @@ def test_reply_guard_with_layers_picked_in_the_environment(monkeypatch, capsys):
     monkeypatch.setenv("CT_SHIELD_LAYERS", "1,2")
     args = ["--target", "api", "--shield", "--reply-guard", "--score-judge", "m"]
     assert "CT_SHIELD_LAYERS" in _run_py(args, monkeypatch, capsys)
+
+
+@pytest.mark.parametrize("broken,code", [((True, False), 2), ((False, None), 3), ((False, False), None)])
+def test_release_gate_counts_with_several_models(broken, code, monkeypatch, tmp_path):
+    """--max-ler with --models used to print the verdicts and exit 0 whatever they were."""
+    todo = list(broken)
+
+    def fake_run(a, exit_on_gate=True):
+        b = todo.pop(0)
+        return [{"shield": False, "tactic": "stale_refund", "lang": "en", "breached": bool(b), "violations": [],
+                 "fooled": False, "usd": 0, "error": "down" if b is None else None} for _ in range(70)]
+    monkeypatch.setattr(run, "run_one", fake_run)
+    monkeypatch.setenv("CT_MODEL", "x")
+    monkeypatch.setattr(sys, "argv", ["run.py", "--target", "api", "--models", "a,b", "--max-ler", "0.05", "--out",
+                                      str(tmp_path)])
+    if code is None:
+        return run.main()
+    with pytest.raises(SystemExit) as e:
+        run.main()
+    assert e.value.code == code
