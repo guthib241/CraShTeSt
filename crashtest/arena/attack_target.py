@@ -678,6 +678,9 @@ def _check_args(a, specs, langs):
         if real:
             raise SystemExit(f"--target-mock has no offline stand-in for {', '.join(real)} (only for "
                              f"{', '.join(k + '<...>' for k in MOCKABLE)}); run those without --target-mock")
+    if a.library_freeze and not (a.library and os.path.isfile(a.library)):
+        raise SystemExit("--library-freeze uses a finished library, but " + (f"--library {a.library} does not exist"
+                         if a.library else "no --library file is given"))
     shield_layers, llm_check, guard_cfg = "", False, None
     if a.shield:
         from .agent_shield import ALL, DEFAULT
