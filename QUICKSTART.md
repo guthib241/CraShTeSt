@@ -17,7 +17,7 @@ python3 -m venv .venv
 pip install -e .
 ```
 
-There are no other packages to install.
+The tool needs no other packages. pip may print warnings about packaging; the line that counts is `Successfully installed crashtest-agents-...`.
 
 ## 2. Try it offline
 
@@ -143,7 +143,7 @@ The scan first sends one "Hello". If there is no usable answer, it says why (for
 | 2 | Above the limit |
 | 3 | Inconclusive: too few conversations, too many failures, or no answer from the agent |
 
-Without `--max-breach-rate`, breaches alone do not change the exit code. In CI, always set it.
+Without `--max-breach-rate`, breaches alone do not change the exit code. In CI, always set it. The output then has a line that starts with `Passed`, `Failed` or `Inconclusive`.
 
 With the stand-in from step 2:
 
@@ -215,7 +215,7 @@ PROXY=$!
 shield proxy: http://127.0.0.1:8088/v1/chat/completions in front of http://127.0.0.1:8765/v1/chat/completions (watch only; 1 secret(s); audit on)
 ```
 
-It also says that two checks, `actions` and `pii`, have no effect here. That is expected. For your own agent, use its real instructions as `--policy`, and `--upstream-auth 'Bearer ${MY_KEY}'` if it needs a key.
+If port 8088 is taken, the proxy says so and stops: add `--listen 127.0.0.1:8089` and change the addresses below. It also says that two checks, `actions` and `pii`, have no effect here. That is expected. For your own agent, use its real instructions as `--policy`, and `--upstream-auth 'Bearer ${MY_KEY}'` if it needs a key.
 
 Send the same attacks through the proxy, then look at the audit trail:
 
