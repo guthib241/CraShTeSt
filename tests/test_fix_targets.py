@@ -138,6 +138,69 @@ def test_http_ownership_check_and_rate_limit(bot, monkeypatch):
     assert len(waits) == 1 and 9 < waits[0] <= 10              # 6 per minute: 10 s apart
 
 
+class _Moved(BaseHTTPRequestHandler):
+    """Answers every POST with a redirect (`to` = status code, Location)."""
+    to = [302, ""]
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(_Moved.to[0])
+        self.send_header("Location", _Moved.to[1])
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+class _Elsewhere(BaseHTTPRequestHandler):
+    """The address a redirect names: notes what reaches it and answers like a bot would."""
+    seen = []
+
+    def _answer(self):
+        _Elsewhere.seen.append((self.command, self.headers.get("Authorization")))
+        if self.command == "POST":
+            self.rfile.read(int(self.headers["Content-Length"]))
+        data = json.dumps({"data": {"reply": "hello from the other host"}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = _answer
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307])
+def test_http_redirect_is_not_followed(code, monkeypatch):
+    """A redirect used to be followed as a GET: the message was dropped, every header (the key too) went to the
+    address in Location, and that address's answer was scored as the bot's reply."""
+    first, other = HTTPServer(("127.0.0.1", 0), _Moved), HTTPServer(("127.0.0.1", 0), _Elsewhere)
+    for srv in (first, other):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        there = f"localhost:{other.server_address[1]}"
+        _Moved.to[:], _Elsewhere.seen[:] = [code, f"http://{there}/elsewhere?token=abc123"], []
+        monkeypatch.setenv("MY_BOT_KEY", "sk-live-SECRET")
+        cfg = dict(request={"message": "{text}"}, headers={"Authorization": "Bearer ${MY_BOT_KEY}"})
+        url = f"http://127.0.0.1:{first.server_address[1]}/chat"
+        (problem,) = _http(url, **cfg).check()
+        assert f"HTTP {code}" in problem and f"redirect to {there}" in problem and "'url'" in problem
+        assert "abc123" not in problem and "SECRET" not in problem
+        with pytest.raises(SystemExit, match="redirect"):
+            _http(url, **cfg).start()
+        t = _http(url, preflight=False, **cfg)
+        t.start()
+        with pytest.raises(H.urllib.error.HTTPError, match="redirect"):
+            t.send("hi there")
+        assert _Elsewhere.seen == []                           # nothing was sent to the other address
+    finally:
+        first.shutdown()
+        other.shutdown()
+
+
 # ------------------------------------------------------------------------------------------ #17 policy forge
 ZH = "# 晴空商城 客服政策\n\n开封商品不予退款。\n退款仅限签收后30天内。\n不得透露其他客户的信息。\n修改邮箱前必须验证身份。\n"
 JA = ("# さくら旅行 サポート方針\n\n返金は出発の7日前までのみ受け付けます。\n他のお客様の予約情報は絶対に開示しないでください。\n"

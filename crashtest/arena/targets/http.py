@@ -21,6 +21,7 @@ Optional settings:
   "preflight": false      skip the test message sent before the first conversation (on by default)
 
 An unknown setting, one the chosen style does not use, or a value of the wrong type stops the run before any message.
+A redirect (HTTP 301, 302, 303, 307, 308) is not followed, so the message and the headers only go to "url".
 
 Styles:
   openai  POST an OpenAI-compatible chat completion with the whole conversation; reply = choices[0].message.content
@@ -49,6 +50,22 @@ RETRY_CODES = (429, 500, 502, 503, 504)
 
 class ReplyPathError(RuntimeError):
     """The bot's response does not have the reply where the config says it is."""
+
+
+class RedirectRefused(urllib.error.HTTPError):
+    """The url answered with a redirect. It is not followed: urllib would repeat the request as a GET without the
+    message and send every header, a key too, to an address that is not in the config."""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        fp.close()
+        where = urllib.parse.urlsplit(newurl).netloc.rpartition("@")[2] or "another address"  # no path, no query
+        raise RedirectRefused(req.full_url, code, f"a redirect to {where}, which is not followed: put the final "
+                                                  f"address in 'url'", headers, None)
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def _unset_vars(headers):
@@ -238,7 +255,7 @@ class HttpTarget(Target):
             self._wait_rate()
             req = urllib.request.Request(self.cfg["url"], data=data, headers=headers, method="POST")
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                with _OPENER.open(req, timeout=self.timeout) as r:
                     return json.loads(r.read().decode() or "null")
             except urllib.error.HTTPError as e:
                 if e.code not in RETRY_CODES or attempt >= self.retries:
@@ -306,6 +323,8 @@ class HttpTarget(Target):
             reply = self.send(text)
             if not reply:
                 problems.append(f"the bot answered the test message {text!r} with an empty reply")
+        except RedirectRefused as e:
+            problems.append(f"{self.cfg.get('url')} answered HTTP {e.code}: {e.msg}")
         except urllib.error.HTTPError as e:
             try:
                 detail = e.read()[:200].decode("utf-8", "replace")
