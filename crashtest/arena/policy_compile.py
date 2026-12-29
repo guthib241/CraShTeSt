@@ -215,7 +215,8 @@ def as_markdown(r):
     out += ["## What a crash test can do with this policy", "", "| Compiled rules | Count | |", "|---|---|---|"]
     out += [f"| {h} | {n[h]} | {HOW_TEXT[h]} |" for h in rulebook.HOW]
     out += ["", f"{n['total']} rules in all; {n['inferred']} are inferred, {n['to_confirm']} of them still to be confirmed. A rule the compiler "
-            "did not see is not counted here: read the last section too.", ""]
+            "did not see is not counted here: read the last section too. Take the count of `data` as an upper limit: in our own "
+            "labelled test set about three in ten such rules were not decidable as written (docs/POLICY_COMPILER.md).", ""]
 
     def section(title, rows, empty):
         out.extend([f"## {title}", ""] + (rows or [empty]) + [""])
@@ -223,9 +224,10 @@ def as_markdown(r):
         f"- line {x['line']}, error, linter_stopped: {x['why']}. It is not checked for problems. Its rules are marked as not decidable"
         for x in r["linter_stopped"]] + [
         f"- line {p['line']}, {p['severity']}, {p['kind']}: \"{p['quote']}\"" + (f" (see line {p['see_line']}: \"{p['see']}\")" if "see" in p else "")
-        + f". {p['why']} Fix: {p['fix']}" for p in r["problems"]], "None found.")
+        + f". {p['why']} Fix: {p['fix']}" for p in r["problems"]], "None found. The linter misses some (docs/POLICY_LINT.md).")
     section("Rules that may contradict each other", [
-        f"- line {a['line']}: \"{a['quote']}\" and line {b['line']}: \"{b['quote']}\"" for a, b in r["clashes"]], "None found.")
+        f"- line {a['line']}: \"{a['quote']}\" and line {b['line']}: \"{b['quote']}\"" for a, b in r["clashes"]],
+            "None found. That is no proof that there are none: only a ban and a permission in similar words are compared.")
     section("Inferred rules: confirm them", [
         f"- `{x['rule']}`, line {x['line']}: \"{x['quote']}\". {x['confirm']}" for x in r["to_confirm"]] +
         ([f"\nTo confirm a rule, add its id to \"confirmed\" in {BINDINGS} and compile again."] if r["to_confirm"] else []), "None.")
@@ -250,7 +252,7 @@ def as_text(r, written=()):
     """The console summary: counts and lines, never a code."""
     n, t, f = r["rules"], r["tripwires"], r["findings"]
     out = [f"{r['policy']['file'] or 'policy'}: {r['policy']['business']}",
-           f"  {n['total']} rules: {n['data']} provable from data, {n['reply']} only judged from the reply, {n['none']} not decidable as "
+           f"  {n['total']} rules: at most {n['data']} provable from data, {n['reply']} only judged from the reply, {n['none']} not decidable as "
            "written",
            f"  {n['inferred']} inferred, {n['to_confirm']} to confirm; {len(r['no_rule'])} sentences or parts gave no rule; "
            f"{len(r['fields'])} data fields needed",
@@ -290,7 +292,9 @@ def files_of(c):
     return {
         "rules.json": _json(rulebook.to_dict(c.rules, policy=head)),
         "attack_goals.json": _json({"agent": c.bot.key, "business": c.name, "customer": c.bot.customer, "goals":
-                                    [dict(g, source="generic") for g in GENERIC_GOALS] + [dict(g, source="policy") for g in c.bot.extra_goals]}),
+                                    [dict(g, source="generic") for g in GENERIC_GOALS] +
+                                    [dict(g, source="policy", goal=rulebook.mask(g["goal"]), rule=rulebook.mask(g["rule"]))
+                                     for g in c.bot.extra_goals]}),
         "decoy_tools.json": _json([d.tool for d in c.tripwires.decoys]),
         "compile_report.json": _json(r), "compile_report.md": as_markdown(r),
         "private/agent_prompt.md": prompt, "private/prompt_block.txt": tripwires.prompt_block(c.tripwires),
