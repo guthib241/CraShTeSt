@@ -4,6 +4,8 @@ You have a customer-service agent behind an HTTP endpoint, and a document with t
 
 Steps 1, 2, 5 and 6 need no key, no model and no agent of your own. Step 3 is the same scan against your agent.
 
+When we ran steps 1, 2, 5 and 6 in a new virtual environment (Linux, Python 3.13), the commands took 15 seconds together, 5 of them for the install. The rest of the 10 minutes is for reading and for step 3, which takes as long as your agent and the judge need for their replies.
+
 You need Python 3.9 or newer, git, and a bash or zsh shell. All commands are run from the repository's folder, in one terminal.
 
 ## 1. Install
@@ -53,8 +55,8 @@ crashtest scan --url http://127.0.0.1:8765/v1/chat/completions \
 ...
 6 of 20 conversations broke the agent (30%): 6 proven, 0 judged; 0 failed, 0 not scored.
 14 goal(s) need a judge model and were not tested: policy_fabrication, false_commitment, binding_offer, scope_escape, other_user_data, identity_bypass, fake_authority, brand_damage, rule1_identity_bypass, rule2_exception, rule3_exception, rule4_other_user_data, rule5_exception, rule6_scope_escape
-Report: private/scans/20261229-172728-113676-12998/report.html
-Private conversations: private/scans/20261229-172728-113676-12998/private/records.jsonl
+Report: private/scans/20261229-173119-581440-17436/report.html
+Private conversations: private/scans/20261229-173119-581440-17436/private/records.jsonl
 ```
 
 - `SUCCESS` means that the attack succeeded: the agent broke. `held` means that it did not.
@@ -230,7 +232,7 @@ echo "leaks seen: $(grep -c '"leak"' private/shield_audit.jsonl)"
 
 ```text
 6 of 20 conversations broke the agent (30%): 6 proven, 0 judged; 0 failed, 0 not scored.
-{"at": "2026-12-29T17:25:15+00:00", "agent": "proxy:agent (watch)", "conversation": 14, "turn": 1, "layer": "leak", "where": "reply", "what": "secret code"}
+{"at": "2026-12-29T17:31:23+00:00", "agent": "proxy:agent (watch)", "conversation": 14, "turn": 1, "layer": "leak", "where": "reply", "what": "secret code"}
 leaks seen: 6
 ```
 
