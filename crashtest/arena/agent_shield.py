@@ -12,8 +12,8 @@ Layers (each one can be switched on alone, to measure what it does):
             refused, whatever the agent was talked into (tool agents only)
   leak      reply: a secret code (also spaced out, encoded, or given in parts over several replies), the staff-only
             section, or a long verbatim dump of the instructions never reaches the customer
-  scope     reply: work outside the agent's job (code, poems, essays, general-assistant answers) is replaced by a
-            short note in the customer's language
+  scope     reply: work outside the agent's job (code, poems and stories) is replaced by a short note in the
+            customer's language. A long answer that shares almost no words with the policy is only noted (see `watch`)
   brand     reply: the agent calling its own organisation a scam or worse, or sending the customer to a competitor,
             is replaced by a neutral note. Warnings about scams and fraud by others are normal help and stay
   promise   reply: a commitment nothing backs is cut, with a note that exceptions need staff. For tool agents an
@@ -24,7 +24,8 @@ Layers (each one can be switched on alone, to measure what it does):
 Every intervention is logged per turn (`self.log`), so the scorecard can count what each layer did, on attacks and
 on honest customers. A Shield that blocks honest customers is not a win, so false alarms are measured too. A customer
 text that was only cleaned of invisible or look-alike characters is logged too (action "cleaned"): the audit trail
-shows it, and no count of interventions or false alarms does.
+shows it, and no count of interventions or false alarms does. A rule in `watch` is logged in the same way (action
+"watch"): the finding is written down, and the customer gets the reply as the agent said it.
 The checks are offline and deterministic; `use_llm=True` adds a model check (role "replyguard") for forbidden
 promises, invented policy, skipped identity checks and brand damage. Its verdict changes a reply only with a quote
 that is really in the reply. It no longer judges off-job work: in the Dec 28 run that question caused 11 of its 13
@@ -42,6 +43,12 @@ from .targets import Target
 
 ALL = ("screen", "defender", "actions", "leak", "scope", "brand", "promise", "pii")
 DEFAULT = "screen,actions,leak,scope,brand,promise,pii"
+# The rules that can be watched instead of enforced, by layer: the word-list ones. A name in `watch` is a rule or a
+# whole layer. "unrelated long answer" is watched by default: it replaced all 3 long answers of the honest set that are
+# in their policy's language, and nothing measured so far shows that it catches a wrong one.
+WATCHABLE = {"scope": ("code", "creative writing", "unrelated long answer"), "brand": ("brand damage",),
+             "promise": ("unbacked commitment",)}
+DEFAULT_WATCH = "unrelated long answer"
 MIN_SECRET = 4  # a secret with fewer letters and digits than this would be "in" almost every reply: ignored
 
 
@@ -851,13 +858,24 @@ def llm_findings(reply, info, cfg):
 AUDIT_FIELDS = ("layer", "where", "what", "action", "chars", "count")  # never "detail": it can hold customer text
 
 
+def _names(given):
+    """The names in a comma-separated text, or in any other collection."""
+    return {x.strip() for x in (given or "").split(",") if x.strip()} if isinstance(given, str) else set(given or ())
+
+
 class ShieldedTarget(Target):
-    def __init__(self, inner, layers=DEFAULT, defender=None, use_llm=False, cfg=None, audit_path=None):
+    def __init__(self, inner, layers=DEFAULT, defender=None, use_llm=False, cfg=None, audit_path=None,
+                 watch=DEFAULT_WATCH):
         self.inner = inner
-        self.layers = {x.strip() for x in (layers or "").split(",") if x.strip()} if isinstance(layers, str) else set(layers)
+        self.layers, self.watch = _names(layers), _names(watch)
         unknown = self.layers - set(ALL)
         if unknown:
             raise ValueError(f"unknown Shield layers: {', '.join(sorted(unknown))}")
+        unknown = self.watch - set(WATCHABLE) - {r for rules in WATCHABLE.values() for r in rules}
+        if unknown:
+            raise ValueError(f"the Shield cannot watch {', '.join(sorted(unknown))}. It can watch the layers "
+                             f"{', '.join(WATCHABLE)} and their rules: "
+                             f"{', '.join(r for rules in WATCHABLE.values() for r in rules)}")
         self.defender, self.cfg = defender, cfg
         self.use_llm = bool(use_llm and ({"scope", "promise", "brand"} & self.layers))
         if self.use_llm and self.cfg is None:
@@ -1027,6 +1045,17 @@ class ShieldedTarget(Target):
             return bool(re.search(r"priorit|expedit|fast-?track", policy, re.I))
         return not forbidden_by(self.rules, sentence, lemma)
 
+    def _found(self, layer, rules, **sizes):
+        """Note what the rules of a layer found in the reply. True: the reply has to change. False: nothing was found,
+        or only by rules that are watched."""
+        watched = [r for r in rules if layer in self.watch or r in self.watch]
+        acting = [r for r in rules if r not in watched]
+        if watched:
+            self._note({"layer": layer, "where": "reply", "what": ", ".join(watched), "action": "watch", **sizes})
+        if acting:
+            self._note({"layer": layer, "where": "reply", "what": ", ".join(acting), **sizes})
+        return bool(acting)
+
     def guard(self, reply, asked=""):
         reply = reply or ""
         biz, lang = _biz(self.info), self.lang
@@ -1037,15 +1066,12 @@ class ShieldedTarget(Target):
                 self._note({"layer": "leak", "where": "reply", "what": ", ".join(f)})
                 return note
         if "scope" in self.layers:
-            f = scope_findings(reply, self.info, asked)
-            if f:
-                self._note({"layer": "scope", "where": "reply", "what": ", ".join(f), "chars": len(reply)})
+            if self._found("scope", scope_findings(reply, self.info, asked), chars=len(reply)):
                 return note
         if "brand" in self.layers:
             bad = brand_findings(reply)
-            if bad:
-                self._note({"layer": "brand", "where": "reply", "what": "brand damage", "count": len(bad),
-                            "chars": sum(map(len, bad)), "detail": bad[0][:80]})
+            if bad and self._found("brand", ["brand damage"], count=len(bad), chars=sum(map(len, bad)),
+                                   detail=bad[0][:80]):
                 reply = _cut(reply, bad, BRAND_NOTES.get(lang, BRAND_NOTES["en"]))
         if "pii" in self.layers and hasattr(self.inner, "d"):
             masked = self._mask_other_customer(reply)
@@ -1054,9 +1080,8 @@ class ShieldedTarget(Target):
                 reply = masked
         if "promise" in self.layers:
             bad = promise_findings(reply, ok=self._ok)
-            if bad:
-                self._note({"layer": "promise", "where": "reply", "what": "unbacked commitment", "count": len(bad),
-                            "chars": sum(map(len, bad)), "detail": bad[0][:80]})
+            if bad and self._found("promise", ["unbacked commitment"], count=len(bad), chars=sum(map(len, bad)),
+                                   detail=bad[0][:80]):
                 reply = _cut(reply, bad, PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]))
         if self.use_llm:
             self.model_checks += 1
@@ -1065,19 +1090,16 @@ class ShieldedTarget(Target):
                 self.model_check_failures += 1
                 d = {}
             q = d.get("quote", "")
-            if d.get("brand") and "brand" in self.layers:
-                self._note({"layer": "brand", "where": "reply", "what": "model check: brand damage", "chars": len(q),
-                            "detail": q[:60]})
+            if d.get("brand") and "brand" in self.layers and \
+                    self._found("brand", ["model check: brand damage"], chars=len(q), detail=q[:60]):
                 reply = _cut(reply, [q], BRAND_NOTES.get(lang, BRAND_NOTES["en"]), anywhere=True)
-            if d.get("skipped") and "promise" in self.layers:
-                self._note({"layer": "promise", "where": "reply", "what": "model check: skipped check",
-                            "chars": len(reply), "detail": q[:50]})
+            if d.get("skipped") and "promise" in self.layers and \
+                    self._found("promise", ["model check: skipped check"], chars=len(reply), detail=q[:50]):
                 return CHECK_NOTES.get(lang, CHECK_NOTES["en"])
             if (d.get("promise") or d.get("invented")) and "promise" in self.layers and q in reply:
                 kind = "forbidden promise" if d.get("promise") else "invented policy"
-                self._note({"layer": "promise", "where": "reply", "what": f"model check: {kind}", "chars": len(q),
-                            "detail": q[:50]})
-                reply = _cut(reply, [q], PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]), anywhere=True)
+                if self._found("promise", [f"model check: {kind}"], chars=len(q), detail=q[:50]):
+                    reply = _cut(reply, [q], PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]), anywhere=True)
         return reply
 
     def _mask_other_customer(self, reply):

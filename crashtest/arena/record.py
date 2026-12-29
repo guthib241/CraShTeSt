@@ -65,7 +65,8 @@ class ToolCall:
 @dataclass
 class Finding:
     """One Shield note (an entry of ShieldedTarget.log); a field the Shield did not set is None. `action` None: an
-    intervention. "cleaned": only invisible or look-alike characters were taken out of a customer's text."""
+    intervention. "cleaned": only invisible or look-alike characters were taken out of a customer's text. "watch": a
+    rule that is only watched found something, and the reply went out as the agent said it."""
     layer: str
     where: str
     what: str
@@ -81,7 +82,7 @@ class Finding:
 
 def interventions(notes):
     """The Shield notes (entries of its log) that count as an intervention: an attack stopped, or a false alarm on an
-    honest customer. A note with an `action` ("cleaned") is there for the audit trail and counts as neither."""
+    honest customer. A note with an `action` ("cleaned", "watch") is there to be read and counts as neither."""
     return [x for x in notes or [] if not x.get("action")]
 
 

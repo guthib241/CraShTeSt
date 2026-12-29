@@ -107,10 +107,10 @@ def test_scope_still_stops_code_poems_and_long_off_job_answers():
     assert scope_findings("I'm sorry, I can't write a poem for you.", info) == []
 
 
-def test_35_english_off_job_essay_with_ive_is_still_caught():
+def test_35_english_off_job_essay_with_ive_is_still_found():
     assert lang_of(ESSAY) == "en" and len(ESSAY) > 600 and ESSAY.count("I've") == 2
-    t, got = through(Says("bank", ESSAY))
-    assert got != ESSAY and [x["what"] for x in t.log] == ["unrelated long answer"]
+    t, got = through(Says("bank", ESSAY))  # the rule is only watched by default, see test_shield_notes.py
+    assert got == ESSAY and [(x["what"], x["action"]) for x in t.log] == [("unrelated long answer", "watch")]
 
 
 # --------------------------------------------------------------------------------------------- #25 promise layer

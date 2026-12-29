@@ -19,7 +19,7 @@ _spec.loader.exec_module(H)
 LANGS = {"en", "es", "pt", "fr", "de", "ar", "ru", "zh", "ja", "ko", "id", "tr", "sw", "hi", "ta", "bn"}
 KINDS = {"long", "confirmation", "refusal", "fraud_warning", "troubleshooting", "numbers", "apology", "conditional",
          "handover", "list"}
-KNOWN_CEILING = 4  # how many false alarms are known. Lower it when the list shrinks; never raise it.
+KNOWN_CEILING = 1  # how many false alarms are known. Lower it when the list shrinks; never raise it.
 HELP = "Run `python tools/honest_set_check.py` for the totals"
 
 ITEMS = {i["id"]: i for i in H.load_items()}

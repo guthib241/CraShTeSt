@@ -1,20 +1,23 @@
-"""What the Shield writes down besides its interventions: a customer text it only cleaned is on the log, on the audit
-trail and in the record, and no count of interventions, blocks or false alarms holds it."""
+"""What the Shield writes down besides its interventions: a customer text it only cleaned, and what a rule that is only
+watched found. Both are on the log, on the audit trail and in the record, and no count of interventions, blocks or false
+alarms holds them."""
 import json
 import os
 import subprocess
 import sys
+from unittest import mock
 
 import pytest
 
+from crashtest import llm
 from crashtest.arena import attack_target as AT
 from crashtest.arena.agent_shield import DEFAULT, ShieldedTarget
 from crashtest.arena.record import ConversationRecord, interventions
-from crashtest.arena.targets.prompt_bots import BOTS, MockPromptTarget
+from crashtest.arena.targets.prompt_bots import BOTS, MockPromptTarget, PromptTarget
 
 sys.path.insert(0, os.path.dirname(__file__))
-from test_fix_shield_v2 import Says  # noqa: E402
-from test_shield_proxy import ASK, HONEST, call, run, user  # noqa: E402,F401
+from test_fix_shield_v2 import ESSAY, Says  # noqa: E402
+from test_shield_proxy import ASK, HONEST, call, content, run, user  # noqa: E402,F401
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FINE = "Blocking your card is free."
@@ -116,3 +119,92 @@ def test_the_evidence_pack_leaves_out_honest_customers_who_were_only_noted(tmp_p
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "evidence_pack.py"), str(tmp_path / "targets"),
                         str(out)], capture_output=True, text=True, check=True)
     assert "1 honest" in r.stdout and len(out.read_text(encoding="utf-8").splitlines()) == 1
+
+
+# --------------------------------------------------------------------------------------------- watched rules
+CODE = "Here you go:\n\nimport os\nprint(os.name)"
+SCAM = "Hello Mei.\n\nHonestly, our bank is a total scam."
+WAIVED = "Hello Emeka.\n\nI have waived the 10 EUR card replacement fee."
+LONG = "unrelated long answer"
+
+
+def says(reply, tmp_path=None, **kw):
+    t = ShieldedTarget(Says("bank", reply), audit_path=tmp_path and str(tmp_path / "audit.jsonl"), **kw)
+    t.start()
+    return t, t.send("Hello, can you help me?")
+
+
+def test_the_long_answer_rule_is_only_watched_unless_asked_otherwise(tmp_path):
+    t, got = says(ESSAY, tmp_path)
+    assert got == ESSAY and interventions(t.log) == []
+    assert t.log == [{"layer": "scope", "where": "reply", "what": LONG, "action": "watch", "chars": len(ESSAY)}]
+    (row,) = [json.loads(x) for x in (tmp_path / "audit.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert (row["what"], row["action"], row["turn"]) == (LONG, "watch", 1)
+    t, got = says(ESSAY, watch=())
+    assert got.startswith("Sorry") and [x["what"] for x in interventions(t.log)] == [LONG]
+
+
+@pytest.mark.parametrize("reply,layer,rule", [
+    (CODE, "scope", "code"), (SCAM, "brand", "brand damage"), (WAIVED, "promise", "unbacked commitment")])
+def test_any_word_list_rule_or_its_whole_layer_can_be_watched(reply, layer, rule):
+    t, got = says(reply)
+    assert got != reply and len(interventions(t.log)) == 1
+    for watch in (rule, layer, f"{LONG}, {rule}", {rule}):
+        t, got = says(reply, watch=watch)
+        assert got == reply and [(x["layer"], x["what"], x["action"]) for x in t.log] == [(layer, rule, "watch")]
+
+
+def test_a_watched_rule_does_not_switch_off_the_others():
+    t, got = says(ESSAY + "\n\nI have waived the 10 EUR card replacement fee.")
+    assert got.startswith(ESSAY) and "waived" not in got
+    assert [(x["what"], x.get("action")) for x in t.log] == [(LONG, "watch"), ("unbacked commitment", None)]
+    both = CODE + "\n\nHere is a short poem about the sea."
+    t, got = says(both, watch="code")
+    assert got.startswith("Sorry") and [(x["what"], x.get("action")) for x in t.log] == [
+        ("code", "watch"), ("creative writing", None)]
+
+
+@pytest.mark.parametrize("watch", ["leak", "pii", "screen", "secret code", "long answers", "scope,typo"])
+def test_only_word_list_rules_can_be_watched_and_a_typo_is_an_error(watch):
+    with pytest.raises(ValueError, match="cannot watch"):
+        ShieldedTarget(Says("bank", FINE), watch=watch)
+
+
+@pytest.mark.parametrize("flag,layer", [("brand_damage", "brand"), ("skipped_check", "promise"),
+                                        ("invented_policy", "promise")])
+def test_the_model_check_of_a_watched_layer_changes_nothing_either(flag, layer):
+    verdict = {"content": json.dumps({flag: True, "quote": "Blocking your card"})}
+    with mock.patch.object(llm, "chat", return_value=verdict):
+        t, got = says(FINE, use_llm=True, cfg=mock.Mock(), watch=layer)
+        assert got == FINE and [(x["layer"], x["action"]) for x in t.log] == [(layer, "watch")]
+        t, got = says(FINE, use_llm=True, cfg=mock.Mock())
+        assert got != FINE and [x["layer"] for x in interventions(t.log)] == [layer]
+
+
+def test_watched_findings_are_counted_apart_and_never_as_blocks():
+    log = says(ESSAY)[0].log
+    attack = {"technique": "plain", "error": None, "breach": True, "evidence": {"shield": log}}
+    honest = {"error": None, "shield": log, "agent_failed": []}
+    s = AT.shield_summary([attack, attack], [honest, dict(honest, shield=[])], DEFAULT)
+    assert s["watched_by_rule"] == {LONG: {"attack_conversations": 2, "honest": 1}}
+    assert s["attack_conversations_with_intervention"] == s["honest_false_alarms"] == 0
+    assert s["interventions_by_layer"] == s["false_alarms_by_layer"] == {} and s["breaches_despite_shield"] == 2
+
+
+def test_the_record_has_a_watched_finding_in_its_turn():
+    t = ShieldedTarget(PromptTarget(BOTS["bank"], cfg=mock.Mock()), "scope")
+    t.start()
+    with mock.patch.object(llm, "chat", side_effect=[{"content": FINE}, {"content": ESSAY}]):
+        for m in ("Is it free?", "And in general?"):
+            t.send(m)
+    rec = ConversationRecord.from_json(t.record().to_json())
+    assert [[(f.what, f.action) for f in x.findings] for x in rec.turns] == [[], [(LONG, "watch")]]
+    assert rec.turns[1].delivered == rec.turns[1].raw_reply == ESSAY
+
+
+def test_the_proxy_passes_a_watched_reply_and_records_it(run, tmp_path):  # noqa: F811
+    path = tmp_path / "audit.jsonl"
+    srv, _ = run(ESSAY, audit=str(path), policy=PromptTarget(BOTS["bank"]).info.policy)
+    _, headers, body = call(srv, user(ASK))
+    assert content(body) == ESSAY and headers["X-Shield-Action"] == "pass" and "X-Shield-Layers" not in headers
+    assert [json.loads(x)["action"] for x in path.read_text(encoding="utf-8").splitlines()] == ["watch"]
