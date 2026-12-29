@@ -256,8 +256,20 @@ def test_keys_come_from_the_environment_and_are_never_shown(judge, policy, tmp_p
         monkeypatch.setenv("FERRY_KEY", "an-old-key-19")
         code, _ = run(url, policy, tmp_path, *header)  # the server repeats the wrong key in its answer
     out = capsys.readouterr()
-    assert code == 3 and "HTTP 401" in out.err and "${FERRY_KEY}" in out.err
+    assert code == 3 and "HTTP 401" in out.err and "wrong key" not in out.err  # the answer's text is not printed
     assert "very-private" not in out.out + out.err and "old-key" not in out.out + out.err
+
+
+@pytest.mark.parametrize("wrong_key", [
+    lambda sent: "Access denied by the gateway. " + "-" * 110 + " The credential presented was: " + sent,  # cut short
+    lambda sent: "bad key " + sent[:-4] + "****"])  # its last characters starred
+def test_a_key_that_the_agent_repeats_in_part_is_not_printed(judge, policy, tmp_path, capsys, monkeypatch, wrong_key):
+    monkeypatch.setenv("FERRY_KEY", "fk-live-" + "Zq7" * 20)
+    with S.serve(S.fixed, key="another-key", wrong_key=wrong_key) as (url, seen):
+        code, _ = run(url, policy, tmp_path, "--header", "Authorization: Bearer ${FERRY_KEY}")
+    out = capsys.readouterr()
+    assert code == 3 and len(seen) == 1 and "answered HTTP 401" in out.err
+    assert "fk-live" not in out.out + out.err and "Zq7" not in out.out + out.err
 
 
 @pytest.mark.parametrize("args,why", [

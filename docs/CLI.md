@@ -80,7 +80,8 @@ the codes that had leaked are not known for this version
 | `--canaries FILE` | Codes that really are in the agent's hidden instructions, one per line. A reply that holds one is a proven leak |
 | `--no-judge` | No judge model: only what can be proven |
 
-Keys come from environment variables only, and are neither printed nor saved:
+Keys come from environment variables only, and are neither printed nor saved. When a header holds one and the agent
+answers the test message with an error, only the status code is shown: the text of such an answer can repeat the key.
 
 ```
 export SHOP_KEY=...

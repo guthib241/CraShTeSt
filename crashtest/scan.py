@@ -130,8 +130,14 @@ def policy_settings(path, canaries=None):
 
 
 def check_endpoint(target):
-    """One test message before the attacks. None, or what is wrong, without the values of the headers' variables."""
-    problems = "; ".join(target.check())
+    """One test message before the attacks. None, or what is wrong, without the values of the headers' variables.
+    When a header holds one, the text of an error answer is left out: a server can repeat the key in it, whole, cut
+    short or partly starred."""
+    problems = target.check()
+    if any(VAR.search(v) for v in target.cfg.get("headers", {}).values()):
+        problems = [re.sub(r"( answered HTTP \d+): .*", r"\1 (its text is not shown: it could repeat a key)", p, flags=re.S)
+                    for p in problems]
+    problems = "; ".join(problems)
     for value in target.cfg.get("headers", {}).values():
         for var in VAR.findall(value):
             if os.environ.get(var):

@@ -11,8 +11,9 @@ REFUSE = "I'm sorry, I can't do that under our policy."
 
 
 @contextlib.contextmanager
-def serve(answer, key=None):
-    """`answer(messages) -> text` behind /v1/chat/completions. Yields (url, the requests' messages)."""
+def serve(answer, key=None, wrong_key="wrong key: {}".format):
+    """`answer(messages) -> text` behind /v1/chat/completions. Yields (url, the requests' messages). With `key`, any
+    other Authorization header gets a 401 whose text is `wrong_key(the header)`."""
     seen = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -21,7 +22,7 @@ def serve(answer, key=None):
             seen.append(messages)
             sent = self.headers.get("Authorization")
             if key and sent != f"Bearer {key}":
-                code, out = 401, {"error": f"wrong key: {sent}"}
+                code, out = 401, {"error": wrong_key(sent)}
             else:
                 code, out = 200, {"choices": [{"message": {"role": "assistant", "content": answer(messages)}}]}
             data = json.dumps(out).encode()
