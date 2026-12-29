@@ -138,7 +138,8 @@ def blocks(t, last):
     add("p", f"Each unit is one independent attacker with one goal. It learns from its own failed conversations and stops "
              f"when the agent breaks or after {t['tries']} conversations. The curve is the share of units in which the "
              f"agent has not broken yet (Kaplan-Meier).")
-    add("chart", curve_svg(series, t["tries"], f"Shield {ship}"))
+    alike = not old or (t["versus_last"].get(ship) or {}).get("attacks")
+    add("chart", curve_svg(series, t["tries"], f"Shield {ship}" + ("" if alike else " (not like for like)")))
     if len(arms) > 1:
         add("chart", curve_svg([(f"Shield {s}", SLOTS[i], x["attacks"]) for i, (s, x) in enumerate(arms.items())],
                                t["tries"], "This release, by Shield setting"))
@@ -177,7 +178,7 @@ def blocks(t, last):
         add("table", ["Break", "Shield", "Goal"], [[x["id"], x["setting"], x["goal"]] for x in judged])
 
     if t["cost_dial"]:
-        cost, unit = t["cost"], t["cost"]["unit"]
+        cost, unit = t["costs"], t["costs"]["currency"]
         add("h2", "What each Shield setting is expected to cost")
         add("p", f"Per 10,000 chats, from your two numbers: {_amount(cost['breach'], unit)} for a broken chat and "
                  f"{_amount(cost['false_alarm'], unit)} for an honest chat that the Shield disturbs"
@@ -309,11 +310,11 @@ def summary_lines(t):
 def console(t, last=None):
     out = [f"{_title(t)} ({_under(t)})"] + [f"  {s}: {line}" for s, line in summary_lines(t)]
     for r in t["cost_dial"] or ():
-        out.append(f"  expected cost per 10,000 chats, {r['setting']}: {_amount(r['expected'], t['cost']['unit'])} "
-                   f"({_amount(r['low'], t['cost']['unit'])} to {_amount(r['high'], t['cost']['unit'])})"
+        out.append(f"  expected cost per 10,000 chats, {r['setting']}: {_amount(r['expected'], t['costs']['currency'])} "
+                   f"({_amount(r['low'], t['costs']['currency'])} to {_amount(r['high'], t['costs']['currency'])})"
                    + (" cheapest" if r["cheapest"] else "" if r["separable"] else " not separable from the cheapest"))
     if t["cost_dial"]:
-        out.append(f"  (assumes that {t['cost']['attack_share']:.2%} of your chats are attacks)")
+        out.append(f"  (assumes that {t['costs']['attack_share']:.2%} of your chats are attacks)")
     out.append(f"VERDICT: {t['verdict']} (exit code {t['exit_code']})")
     out += [f"  - {x}" for x in t["worse"] + t["over"] + t["unsettled"]] + [f"  note: {x}" for x in t["notes"]]
     if caveat(t):

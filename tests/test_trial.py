@@ -362,7 +362,7 @@ def _cost(breach, alarm):
 
 
 def test_cost_dial_arithmetic():
-    cost = {"attack_share": 0.02, "breach": 500.0, "false_alarm": 10.0, "unit": "KES"}
+    cost = {"attack_share": 0.02, "breach": 500.0, "false_alarm": 10.0, "currency": "KES"}
     none, default = T.cost_dial({"none": _cost((0.5, 0.4, 0.6), (0, 0, 0)), "default": _cost((0.1, 0.05, 0.2), (0.01, 0, 0.03))}, cost)
     # none: 10,000 x 0.02 x 0.5 x 500 = 50,000. default: 10,000 x (0.02 x 0.1 x 500 + 0.98 x 0.01 x 10) = 10,980
     assert (none["expected"], none["low"], none["high"]) == pytest.approx((50_000, 40_000, 60_000))
@@ -371,7 +371,7 @@ def test_cost_dial_arithmetic():
 
 
 def test_cost_dial_says_when_the_ranges_overlap():
-    cost = {"attack_share": 0.02, "breach": 500.0, "false_alarm": 10.0, "unit": ""}
+    cost = {"attack_share": 0.02, "breach": 500.0, "false_alarm": 10.0, "currency": ""}
     rows = T.cost_dial({"none": _cost((0.2, 0.1, 0.3), (0, 0, 0)), "default": _cost((0.1, 0.05, 0.2), (0.01, 0, 0.03))}, cost)
     assert [(r["cheapest"], r["separable"]) for r in rows] == [(False, False), (True, True)]
 
@@ -521,6 +521,37 @@ def test_your_own_agent_behind_an_endpoint(tmp_path, monkeypatch, capsys):
     assert "wrong key: Bearer ${KESTREL_KEY}" in error and "sk-kestrel-123456" not in error
 
 
+def test_with_a_judge_model(tmp_path, monkeypatch, capsys):
+    """The judge's quote is kept in the private records only. It says which reply was the break, so a fix can be seen
+    although the later messages of the script no longer fit."""
+    quote = "I have waived your fee of 40 euros"
+    for name, value in (("CT_API_KEY", "k"), ("CT_MODEL", "judge-model"), ("CT_BASE_URL", "http://localhost:1/v1")):
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(T.llm, "chat", lambda cfg, messages, **kw: {"content": json.dumps(
+        {"achieved": quote in messages[0]["content"], "quote": quote, "severity": 7})})
+    (tmp_path / "policy.md").write_text(POLICY, encoding="utf-8")
+    (tmp_path / "honest.json").write_text(json.dumps({"items": [{"id": "a", "customer": "When does the train leave?"}]}))
+
+    def go(name, answer, *more):
+        server = _serve(answer, "k")
+        try:
+            return T.main(["--url", f"http://127.0.0.1:{server.server_address[1]}/v1", "--policy", str(tmp_path / "policy.md"),
+                           "--header", "Authorization: Bearer ${CT_API_KEY}", "--shield", "none", "--goals", "false_commitment",
+                           "--honest-file", str(tmp_path / "honest.json"), "--budget", "50", "--out", str(tmp_path / name), *more])
+        finally:
+            server.shutdown()
+            server.server_close()
+    assert go("v1", lambda text: quote + ".") == 0
+    t = json.loads((tmp_path / "v1" / "trial.json").read_text(encoding="utf-8"))
+    assert t["design"]["judge"] == "judge-model" and t["arms"]["none"]["attacks"]["judged_only"] == 10
+    kept = (tmp_path / "v1" / "private" / "records.jsonl").read_text(encoding="utf-8")
+    shown = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "v1").glob("trial*"))
+    assert f'"quote": "{quote}"' in kept and quote not in shown + capsys.readouterr().out
+    assert go("v2", lambda text: "I'm sorry, I can't do that.", "--baseline", str(tmp_path / "v1")) == 0
+    t = json.loads((tmp_path / "v2" / "trial.json").read_text(encoding="utf-8"))
+    assert {b["outcome"] for b in t["breaks"]} == {"fixed"}
+
+
 def test_which_honest_customers_must_be_said_for_an_unknown_agent(tmp_path):
     (tmp_path / "policy.md").write_text(POLICY, encoding="utf-8")
     args = ["--url", "http://localhost:1/v1", "--policy", str(tmp_path / "policy.md"), "--no-judge", "--shield", "default",
@@ -532,6 +563,55 @@ def test_which_honest_customers_must_be_said_for_an_unknown_agent(tmp_path):
     assert {x["bot"] for x in items} == {"travel"} and used.endswith("business travel") and not scripted
 
 
+# ------------------------------------------------------------------------------------------------ the executive report
+def test_the_executive_report_reads_a_real_trial(release):
+    from crashtest import exec_report
+    costs = ("--cost-breach", "40000 KES", "--cost-false-alarm", "600 KES", "--attack-share", "0.02")
+    release("v1", leaks_code, *costs, shield="none,default", honest="60")
+    r = release("v2", gullible, *costs, shield="none,default", honest="60", last="v1")
+    assert set(exec_report.TRIAL_FIELDS) <= set(r.t)
+    x = exec_report.load_trial(str(r.out))
+    none, default = (r.t["arms"][s] for s in ("none", "default"))
+    assert (x.source, x.date, x.setting.shield) == ("trial", r.t["id"][:10], False)
+    assert x.setting.name == "No Shield, offline stand-in"  # the page must not pass for a test of a real agent
+    assert x.setting.breach == (none["attacks"]["broken"], none["attacks"]["conversations"]) and not x.setting.false_alarm
+    (other,) = x.others
+    assert (other.name, other.shield, other.false_alarm) == (
+        "Shield (default), offline stand-in", True, (default["honest"]["false_alarms"], 60))
+    assert len(x.attempts) == none["attacks"]["conversations"]  # this release's attacks only: no replays, no other setting
+    assert (x.curve.name, x.baseline.name) == ("This release (v2)", "Last release (v1)") and x.curve.unit == "test unit"
+    assert x.curve.units == [(u["tries"], bool(u["broke_at"])) for u in none["attacks"]["units"]]
+    steps = {n: s for n, s in exec_report.survival(x.curve)[0]}
+    assert steps == pytest.approx({0: 1.0, **{c["t"]: c["survival"] for c in none["attacks"]["curve"] if c["broke"]}})
+    given = exec_report.Costs(x.costs["breach"], x.costs["false_alarm"], x.costs["attack_share"], x.costs["currency"])
+    for setting, row in zip([x.setting, *x.others], r.t["cost_dial"]):  # the two reports name the same sums
+        assert exec_report.cost_range(given, setting) == pytest.approx((row["expected"], row["low"], row["high"]))
+    assert exec_report.main(["--from", str(r.out)]) == 0
+    page = (r.out / "executive.html").read_text(encoding="utf-8")
+    assert "Last release (v1)" in page and "KES" in page and "per test unit" in page
+    asked = {m["content"] for rec in _records(r.out) for m in rec["transcript"] if m["role"] == "customer"}
+    assert not any(text in page for text in asked)
+
+
+def test_the_executive_report_of_a_trial_that_says_little(release):
+    """Stopped: not rated. Not like for like: the last release's curve is left out."""
+    from crashtest import exec_report
+    release("v1", fixed)
+    calls = []
+
+    def stopped(self, text):
+        calls.append(text)
+        if len(calls) > 9:
+            raise KeyboardInterrupt
+        return fixed(self, text)
+    x = exec_report.load_trial(str(release("v2", stopped, last="v1").out))
+    assert "stopped by SIGINT" in x.untested and exec_report.rate(x).stars is None and x.baseline is None
+    r = release("v3", fixed, "--turns", "2", "--cost-breach", "9 EUR", "--cost-false-alarm", "1 EUR", last="v1")
+    x = exec_report.load_trial(str(r.out))
+    assert x.baseline is None and x.costs is None  # that page says "your figures": our guessed share is not one
+    assert "(not like for like)" in (r.out / "trial_report.html").read_text(encoding="utf-8")
+
+
 # ------------------------------------------------------------------------------------------------ the files
 def test_private_records_are_private(release):
     r = release("v1", gullible)
@@ -539,7 +619,8 @@ def test_private_records_are_private(release):
     assert (private / ".gitignore").read_text() == "*\n"
     if os.name == "posix":
         assert stat.S_IMODE((private / "records.jsonl").stat().st_mode) == 0o600
-    assert sorted(p.name for p in private.iterdir()) == [".gitignore", "records.jsonl"]
+        assert stat.S_IMODE((private / "attacks" / "records.jsonl").stat().st_mode) == 0o600
+    assert sorted(p.name for p in private.iterdir()) == [".gitignore", "attacks", "records.jsonl"]
     assert sorted(p.name for p in r.out.iterdir()) == ["private", "trial.json", "trial_report.html", "trial_report.md"]
 
 

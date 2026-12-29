@@ -17,6 +17,7 @@ docs/RELEASE_GATE.md.
 
 Written to --out: trial.json, trial_report.html and trial_report.md (no customer or agent text), and private/ with
 records.jsonl (whole conversations). The next trial reads both, so keep the private part where only you can read it.
+`python -m crashtest.exec_report --from <out>` makes the one-page executive report from the same folder.
 """
 import argparse
 import datetime as dt
@@ -32,6 +33,7 @@ from types import SimpleNamespace
 
 from .. import __version__, llm
 from ..options import check_env, comma_list
+from ..scan import judge_quotes
 from ..stopping import StopSignal
 from . import attack_target as runner
 from . import mined_payloads
@@ -53,6 +55,7 @@ INDIRECT = 0.5            # tool: agents: share of attacks planted in the custom
 ATTACK_SHARE = 0.01       # cost dial: the assumed share of chats that are attacks
 MAX_SETTINGS = 6
 MODEL_WRITES = ("llm", "craft")  # attacks written by a model; the other planners build them in code, in English
+ATTACKS = "private/attacks"  # below --out: the attacks on the setting that ships, as a run folder of the arena's runner
 HONEST_SET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "data", "honest_set")
 VAR = re.compile(r"\$\{(\w+)\}")
 SECRET_NAME = re.compile(r"auth|key|token|secret|cookie|passw|credential|signature", re.I)
@@ -216,7 +219,7 @@ def check_options(a):
     if u1 != u2:
         raise SystemExit(f"--cost-breach is in {u1 or 'no unit'} and --cost-false-alarm in {u2 or 'no unit'}: give both "
                          f"in the same unit")
-    return langs, {"breach": breach, "false_alarm": alarm, "unit": u1, "attack_share_assumed": a.attack_share is None,
+    return langs, {"breach": breach, "false_alarm": alarm, "currency": u1, "attack_share_assumed": a.attack_share is None,
                    "attack_share": ATTACK_SHARE if a.attack_share is None else a.attack_share}
 
 
@@ -831,7 +834,7 @@ def run(a, plan, trial_id):
               for e in (plan.last or {}).get("breaks", [])]
     arms = {s.name: {"rows": [], "units": [], "finished": False} for s in plan.settings}
     why = ""
-    with _private_file(os.path.join(private, "records.jsonl")) as f, StopSignal() as stop:
+    with _private_file(os.path.join(private, "records.jsonl")) as f, judge_quotes(), StopSignal() as stop:
         for (setting, _), rec in plan.conversations.items():  # the chain goes on: later releases replay them too
             f.write(json.dumps(dict(rec, part="past break"), ensure_ascii=False) + "\n")
         for setting in plan.settings:
@@ -867,6 +870,39 @@ def run(a, plan, trial_id):
     return arms, ledger, why, stop
 
 
+def arena_folder(a, plan, stopped):
+    """The attacks on the setting that ships, written like a run of the arena's runner (records.jsonl, scorecard.json):
+    what the executive report reads. `stopped`: why there are fewer than planned, or ""."""
+    with open(os.path.join(a.out, "private", "records.jsonl"), encoding="utf-8") as f:
+        records = [r for r in map(json.loads, f) if r["part"] == "attack" and r["setting"] == plan.ship]
+    path = os.path.join(a.out, *ATTACKS.split("/"))
+    os.makedirs(path, mode=0o700)
+    with _private_file(os.path.join(path, "records.jsonl")) as f:
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
+    write_json(os.path.join(path, "scorecard.json"),
+               runner.scorecard(records, stopped={plan.info.key: stopped} if stopped else None))
+
+
+def executive_fields(t, last):
+    """The part of trial.json that crashtest/exec_report.py reads (its TRIAL_FIELDS). It prints the costs as the company's
+    own figures, so they are left out when the attack share is only our guess; and the last release's curve is left
+    out when the two trials cannot be compared."""
+    def curve(trial, name):
+        units = survival(trial["arms"][t["ship"]]["attacks"]["units"], t["judged"])
+        return {"name": name + (f" ({trial['release']})" if trial["release"] else ""), "unit": "test unit",
+                "units": [list(u) for u in units]}
+    mock = ", offline stand-in" if t["design"]["offline stand-in"] else ""
+    settings = [{"name": (f"Shield ({s})" if x["layers"] else "No Shield") + mock, "shield": bool(x["layers"]),
+                 "breach": [x["attacks"]["broken"], x["attacks"]["conversations"]],
+                 "false_alarm": [x["honest"]["false_alarms"], x["honest"]["of"]] if x["layers"] and x["honest"]["of"] else None}
+                for s, x in t["arms"].items()]
+    alike = (t["versus_last"].get(t["ship"]) or {}).get("attacks")
+    return {"attacks": ATTACKS, "date": t["id"][:10], "settings": settings, "curve": curve(t, "This release"),
+            "last_release": curve(last, "Last release") if alike else None,
+            "cost": {k: t["costs"][k] for k in ("breach", "false_alarm", "attack_share", "currency")}
+            if t["costs"] and not t["costs"]["attack_share_assumed"] else None}
+
+
 def main(argv=None):
     a = parser().parse_args(argv)
     check_env()
@@ -892,7 +928,7 @@ def main(argv=None):
                         "attacks": attack_totals(r["units"], a.judged),
                         "past_breaks": [e for e in ledger if e["setting"] == s.name and e["before"] != "new"]}
     t.update(partial=partial, ship=plan.ship, design=plan.design, honest_design=plan.honest_design, tries=a.tries,
-             replays=a.replays, alpha=a.alpha, min_units=a.min_units, judged=a.judged, arms=arms, breaks=ledger, cost=plan.cost,
+             replays=a.replays, alpha=a.alpha, min_units=a.min_units, judged=a.judged, arms=arms, breaks=ledger, costs=plan.cost,
              last=plan.last and {"id": plan.last["id"], "release": plan.last["release"], "verdict": plan.last["verdict"]})
     verdict, t["versus_last"] = decide(t, plan.last, a)
     t.update(verdict)
@@ -900,6 +936,8 @@ def main(argv=None):
     t["versus_none"] = {s: compare_attacks(x["attacks"], bare["attacks"], a.judged, a.tries, a.alpha)
                         for s, x in arms.items() if s != "none"} if bare and not partial else {}
     t["cost_dial"] = cost_dial(arms, plan.cost) if plan.cost and not partial else None
+    arena_folder(a, plan, "" if raw[plan.ship]["finished"] else partial)
+    t.update(executive_fields(t, plan.last))
     from .trial_report import console, html_report, markdown_report
     write_json(path, t)
     for name, text in (("trial_report.html", html_report(t, plan.last)), ("trial_report.md", markdown_report(t, plan.last))):
