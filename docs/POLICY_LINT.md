@@ -41,7 +41,9 @@ For each policy it then counts the rules:
 - **replies**: decided only by reading what the agent said. A breach is judged, not proven.
 - **not checkable**: cannot be decided as written, because of a finding above.
 
-"Provable" is the share of `data` rules. It says the wording is complete. It does not say that your systems record the fields the rule needs.
+"Provable" is the share of `data` rules, and it is an upper limit. A rule is counted as `data` when the linter found nothing against it: no problem from the table above and no sign that it is about what the agent says. It is not counted as `data` because something showed that a record decides it. So "Always put the customer first." counts as `data`. The output says "at most" and gives the two counts ("at most 67% of this policy (2 of 3 rules)"); in the JSON, `provable_percent` stands next to `data`, `rules` and `provable_is_upper_bound: true`. The share does not say that your systems record the fields a rule needs.
+
+Table rows are not read. The output gives their number (`tables_not_read` in the JSON), and a rule inside a table is in none of the counts.
 
 ## How often it is right
 
@@ -114,7 +116,7 @@ One unit is a sentence with a finding kind. Conflict and no_precedence count onl
 
 ### The project's own policies
 
-| Policy | Rules | From data | Only by reading | Not checkable | Provable | Errors | Warnings |
+| Policy | Rules | From data | Only by reading | Not checkable | Provable at most | Errors | Warnings |
 |---|---|---|---|---|---|---|---|
 | brightwave_energie.md | not read: language not supported | | | | | 1 | 0 |
 | mercato_verde.md | not read: language not supported | | | | | 1 | 0 |

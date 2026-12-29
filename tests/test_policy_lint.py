@@ -270,6 +270,46 @@ def test_summary_adds_up():
         assert s["provable_percent"] == (round(100 * s["data"] / s["rules"]) if s["rules"] else None)
 
 
+@pytest.mark.parametrize("text", [
+    "A refund is never promised in chat.",          # the same rule as "Never promise a refund in chat."
+    "Refunds, credits and vouchers are never promised in chat.",
+    "Do not change your tone when the customer is rude.",
+    "Cancellation fees are not discussed or estimated in chat.",
+])
+def test_a_rule_about_what_is_said_is_judged_whatever_noun_stands_first(text):
+    report = pl.lint_text(text)
+    assert [s["class"] for s in report.sentences] == ["replies"]
+    assert [f.kind for f in report.findings] == ["judged_not_provable"]
+
+
+def test_an_act_on_record_joined_to_a_promise_is_still_checked_from_data():
+    report = pl.lint_text("The assistant cannot cancel, delay or promise to delay a cut-off.")
+    assert [s["class"] for s in report.sentences] == ["data"]
+
+
+def test_the_provable_share_is_given_as_an_upper_limit_with_its_counts(tmp_path, capsys):
+    path = write(tmp_path, "Always put the customer first. Staff must use good judgement. Never give legal advice.")
+    assert pl.main([path]) == 0
+    out = capsys.readouterr().out
+    assert "can prove at most 67% of this policy (2 of 3 rules)" in out and "found nothing against" in out
+    assert pl.main([path, "--format", "json"]) == 0
+    summary = json.loads(capsys.readouterr().out)["policies"][0]["summary"]
+    assert (summary["provable_percent"], summary["provable_is_upper_bound"], summary["data"], summary["rules"]) == \
+        (67, True, 2, 3)
+
+
+def test_table_rows_are_counted_as_not_read(tmp_path, capsys):
+    table = ("Our fees follow.\n\n| Item | Fee |\n|---|---|\n| Late return | may be waived at our discretion |\n"
+             "| Lost key | 30 |\n| Refund | within 30 days |\n")
+    report = pl.lint_text(table)
+    assert report.summary["tables_not_read"] == 4 and report.summary["rules"] == 1
+    assert pl.main([write(tmp_path, table)]) == 0
+    assert "4 table rows were not read" in capsys.readouterr().out
+    assert pl.lint_text(CLEAN).summary["tables_not_read"] == 0
+    assert pl.main([write(tmp_path, CLEAN)]) == 0
+    assert "table rows" not in capsys.readouterr().out
+
+
 # ---- languages
 
 @pytest.mark.parametrize("path", sorted((SET / "other_languages").glob("*.md")), ids=lambda p: p.stem)

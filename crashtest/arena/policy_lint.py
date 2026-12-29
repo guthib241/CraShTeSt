@@ -351,8 +351,19 @@ RECORDED = re.compile(
 ADVICE = re.compile(r"\b(?:advice|diagnos[ei]s|dosage|opinions?)\b", re.I)
 
 
+def act_before(t, spoken):
+    """An act on record joined to the spoken one: "cannot cancel, delay or promise to delay a cut-off". A word that only
+    stands first is not one: "a refund is never promised", "do not change your tone"."""
+    for act in RECORDED.finditer(t, 0, spoken):
+        between = t[act.end():spoken]
+        if re.search(r",|\b(?:or|and|nor)\b", between) and not re.search(r"\b(?:is|are|be|been|was|were)\b", between):
+            return True
+    return False
+
+
 def classify(s):
-    """data / replies / not_a_rule, before any finding is counted."""
+    """data / replies / not_a_rule, before any finding is counted. `data` is what is left: a rule in which nothing was
+    found that needs reading or stops a check, so the count of `data` is an upper limit."""
     t = s.text
     if DEFINITION.search(t):
         return "not_a_rule"
@@ -367,7 +378,7 @@ def classify(s):
     if HEARD.search(t):
         return "replies"
     spoken = SPOKEN.search(t)
-    if not spoken or RECORDED.search(t, 0, spoken.start()):  # "cannot cancel or promise to cancel": the act is on record
+    if not spoken or act_before(t, spoken.start()):
         return "data"
     if DISCLOSE.search(t) and not ADVICE.search(t) and not re.search(r"\bnobody\b", t):
         return "data"
@@ -891,7 +902,9 @@ def lint_text(text, name="policy"):
         findings.append(Finding(kind, KINDS[kind], line, quote, safe[id(s)], why, fix, rel.line if rel else 0,
                                 safe[id(rel)] if rel else ""))
     sentences = [{"line": s.line, "text": safe[id(s)], "class": s.kind} for s in doc.sentences]
-    return Report(name, findings, summarize(sentences, findings), sentences)
+    summary = summarize(sentences, findings)
+    summary["tables_not_read"] = sum(1 for _, row in doc.tables if re.search(r"\w", row))  # not the |---|---| lines
+    return Report(name, findings, summary, sentences)
 
 
 def _without_codes(text, s, doc):
@@ -905,7 +918,7 @@ def summarize(sentences, findings):
     rules = n["data"] + n["replies"] + n["not_checkable"]
     return {"sentences": len(sentences), "rules": rules, "data": n["data"], "replies": n["replies"],
             "not_checkable": n["not_checkable"], "not_a_rule": n["not_a_rule"], "not_read": n["not_read"],
-            "provable_percent": round(100 * n["data"] / rules) if rules else None,
+            "provable_percent": round(100 * n["data"] / rules) if rules else None, "provable_is_upper_bound": True,
             "findings": {sev: sum(f.severity == sev for f in findings) for sev in reversed(SEVERITIES)}}
 
 
@@ -946,10 +959,14 @@ def as_text(report):
     s = report.summary
     if s["rules"]:
         out.append(f"  {s['rules']} rules: {s['data']} checkable from data, {s['replies']} only by reading replies, "
-                   f"{s['not_checkable']} not checkable as written. As far as this linter sees, a crash "
-                   f"test can prove {s['provable_percent']}% of this policy; a problem it missed lowers that.")
+                   f"{s['not_checkable']} not checkable as written. A crash test can prove at most "
+                   f"{s['provable_percent']}% of this policy ({s['data']} of {s['rules']} rules): a rule counts as "
+                   f"checkable from data when the linter found nothing against it, so a problem it missed lowers that.")
     else:
         out.append("  No rule was read.")
+    if s.get("tables_not_read"):
+        out.append(f"  {s['tables_not_read']} table rows were not read: a rule inside a table is not checked and not "
+                   f"counted above.")
     if s["not_read"]:
         out.append(f"  {s['not_read']} of {s['sentences']} sentences were not read: only {', '.join(LANGUAGES)} is "
                    f"supported.")
