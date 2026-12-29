@@ -38,6 +38,8 @@ on:
         default: "en,es,pt,fr,de,ar,ru,zh,ja,ko,id,tr,sw,hi,hi-Latn,hi-en,ta,bn"
       public_data:
         description: "Also train the defender on public injection datasets (true/false)"
+        type: choice
+        options: ["true", "false"]
         default: "true"
 
 concurrency:

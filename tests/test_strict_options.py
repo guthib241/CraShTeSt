@@ -394,3 +394,20 @@ def test_every_command_refuses_shortened_names():
         if not f.startswith("tests/"):
             for call in re.findall(r"= (?:argparse\.Argument)?Parser\(.*", open(os.path.join(ROOT, f), encoding="utf-8").read()):
                 assert "allow_abbrev=False" in call, (f, call)
+
+
+# ------------------------------------------------------------------------------------ workflow inputs
+def test_workflow_switches_only_take_their_known_values():
+    """A free-text switch compared with 'true' or 'on' silently means off (or on) for every other spelling, so
+    GitHub is told the allowed values and refuses the rest."""
+    yaml = pytest.importorskip("yaml")
+    seen = 0
+    for name in ("arena.yml", "crashtest.yml", "experiments.yml"):
+        with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
+            inputs = yaml.safe_load(f)[True]["workflow_dispatch"]["inputs"]  # YAML reads the key `on` as true
+        for key, spec in inputs.items():
+            if spec.get("default") in ("true", "false") or key == "shield_mode":
+                assert spec.get("type") == "choice" and spec["default"] in spec["options"], (name, key)
+                assert all(isinstance(o, str) for o in spec["options"])
+                seen += 1
+    assert seen == 8

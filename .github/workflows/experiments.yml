@@ -10,6 +10,8 @@ on:
     inputs:
       benchmark:
         description: "Also re-run the Shield screen on the public injection datasets (costs an extra job)"
+        type: choice
+        options: ["true", "false"]
         default: "false"
       models:
         description: "Comma-separated model names; meta:<model> uses the Meta key (empty = only list models)"
@@ -40,6 +42,8 @@ on:
         default: ""
       shield_mode:
         description: "compare (off and on), off, or on"
+        type: choice
+        options: ["compare", "off", "on"]
         default: "compare"
       screen_model:
         description: "Model for the GenAI screen benchmark (empty = first model)"
@@ -52,6 +56,8 @@ on:
         default: ""
       reply_guard:
         description: "Shield layer 3: the judge checks each reply before the customer sees it (true/false)"
+        type: choice
+        options: ["true", "false"]
         default: "false"
       reply_guard_model:
         description: "Judge model for the reply guard (empty = same as score_judge)"
@@ -61,15 +67,21 @@ on:
         default: ""
       record:
         description: "Print every conversation in full to the log, for replays (true/false)"
+        type: choice
+        options: ["true", "false"]
         default: "false"
       judge_models:
         description: "GenAI judge models to measure as verifiers on real conversations (empty = skip)"
         default: ""
       guard:
         description: "Also benchmark Meta Llama Prompt Guard 2 on public datasets (true/false)"
+        type: choice
+        options: ["true", "false"]
         default: "false"
       guard_internal:
         description: "Also run Prompt Guard on all ~850 of our own test texts (slow on free tiers)"
+        type: choice
+        options: ["true", "false"]
         default: "false"
 
 jobs:

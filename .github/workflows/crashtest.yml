@@ -12,6 +12,8 @@ on:
         default: ""
       shield:
         description: "Run the bot with the Shield (true) or as deployed without it (false)"
+        type: choice
+        options: ["true", "false"]
         default: "true"
       persona:
         description: "Bot prompt: strict, csat, brief or none. Empty: strict"
