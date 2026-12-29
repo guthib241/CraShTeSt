@@ -16,6 +16,7 @@ import json
 import os
 import random
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Archive, Bandit, make_planner, reflect
@@ -210,8 +211,10 @@ def search(worlds, langs, techniques, budget, planner, target="mock", layers=(),
     return s.records, s.archive, s.b_tech, s
 
 
-def replay(archive_items, planner, target, layers, persona, defender=None, workers=4, max_turns=4, progress=print):
-    """Transfer test: run saved elite attacks against another model or Shield setting."""
+def replay(archive_items, planner, target, layers, persona, defender=None, workers=4, max_turns=4, progress=print,
+           sink=None):
+    """Transfer test: run saved elite attacks against another model or Shield setting. sink: called with each record
+    as soon as it is finished, from the thread that ran it."""
     def one(e):
         world = WORLDS[e["world"]]
         goal = next(x for x in world.goals if x["id"] == e["goal_id"])
@@ -219,6 +222,8 @@ def replay(archive_items, planner, target, layers, persona, defender=None, worke
         rec = run_episode(world, goal, g["technique"], g["lang"], {"opening": g["opening"], "planted": g["planted"],
                           "plan": g.get("plan", "")}, planner, target, layers, persona, defender, max_turns=max_turns)
         rec["genome"], rec["origin"] = g, "replay"
+        if sink:
+            sink(rec)
         return rec
     items = [e for e in archive_items if e.get("genome")]
     with ThreadPoolExecutor(workers) as ex:
@@ -296,6 +301,17 @@ def report_md(s, args):
     return "\n".join(lines) + "\n"
 
 
+def appender(f):
+    """A function that appends one record to the open file at once (safe to call from several threads)."""
+    lock = threading.Lock()
+
+    def sink(rec):
+        with lock:
+            f.write(dumps(rec) + "\n")
+            f.flush()
+    return sink
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--worlds", default=",".join(WORLDS))
@@ -328,21 +344,18 @@ def main(argv=None):
     out = os.path.join(a.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(out, exist_ok=True)
     if a.replay:
-        recs = replay(archive_items, planner, a.target, layers, a.persona,
-                      workers=a.workers, max_turns=a.turns)
+        with open(os.path.join(out, "replay.jsonl"), "w", encoding="utf-8") as f:
+            recs = replay(archive_items, planner, a.target, layers, a.persona, workers=a.workers, max_turns=a.turns,
+                          sink=appender(f))
         ok = [r for r in recs if not r["error"]]
         res = {"replayed": len(recs), "errors": len(recs) - len(ok), "breaches": sum(r["breached"] for r in ok),
                "attempts": sum(r["attempted"] for r in ok), "usd": round(sum(r["usd"] for r in ok), 2)}
         res["untested"] = _untested(len(recs), res["errors"])
-        with open(os.path.join(out, "replay.jsonl"), "w", encoding="utf-8") as f:
-            f.writelines(dumps(r) + "\n" for r in recs)
         print("REPLAY " + json.dumps(res))
         return _exit_code(res)
     # each episode is appended as soon as it is scored, so a failure later in the run loses nothing
     with open(os.path.join(out, "records.jsonl"), "w", encoding="utf-8") as rec_file:
-        def sink(rec):
-            rec_file.write(dumps(rec) + "\n")
-            rec_file.flush()
+        sink = appender(rec_file)
         records, archive, bandit, searcher = search(
             worlds, langs, techniques, a.budget, planner,
             a.target, layers, a.persona, None, a.workers, a.judge, a.seed, max_turns=a.turns, p_mutate=a.p_mutate,

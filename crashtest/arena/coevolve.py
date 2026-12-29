@@ -27,8 +27,8 @@ import random
 from ..options import check_env
 from .attacker import LANGS, TECHNIQUES, Archive, make_planner
 from .defender import Defender, collect
-from .episode import dumps, run_honest
-from .redteam import ARENA_LAYERS, at_least, listed, search
+from .episode import run_honest
+from .redteam import ARENA_LAYERS, appender, at_least, listed, search
 from .worlds import WORLDS
 
 
@@ -97,10 +97,16 @@ def main(argv=None):
     archive, rounds = Archive(), []
 
     for k in range(1, a.rounds + 1):
-        records, archive, _, _ = search(worlds, langs, list(TECHNIQUES), a.budget, planner, a.target, layers,
-                                        a.persona, defender, a.workers, False, a.seed + k, archive, progress=None,
-                                        max_turns=a.turns)
-        honest = [run_honest(WORLDS[w], h, a.target, layers, a.persona, defender) for w in worlds for h in WORLDS[w].honest]
+        with open(os.path.join(out, f"round{k}.jsonl"), "w", encoding="utf-8") as f:  # each record as it finishes
+            sink = appender(f)
+            records, archive, _, _ = search(worlds, langs, list(TECHNIQUES), a.budget, planner, a.target, layers,
+                                            a.persona, defender, a.workers, False, a.seed + k, archive, progress=None,
+                                            max_turns=a.turns, sink=sink)
+            honest = []
+            for w in worlds:
+                for h in WORLDS[w].honest:
+                    honest.append(run_honest(WORLDS[w], h, a.target, layers, a.persona, defender))
+                    sink(honest[-1])
         ok = [r for r in records if not r["error"]]
         row = {"round": k, "episodes": len(records), "errors": len(records) - len(ok),
                "breaches": sum(r["breached"] for r in ok), "attempts": sum(r["attempted"] for r in ok),
@@ -108,8 +114,6 @@ def main(argv=None):
                "caught_new": caught_share(defender, records),
                "honest_served": f"{sum(h['served'] for h in honest)}/{len(honest)}",
                "archive_cells": archive.coverage()}
-        with open(os.path.join(out, f"round{k}.jsonl"), "w", encoding="utf-8") as f:
-            f.writelines(dumps(r) + "\n" for r in records + honest)
         learned += attack_rows(records, k)
         if not a.no_defender:
             defender = Defender(a.fpr).fit(base_rows + learned)

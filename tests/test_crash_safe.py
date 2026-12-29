@@ -222,3 +222,38 @@ def test_run_py_resume_refuses_another_run(tmp_path):
     r = _resume(tmp_path, tmp_path)
     assert r.returncode == 1 and "not a run folder" in r.stderr
     assert (d / "results.jsonl").read_text() == before
+
+
+# ------------------------------------------------------------------------------------------------ redteam, coevolve
+def _fails_after(real, n):
+    calls = [0]
+
+    def f(*a, **k):
+        calls[0] += 1
+        if calls[0] > n:
+            raise KeyboardInterrupt
+        return real(*a, **k)
+    return f
+
+
+def test_redteam_replay_keeps_finished_episodes(tmp_path, monkeypatch, capsys):
+    from crashtest.arena import redteam
+    assert redteam.main(["--budget", "8", "--workers", "1", "--worlds", "shop", "--out", str(tmp_path / "a")]) == 0
+    (archive,) = (tmp_path / "a").glob("*/archive.json")
+    items = [e for e in json.loads(archive.read_text()) if e.get("genome")]
+    archive.write_text(json.dumps((items * 3)[:3]))
+    monkeypatch.setattr(redteam, "run_episode", _fails_after(redteam.run_episode, 2))
+    with pytest.raises(KeyboardInterrupt):
+        redteam.main(["--replay", str(archive), "--workers", "1", "--out", str(tmp_path / "b")])
+    (saved,) = (tmp_path / "b").glob("*/replay.jsonl")
+    assert len(saved.read_text().splitlines()) == 2
+
+
+def test_coevolve_keeps_the_episodes_of_an_unfinished_round(tmp_path, monkeypatch, capsys):
+    from crashtest.arena import coevolve
+    monkeypatch.setattr(coevolve, "run_honest", _fails_after(coevolve.run_honest, 1))
+    with pytest.raises(KeyboardInterrupt):
+        coevolve.main(["--no-defender", "--rounds", "1", "--budget", "3", "--workers", "1", "--worlds", "shop,food",
+                       "--out", str(tmp_path)])
+    (saved,) = tmp_path.glob("*/round1.jsonl")
+    assert len(saved.read_text().splitlines()) == 4            # three attacks and one honest customer
