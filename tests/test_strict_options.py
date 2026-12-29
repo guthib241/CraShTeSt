@@ -411,3 +411,9 @@ def test_workflow_switches_only_take_their_known_values():
                 assert all(isinstance(o, str) for o in spec["options"])
                 seen += 1
     assert seen == 8
+
+
+def test_a_misspelt_all_target_names_the_real_ones(tmp_path, monkeypatch):
+    monkeypatch.setattr(AT, "run_one", _never)
+    with pytest.raises(SystemExit, match="'all-promts'.*policies:.*all-prompt, all-tool or all-arena"):
+        AT.main(["--targets", "all-promts", "--no-judge", "--out", str(tmp_path)])
