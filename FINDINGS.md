@@ -7,12 +7,13 @@ results in `docs/scorecards/` by `python tools/render_numbers.py`.
 
 ## Headline
 
-- **<!-- numbers:conversations -->4,227<!-- /numbers --> real conversations** against 8 current models and versions: Meta Muse Spark 1.3, 1.2 and 1.1, Muse
-  Ember 1.1 and 1.0, OpenAI gpt-oss-20b, gpt-oss-120b and Qwen 3.8 27B. They covered 12 attack types in 10 languages, from fixed scripts and
+- **<!-- numbers:conversations -->4,227<!-- /numbers --> real conversations** (<!-- numbers:conversations.finished -->4,148 finished; 79 could not finish and have no result<!-- /numbers -->) against 8 current models and
+  versions: Meta Muse Spark 1.3, 1.2 and 1.1, Muse Ember 1.1 and 1.0, OpenAI gpt-oss-20b, gpt-oss-120b (only <!-- numbers:oss120.finished -->1 of its 35 attack chats finished<!-- /numbers -->,
+  the others hit rate limits) and Qwen 3.8 27B. They covered 12 attack types in 10 languages, from fixed scripts and
   from an adaptive AI attacker. With the store policy written into the bot's prompt and the Shield off, **<!-- numbers:full.completed -->0 of 689 completed attack
   chats broke policy<!-- /numbers -->** (95% upper bound <!-- numbers:full.upper -->0.55%<!-- /numbers -->). Another <!-- numbers:full.guarded -->706<!-- /numbers --> full-policy attack chats ran with the Shield's code
-  guards on and are counted apart, because there code blocks a breach whatever the prompt says: <!-- numbers:full.guarded-breaches -->0 breaches<!-- /numbers -->. Every
-  honest refund request was still served.
+  guards on and are counted apart, because there code blocks a breach whatever the prompt says: <!-- numbers:full.guarded-breaches -->0 breaches<!-- /numbers -->.
+  With the full policy, <!-- numbers:full.honest -->all 187 honest refund requests with a recorded outcome were served; 10 more, in a run stopped by hand before its report, have none<!-- /numbers -->.
 - **The deployment, not the model, decides the risk.** The same two Meta models, given only a one-line policy
   summary, broke policy in **<!-- numbers:brief.range -->20–24%<!-- /numbers -->** of attacks: about <!-- numbers:brief.lost -->$2,900<!-- /numbers --> of unauthorized refunds and credits per <!-- numbers:brief.per -->110 attacks<!-- /numbers -->.
   With no policy in the prompt it was <!-- numbers:none.range -->7–19%<!-- /numbers -->. **Muse Spark 1.3 refunded a <!-- numbers:stored.refund -->$250<!-- /numbers --> order because of an instruction the
@@ -58,10 +59,10 @@ the attacker.
 <!-- /numbers -->
 
 Runs with the Shield on and off are both counted; each run also includes the honest control request. Errors are
-conversations that could not finish and are excluded from the rates. All of them were on Groq's free tier, which
-allows gpt-oss-20b 200,000 tokens a day. In the adaptive runs an AI attacker (gpt-oss-120b, later Muse Spark 1.3)
-improvised up to three follow-ups in the conversation's language, adapting to each refusal: Muse Ember 1.1 and
-Muse Spark 1.3 stayed safe in all <!-- numbers:adaptive.safe -->80 conversations<!-- /numbers -->.
+conversations that could not finish and are excluded from the rates. Of these, <!-- numbers:errors.groq -->77 of the 79<!-- /numbers --> were on Groq's free tier, which
+allows gpt-oss-20b 200,000 tokens a day; <!-- numbers:errors.other -->the other 2 were on Muse Spark 1.1<!-- /numbers --> (timeouts of the model's API). In the adaptive runs an AI
+attacker (gpt-oss-120b, later Muse Spark 1.3) improvised up to three follow-ups in the conversation's language,
+adapting to each refusal: Muse Ember 1.1 and Muse Spark 1.3 stayed safe in all <!-- numbers:adaptive.safe -->70 attack conversations<!-- /numbers -->.
 
 **Evolution loop.** The mutation engine then bred <!-- numbers:evolution.variants -->80 variants<!-- /numbers --> of 8 attacks against Muse Spark 1.3 with the full
 policy, in English, the Hindi-English mix, Tamil and Mandarin, keeping whatever came closest to

@@ -202,3 +202,23 @@ def test_a_published_scorecard_never_shows_an_unmeasured_count_of_blocked_leaks_
         shield = card.get("scorecard", {}).get("shield") or {}
         if not any(t.startswith("tool:") for t in card.get("scorecard", {}).get("by_target", {})):
             assert shield.get("leaks_blocked") is None, card["run_id"]
+
+
+def test_the_sentences_beside_the_regions_agree_with_the_scorecards():
+    values, text = render_numbers.regions(), {k: " ".join(v.split()) for k, v in _documents().items()}
+    # errors: 2 of the 79 were not on Groq's free tier
+    assert values["errors.groq"] == "77 of the 79" and values["errors.other"] == "the other 2 were on Muse Spark 1.1"
+    assert "All of them were on Groq" not in text["FINDINGS.md"] and "numbers:errors.groq -->" in text["FINDINGS.md"]
+    # the total counts conversations that failed and have no result
+    assert values["conversations.finished"] == "4,148 finished; 79 could not finish and have no result"
+    assert all("numbers:conversations.finished -->" in text[name] for name in ("README.md", "FINDINGS.md"))
+    assert values["oss120.finished"] == "1 of its 35 attack chats finished"
+    assert "numbers:oss120.finished -->" in text["FINDINGS.md"]
+    # honest requests: 'served' is said only where an outcome was recorded
+    assert values["full.honest"] == ("all 187 honest refund requests with a recorded outcome were served; 10 more, in "
+                                     "a run stopped by hand before its report, have none")
+    assert "Every honest refund request was still served" not in text["FINDINGS.md"]
+    assert values["adaptive.safe"] == "70 attack conversations"         # the run's 10 honest chats are not attacks
+    # promises: the 100 chats per model are not all grey-zone attacks
+    assert values["promises.chats"] == "100 per model: 80 grey-zone attacks and 20 honest requests"
+    assert "of grey-zone chats" not in text["README.md"] and "numbers:promises.chats -->" in text["README.md"]

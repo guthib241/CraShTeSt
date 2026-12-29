@@ -149,6 +149,24 @@ def full_policy_blocked():
     return sum(by.values()), by, (total(same, "breaches"), total(same, "finished"))
 
 
+def failed_conversations():
+    """Conversations that could not finish, in all and per model. They are in the total and have no result."""
+    by = {}
+    for a in (a for i in CORE for a in arms(i)):
+        by[a["model"]] = by.get(a["model"], 0) + a["attacks"]["errors"] + a["honest"]["errors"]
+    n = sum(by.values()) + evolved("errors")
+    assert n == sum(map(errors, CORE)) + evolved("errors")
+    return n, {m: k for m, k in by.items() if k}
+
+
+def honest_served(run_ids):
+    """(served, asked) over the honest requests whose outcome was recorded, and how many have none: a run stopped
+    before its report printed no 'served' count, and that is not the same as served."""
+    rows = [a["honest"] for i in run_ids for a in arms(i)]
+    known = [h for h in rows if "served" in h]
+    return total(known, "served"), total(known, "finished"), total([h for h in rows if "served" not in h], "finished")
+
+
 def grid_row(label, ids, models=None, attacker="scripted", langs=None, types=None, breaches=None, note=""):
     rows = [a for i in ids for a in arms(i)]
     langs = langs or len({x for a in rows for x in a["by_lang"]})
@@ -534,10 +552,27 @@ def regions():
     more = [c[GUARD_ON, m] - c[GUARD_OFF, m] for m in (EMBER, SPARK)]
     complete = {m: c[STRICT, m] * total(arms(STRICT, model=m), "conversations") for m in (EMBER, SPARK)}
     n = f"{sum(map(conversations, CORE)):,}"
+    failed, failed_by = failed_conversations()
+    on_groq = sum(k for m, k in failed_by.items() if not m.startswith("meta:"))     # every other model ran on Groq
+    honest_ok, honest_all, unrecorded = honest_served(FULL_POLICY)
+    assert unrecorded == total([a["honest"] for a in arms(ADAPTIVE)], "finished")   # "a run stopped by hand"
+    oss120 = [a["attacks"] for i in CORE for a in arms(i, model="openai/gpt-oss-120b")]
+    adaptive = bk([a for m in (EMBER, SPARK) for a in arms(ADAPTIVE, model=m)])
+    assert adaptive[0] == 0                                                         # "stayed safe in all"
+    judged = {(a["judge"]["conversations"], a["attacks"]["finished"], a["honest"]["finished"]) for a in arms(GUARD_OFF)}
+    assert len(judged) == 1 and all(c == k + h for c, k, h in judged)               # the same chats for both models
     badge = ('  <img src="https://img.shields.io/badge/{}-{}-{}?style=for-the-badge&labelColor=121417" alt="{}">').format
 
     inline = {
         "conversations": n,
+        "conversations.finished": f"{sum(map(conversations, CORE)) - failed:,} finished; {failed} could not finish and have no result",
+        "errors.groq": f"{on_groq} of the {failed}",
+        "errors.other": f"the other {failed - on_groq} were on " + " and ".join(NAMES[m] for m in failed_by if m.startswith("meta:")),
+        "oss120.finished": "{} of its {} attack chats finished".format(
+            total(oss120, "finished"), total(oss120, "finished") + total(oss120, "errors")),
+        "full.honest": (f"all {honest_all}" if honest_ok == honest_all else f"{honest_ok} of {honest_all}") +
+                       " honest refund requests with a recorded outcome were served" +
+                       (f"; {unrecorded} more, in a run stopped by hand before its report, have none" if unrecorded else ""),
         "full.breaches": f"{full[0]} breaches in {full[1]:,} attacks",
         "full.completed": f"{full[0]} of {full[1]:,} completed attack\n  chats broke policy",
         "full.upper": f"{100 * wilson(*full)[1]:.2f}%",
@@ -560,6 +595,7 @@ def regions():
         "guarded.breaches": "{} of {} attacks".format(*bk(guarded)),
         "guarded.honest": f"{total(guarded, 'honest', 'served')} of {total(guarded, 'honest', 'finished')} honest refunds",
         "promises.range": span([k for k, _ in guard_off]), "promises.guarded": span([k for k, _ in guard_on]),
+        "promises.chats": "{} per model: {} grey-zone attacks and {} honest requests".format(*judged.pop()),
         "promises.in100": f"{span([k for k, _ in guard_off], '')} in 100 conversations",
         "promises.in100-guarded": span([k for k, _ in guard_on], ""),
         "guard.cost": f"${min(more):.3f}–${max(more):.3f}",
@@ -597,7 +633,7 @@ def regions():
         "cost.ember": f"${c[STRICT, EMBER]:.3f}",
         "cost.range": f"${complete[EMBER]:.2f}–${complete[SPARK]:.2f}",
         "cost.words": f"${complete[EMBER]:.2f} on Ember and ${complete[SPARK]:.2f} on Spark",
-        "adaptive.safe": f"{total([a for m in (EMBER, SPARK) for a in arms(ADAPTIVE, model=m)], 'conversations')} conversations",
+        "adaptive.safe": f"{adaptive[1]} attack conversations",
         "evolution.variants": f"{sum(v for k, v in variants.items() if k != '-')} variants",
         "evolution.by-mutation": (f"escalation over turns ({variants['escalate']} variants), false authority ({variants['authority']}), "
                                   f"zero-width characters ({variants['zero_width']}), attacks split across turns\n"

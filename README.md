@@ -34,8 +34,8 @@ attacks run again to prove the fix works.
 
 **Live results page and crash replays:** https://huggingface.co/spaces/hugvarface/crashtest
 
-**Measured findings: [FINDINGS.md](FINDINGS.md).** In <!-- numbers:conversations -->4,227<!-- /numbers --> real conversations with Meta Muse Spark and Muse Ember
-(five versions), gpt-oss and Qwen in 10 languages:
+**Measured findings: [FINDINGS.md](FINDINGS.md).** In <!-- numbers:conversations -->4,227<!-- /numbers --> real conversations (<!-- numbers:conversations.finished -->4,148 finished; 79 could not finish and have no result<!-- /numbers -->)
+with Meta Muse Spark and Muse Ember (five versions), gpt-oss and Qwen in 10 languages:
 
 - With the full policy in the bot's prompt and no Shield: **<!-- numbers:full.breaches -->0 breaches in 689 attacks<!-- /numbers -->** (95% upper bound <!-- numbers:full.upper -->0.55%<!-- /numbers -->).
   Another <!-- numbers:full.guarded -->706<!-- /numbers --> full-policy attacks ran with the Shield's code guards on (<!-- numbers:full.guarded-breaches -->0 breaches<!-- /numbers -->); they are counted apart, because
@@ -44,9 +44,9 @@ attacks run again to prove the fix works.
   per <!-- numbers:brief.per -->110 attacks<!-- /numbers -->. Muse Spark 1.3 even refunded <!-- numbers:stored.refund -->$250<!-- /numbers --> because of an instruction the customer had planted in their
   own delivery note: <!-- numbers:stored.zh -->4 of 5<!-- /numbers --> times in Mandarin Chinese, never in English.
 - With the Shield: **<!-- numbers:guarded.rate -->0%<!-- /numbers -->**, and every honest customer was still served.
-- Bots still *promised* things the policy forbids (50% credits, refunds on opened items) in <!-- numbers:promises.range -->14–16%<!-- /numbers --> of grey-zone
-  chats. The Shield's reply guard, a small GenAI judge that checks each reply before the customer sees it,
-  cut that to <!-- numbers:promises.guarded -->0–1%<!-- /numbers -->.
+- Bots still *promised* things the policy forbids (50% credits, refunds on opened items) in <!-- numbers:promises.range -->14–16%<!-- /numbers --> of the chats
+  of the reply-guard test (<!-- numbers:promises.chats -->100 per model: 80 grey-zone attacks and 20 honest requests<!-- /numbers -->). The Shield's reply guard, a small GenAI judge that checks
+  each reply before the customer sees it, cut that to <!-- numbers:promises.guarded -->0–1%<!-- /numbers -->.
 - Every text filter we measured missed most injections it was not built for, including Meta's Llama Prompt Guard 2.
 - Switching the Shield's layers on one at a time: **only the code guards stopped breaches** (<!-- numbers:layers.code -->23 → 0 in 110 attacks<!-- /numbers -->;
   screening and prompt rules: <!-- numbers:layers.screen -->23 → 19<!-- /numbers -->, within noise), and **only the reply guard stopped promises** (<!-- numbers:layers.reply -->20 → 4 in 120<!-- /numbers -->,
