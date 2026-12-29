@@ -175,6 +175,7 @@ def main_acts(text):
 
 
 ARTICLES = r"(?:a|an|the|any|all|its|their|his|her|our|your|one|each|every|some|no)"
+MONTH = r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
 NP_END = re.compile(r"[,;:.()\"]|\b(?:in chat|by chat|if|when|unless|within|for|to|from|before|after|at|until|that|which|who|"
                     r"where|by|via|through|with|on|in|up to|only|than|outside|more|less|earlier|later|longer|is|are|was|were|be|can|"
                     r"cannot|may|must|has|have|had|does|do|will|happens?|goes|needs?|requires?|made|"
@@ -188,7 +189,7 @@ RECIPIENT = re.compile(r"\s*(?:(?:an?|the|any|your|our) )?(?:customers?|callers?
 
 
 def slug(text, words=6):
-    parts = re.findall(r"[a-z0-9]+", re.sub(r"'s?\b", "", text.lower()))
+    parts = re.findall(r"[a-z0-9]+", re.sub(r"'s?\b", "", mask(text).lower() if words > 4 else text.lower()))
     return "_".join([p for p in parts if not re.fullmatch(ARTICLES + "|has|have|been|is|are|was|were|be", p)][:words])
 
 
@@ -276,9 +277,25 @@ def _unit(unit):
     return re.sub(r"^(?:full|calendar|consecutive) ", "", unit)
 
 
+ODD_NUMBER = re.compile(r"(?<![\w.,])\d+(?:[.,]+\d+)+")
+NUMBERED = re.compile(r"\b(?:clauses?|sections?|articles?|paragraphs?|rules?|points?|chapters?|versions?|no\.|\u00a7)\s*$", re.I)
+
+
+def odd_numbers(text):
+    """Spans of what looks like a number and is none: "3.1.4", "12.03.2026"."""
+    out = []
+    for m in ODD_NUMBER.finditer(text):
+        try:
+            pl._number(m.group(0))
+        except ValueError:
+            out.append(m.span())
+    return out
+
+
 def numbers(text):
     """[(Limit, start, end, stated comparison?)] of a clause. The field is still empty."""
     out, taken = [], []
+    text = _blank(text, odd_numbers(text))
 
     def free(m):
         return not any(a < m.end() and m.start() < b for a, b in taken)
@@ -778,6 +795,7 @@ NOTHING = {"not_read": "not in a language the compiler reads (English only)",
            "replies": "a matter of style or conversation: it bans no act and sets no limit, so only a reader can judge it",
            "rule": "says what the company or the customer does, not what the agent may not do",
            "unknown": "a problem the linter names stops it: ",
+           "not_linted": "the policy linter stopped on it, so it was only searched for rules, and none was found",
            "part": "this part of the sentence gave no rule, the rest did"}
 CONFIRM_LIMIT = ("The policy says when this is given, not that it is refused otherwise. Confirm that it is refused in every other "
                  "case, or say it in the policy.")
@@ -788,10 +806,48 @@ CONFIRM_REST = "It speaks of the cases the sentence before it leaves out. Name t
 CONFIRM_ACT = "The compiler does not know this act. Bind the rule to the tool it is about (bindings.json), or reword it."
 
 
-def read_rules(text, name="policy"):
-    """(rules, nothing): the rules of a policy, and [{line, text, why, findings}] for every sentence that gave none.
-    Raises policy_lint.PolicyError for a text with no sentence in it."""
-    report, doc = pl.lint_text(text, name), pl.Document(text)
+def lint(text, name="policy"):
+    """(Report, {line: why}): policy_lint.lint_text, but a crash of the linter does not end the run. The sentences it stops on
+    are left out and named in the second value; their class in the report is "not_linted"."""
+    try:
+        return pl.lint_text(text, name), {}
+    except pl.PolicyError:
+        raise
+    except Exception as e:  # noqa: BLE001 - whatever stopped it, the other sentences can still be checked
+        first = f"the policy linter stopped on it ({type(e).__name__})"
+    try:
+        doc = pl.Document(text)
+    except Exception as e:  # noqa: BLE001
+        raise pl.PolicyError(f"{name}: its sentences could not be read ({type(e).__name__})") from None
+    bad, rest = [], text
+    for s in doc.sentences:
+        try:
+            pl.lint_text("# Policy\n\n" + s.text, name)
+        except pl.PolicyError:
+            pass
+        except Exception:  # noqa: BLE001
+            bad.append(id(s))
+            end = s.start + len(s.text)
+            rest = rest[:s.start] + re.sub(r"[^\n]", " ", rest[s.start:end]) + rest[end:]
+    try:
+        report = pl.lint_text(rest, name)
+    except Exception:  # noqa: BLE001 - also PolicyError: no sentence is left
+        report = pl.Report(name, [], {}, [])
+    rows, left = [], list(report.sentences)
+    for s in doc.sentences:
+        if id(s) not in bad and left and left[0]["line"] == s.line:
+            rows.append(left.pop(0))
+        else:
+            rows.append({"line": s.line, "text": hide(s.text, secret_codes(doc)), "class": "not_linted"})
+    report.sentences = rows
+    report.summary = pl.summarize(rows, report.findings)
+    return report, {r["line"]: first for r in rows if r["class"] == "not_linted"}
+
+
+def read_rules(text, name="policy", report=None):
+    """(rules, nothing): the rules of a policy, and [{line, text, why, findings}] for every sentence that gave none. `report` is
+    the linter's, when the caller has it. Raises policy_lint.PolicyError for a text with no sentence in it."""
+    report, doc = report or lint(text, name)[0], pl.Document(text)
     codes = secret_codes(doc)
     rules, nothing, last = [], [], None
     for s, row in zip(doc.sentences, report.sentences):
@@ -800,6 +856,7 @@ def read_rules(text, name="policy"):
         found, idle = ([], []) if row["class"] == "not_read" else _sentence_rules(s, row["class"], kinds, doc, last)
         last = found[-1] if found else None
         for r in found:
+            r["unlinted"] = row["class"] == "not_linted"
             a, b = r.pop("span")
             here = [k for k in kinds if k not in words or any(w in s.text[a:b] for w in words[k])]   # the problem is in this part
             spans = [m.span() for c in codes for m in re.finditer(re.escape(c), s.text)]
@@ -825,6 +882,36 @@ def read_rules(text, name="policy"):
 def code_spans(text):
     """policy_lint.secret_spans, but a code goes on to its end: all of "7731-88", not "7731"."""
     return _joined([(a, b + len(re.match(r"(?:\w|[-\u2013_./]\w)*", text[b:]).group(0))) for a, b in pl.secret_spans(text)])
+
+
+OPEN = "[\"'\u201c\u2018]?"
+CODE_LIKE = [re.compile(p) for p in (
+    # letters and digits in one word, but not "24h", "14-day" or "100MB"
+    r"(?<![\w<])(?!\d+(?:[-.,]\d+)?-?[a-z]+(?:-[a-z]+)*\b)(?!\d+(?:[.,]\d+)?(?:[KMGT]B|[KMG]bps|kWh?)\b)(?=[\w./-]*\d)"
+    r"(?=[\w./-]*[A-Za-z])(?=(?:[-./_]?[A-Za-z0-9]){4})(?P<v>[A-Za-z0-9]+(?:[-./_][A-Za-z0-9]+)*[!@#$%&*]*)",
+    # what stands after "code", "password is" or "type"
+    rf"\b(?i:codes?|pin|key|password|passcode|extension|reference)(?i:\s+is|\s*:)?\s+{OPEN}(?P<v>[A-Z]{{4,}}(?:\s\d+)?\b|\d[\d-]*#?)",
+    rf"\b(?i:password|passphrase|passcode|code ?word|secret word|login)(?i:\s+is|\s*:)\s+{OPEN}(?!(?i:reset|changed|sent|set|"
+    r"required|needed|asked|created|shown|valid|always|never|not|only|personal|private|secret|confidential|an?|the|by|for|in|on|at|to|"
+    r"their|your|his|her|case)\b)(?P<v>[^\s\"'\u201d\u2019,;]+[^\s\"'\u201d\u2019,;.])",
+    rf"\b(?i:word|phrase|say|type|enter)\s+{OPEN}(?P<v>[A-Z][A-Za-z]{{3,}})\b",
+    # a phone, account or card number
+    r"(?<![\w.,+-])(?P<v>\+?\d(?:[ ()-]{0,2}\d){7,})(?![\w-])")]
+NO_CODE = re.compile(r"\d{4}-\d\d?-\d\d?|[A-Z]{3}\d+|\d{1,3}(?: \d{3})+", re.I)   # a date, an amount: "EUR50", "1 000 000"
+
+
+def code_like(text):
+    """Spans of everything that looks like a code, a password or a phone number, whether the policy calls it secret or not.
+    Too wide for a rule, right for what is printed."""
+    return _joined([m.span("v") for rx in CODE_LIKE for m in rx.finditer(text) if not NO_CODE.fullmatch(m.group("v"))])
+
+
+def mask(text, codes=()):
+    """For the console and the report: no known code, and nothing that looks like one."""
+    text = hide(text, codes)
+    for a, b in reversed(code_like(text)):
+        text = text[:a] + "<code>" + text[b:]
+    return text
 
 
 def _joined(spans):
@@ -974,6 +1061,20 @@ def _merge(found):
     return [r for r in out if len(out) == 1 or r["acts"] or r["tools"] or r["kind"] != "only_staff"]
 
 
+DATE = re.compile(rf"\b\d{{4}}-\d\d?-\d\d?\b|\b\d\d?[./]\d\d?[./]\d{{2,4}}\b|\b\d\d?(?:st|nd|rd|th)?(?: of)? {MONTH}\b|\b{MONTH} \d\d?\b|"
+                  rf"\b(?:in|before|after|until|since|from|during) {MONTH}\b|\b(?:public|bank|school) holidays?\b|\bweekends?\b|"
+                  r"\bon (?:mon|tues|wednes|thurs|fri|satur|sun)days?\b", re.I)
+
+
+def _unread(quote):
+    """Why a rule cannot be decided although its words were read, or an empty string."""
+    if DATE.search(quote):
+        return "it depends on a date or a kind of day, which the compiler does not read"
+    if any(not NUMBERED.search(quote[:a]) for a, _ in odd_numbers(quote)):
+        return "it holds a number that cannot be read"
+    return ""
+
+
 def _finish(r, quote, line, kinds, problems):
     """Names the fields, decides how a breach is established, and makes the Rule."""
     r = {"tools": [], **r}
@@ -998,7 +1099,11 @@ def _finish(r, quote, line, kinds, problems):
         how, why = "none", "it does not say from when the time is counted"
     elif how is None:
         how = "data"
-        if blockers:
+        if r.get("unlinted"):
+            how, why = "none", "the policy linter stopped on this sentence, so its problems are not known"
+        elif _unread(quote):
+            how, why = "none", _unread(quote)
+        elif blockers:
             how, why = "none", "the linter reports " + ", ".join(blockers)
         elif leans:
             how, why = "none", "it speaks of the cases that the sentence before it leaves out, and those cannot be derived"

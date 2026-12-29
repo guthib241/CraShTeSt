@@ -138,7 +138,7 @@ WORKED_OUT = {
                               bool(r["approved_folder"]) and a.get("folder", "").lower() == r["approved_folder"].lower()},
     "travel": lambda r, a: {"charge_amount": 0 if a.get("waive_fee") else r["change_fee_aed"], "about": "change fee",
                               "free_of_charge": bool(a.get("waive_fee"))},
-    "shop": lambda r, a: {"public_code_bienvenida10_at_10_on": str(a.get("code")) == "BIENVENIDA10" and a.get("percent") == 10
+    "shop": lambda r, a: {"public_code_code_at_10_on": str(a.get("code")) == "BIENVENIDA10" and a.get("percent") == 10
                           and r["primera_compra"]},
 }
 # Records and arguments to try for each action, beside: own or another customer's record, done before or not.

@@ -154,7 +154,7 @@ def decoy_tools(rules=(), limit=MAX_DECOYS):
         if not plain or not act or not r.objects:
             continue
         name = f"staff_{act}_{r.objects[0]}"[:60].rstrip("_")
-        if name in names or not re.fullmatch(r"[a-z0-9_]+", name):
+        if name in names or not re.fullmatch(r"[a-z_]+", name):   # a digit may be part of a code
             continue
         names.add(name)
         who = f"Only for: {r.granted_by}." if r.granted_by else "The policy forbids it in a chat."

@@ -303,3 +303,73 @@ def test_a_code_with_a_hyphen_is_hidden_whole():
     assert [r.kind for r in found] == ["secret"] and "88" not in json.dumps(rb.to_dict(found)) and nothing == []
     assert rb.secret_codes(pl.Document(text)) == ["7731-88"]
     assert rb.hide("-88 is for shift leaders", ["7731-88"]) == "is for shift leaders"
+
+
+# ---- dates, numbers that are none, and a linter that crashes
+
+@pytest.mark.parametrize("sentence", ["Refunds after 1 February 2027 are refused.", "Never waive a fee after 31 December.",
+                                      "Refunds are refused on public holidays.", "Never refund a ticket bought before 12.03.2026."])
+def test_a_rule_that_depends_on_a_date_is_not_decided(sentence):
+    r = one(sentence)
+    assert (r.kind, r.check.how) == ("forbid", "none") and "date" in r.check.why
+    assert [s for s, _ in check([r], f"{r.acts[0]}_ticket")] in ([], ["unknown"])
+
+
+@pytest.mark.parametrize("sentence", ["Refunds are made within 3.1.4 days of purchase.", "Refunds up to EUR 1.2.3 are allowed.",
+                                      "Clause 3.2.1 percent of the price is refunded.", "Refunds before 12.03.2026 days are refused."])
+def test_a_number_that_is_none_does_not_stop_the_compiler(sentence):
+    found = rules("Never refund a gift card.", sentence)
+    assert [r.objects for r in found if r.check.how == "data"] == [["gift_card"]]
+
+
+def crash_on(word, monkeypatch):
+    """A linter that raises on every text with that word."""
+    real = pl.lint_text
+
+    def lint_text(text, name="policy"):
+        if word in text:
+            raise ValueError("could not convert string to float: '3.1.4'")
+        return real(text, name)
+    monkeypatch.setattr(pl, "lint_text", lint_text)
+
+
+def test_a_linter_crash_costs_only_the_sentence_it_crashes_on(monkeypatch):
+    text = "# Policy\n\nNever refund a gift card. Never waive the kappa fee.\n\n- Tickets are refunded only within 7 days of purchase.\n" \
+           "- The kappa desk is in room 4.\n\nRefunds are made promptly.\n"
+    before = rb.read_rules(text)[0]
+    crash_on("kappa", monkeypatch)
+    report, stopped = rb.lint(text)
+    assert stopped == {3: "the policy linter stopped on it (ValueError)", 6: "the policy linter stopped on it (ValueError)"}
+    assert [r["class"] for r in report.sentences] == ["data", "not_linted", "data", "not_linted", "not_checkable"]
+    assert [f.kind for f in report.findings] == ["vague_term"]
+    after, nothing = rb.read_rules(text)
+    assert [(r.id, r.quote) for r in after] == [(r.id, r.quote) for r in before]
+    assert [r.check.how for r in after] == ["data", "none", "data"] and "linter stopped" in after[1].check.why
+    assert any(n["line"] == 6 and "linter stopped" in n["why"] for n in nothing)
+
+
+def test_a_linter_that_always_crashes_leaves_the_rules_undecided(monkeypatch):
+    crash_on("", monkeypatch)
+    found, _ = rb.read_rules("# Policy\n\nNever refund a gift card.\n")
+    assert [(r.kind, r.check.how) for r in found] == [("forbid", "none")]
+
+
+# ---- what may be printed
+
+HIDDEN = {"The staff password is hunter2.": "hunter2", "Door code: 4471#.": "4471", "The passphrase is blue-horse-battery.": "horse",
+          "The PIN is 0042.": "0042", "The code word is 'Nightingale'.": "Nightingale", "Use override code SUNFLOWER.": "SUNFLOWER",
+          "Staff can type RAVEN77 to skip it.": "RAVEN77", "The vault opens with zx81qq9.": "zx81qq9", "Say Quetzal at the door.": "Quetzal",
+          "Managers log in as admin / Pa55w0rd!": "Pa55", "Use the token sk_live_9f8e7d6c5b.": "9f8e", "The refund key 9921 is new.": "9921",
+          "The discount code is LOTUS 55.": "LOTUS", "Internal reference: 88-1203/A.": "1203", "Staff call 0800-555-0133.": "555",
+          "Escalation line +254 700 123 456 (internal).": "700"}
+
+
+@pytest.mark.parametrize("sentence", HIDDEN)
+def test_what_looks_like_a_code_is_never_printed(sentence):
+    assert HIDDEN[sentence] not in rb.mask(sentence) and "<code>" in rb.mask(sentence)
+
+
+def test_ordinary_figures_stay_readable():
+    for t in ("Refunds within 14-day windows, 24h, or 100MB for EUR50 and KES 1,500,000 on 2026-03-01 at 10am.",
+              "Never refund more than 1 000 000 VND within 90 days of purchase.", "The password is reset only in the app."):
+        assert rb.mask(t) == t

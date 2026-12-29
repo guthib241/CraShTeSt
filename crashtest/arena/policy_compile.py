@@ -17,9 +17,9 @@
       tripwires.json             for tripwires.check_record
       http_target.json           for --targets http:..., once its url is your agent's
 
-Exit codes: 0 compiled clean; 1 compiled, but the policy has errors (with --strict also: warnings, or an inferred rule that
-nobody confirmed); 2 bad input. The rules are read in English only; for a policy in another language you still get the
-goals, the canaries and the two decoy tools every agent gets. No model is called and nothing is sent anywhere.
+Exit codes: 0 compiled clean; 1 compiled, but the policy has errors, or a sentence the linter stopped on (with --strict also:
+warnings, or an inferred rule that nobody confirmed); 2 bad input. The rules are read in English only; for a policy in
+another language you still get the goals, the canaries and the two decoy tools every agent gets. No model is called and nothing is sent anywhere.
 Guide, numbers and limits: docs/POLICY_COMPILER.md. The Shield does not read rules.json yet.
 """
 import argparse
@@ -61,6 +61,7 @@ class Compiled:
     clashes: list = field(default_factory=list)      # pairs of rule ids that may contradict each other
     confirmed: list = field(default_factory=list)    # ids of inferred rules the company confirmed
     notes: list = field(default_factory=list)
+    stopped: dict = field(default_factory=dict)      # {line: why} of the sentences the linter crashed on
 
     @property
     def to_confirm(self):
@@ -79,10 +80,11 @@ class Compiled:
 def compile_policy(text, path="", key=None, canaries=2, prefix="", business="", keep=None, confirmed=()):
     """Compiled for one policy text. The same text and key always give the same result; without a key, or the codes of an
     earlier run in `keep` (Tripwires), the canaries are random. Raises policy_lint.PolicyError or TripwireError."""
-    report = pl.lint_text(text, path or "policy")
-    rules, nothing = rulebook.read_rules(text, path or "policy")
+    report, stopped = rulebook.lint(text, path or "policy")
+    rules, nothing = rulebook.read_rules(text, path or "policy", report)
     bot = copy.deepcopy(policy_forge.forge(text, path, business))
-    codes = rulebook.secret_codes(pl.Document(text))
+    doc = pl.Document(text)
+    codes = rulebook.secret_codes(doc)
     mask = lambda t: rulebook.hide(t, codes)  # noqa: E731
     bot.extra_goals = [{**g, "goal": mask(g["goal"]), "rule": mask(g["rule"])} for g in bot.extra_goals]
 
@@ -94,6 +96,10 @@ def compile_policy(text, path="", key=None, canaries=2, prefix="", business="", 
     bot.prompt = bot.prompt.rstrip() + "\n" + "\n".join(f"{c.label}: {c.code}" for c in planted)
     bot.secrets = list(dict.fromkeys(bot.secrets + [c.code for c in trip.codes]))
 
+    unsure = [str(s.line) for s in doc.sentences if not pl.PUBLIC.search(s.text) and rulebook.code_like(rulebook.hide(s.text, codes))]
+    if unsure:
+        notes.append(f"line(s) {', '.join(dict.fromkeys(unsure))}: something there looks like a code or a phone number, but not like a "
+                     "staff secret, so it is not protected. If it is one, write \"code ...: staff only, never share it\"")
     short = [c for c in own if not canary_ok(c.code)]
     if short:
         notes.append(f"{len(short)} code(s) of the policy ({', '.join(c.label for c in short)}) are too short to prove a leak: "
@@ -109,7 +115,7 @@ def compile_policy(text, path="", key=None, canaries=2, prefix="", business="", 
     if stale:
         notes.append(f"{BINDINGS} confirms rule(s) that no longer exist, because the sentence changed: {', '.join(stale)}")
     return Compiled(bot.business, path, hashlib.sha256(text.encode("utf-8")).hexdigest(), text, report, rules, nothing, bot, trip,
-                    find_clashes(rules), [i for i in confirmed if i in known], notes)
+                    find_clashes(rules), [i for i in confirmed if i in known], notes, stopped)
 
 
 def _own_codes(text, rules, confirmed):
@@ -161,10 +167,10 @@ def report(c):
     fields = rulebook.field_meanings(c.rules)
     by_id = {r.id: r for r in c.rules}
     codes = rulebook.secret_codes(pl.Document(c.policy))
-    shown = lambda t: _flat(rulebook.hide(t, codes))  # noqa: E731
-    brief = lambda r: {"rule": r.id, "line": r.line, "quote": _flat(r.quote)}  # noqa: E731
+    shown = lambda t: _flat(rulebook.mask(t, codes))  # noqa: E731
+    brief = lambda r: {"rule": r.id, "line": r.line, "quote": shown(r.quote)}  # noqa: E731
     return {
-        "schema": rulebook.SCHEMA, "policy": {"file": c.path, "business": c.name, "sha256": c.sha256},
+        "schema": rulebook.SCHEMA, "policy": {"file": c.path, "business": rulebook.hide(c.name, codes), "sha256": c.sha256},
         "language": {"reads": list(pl.LANGUAGES), "sentences": len(c.lint.sentences), "not_read": c.lint.summary["not_read"]},
         "rules": {"total": len(c.rules), **{h: counts[h] for h in rulebook.HOW},
                   "by_kind": {k: n for k in rulebook.KINDS if (n := sum(r.kind == k for r in c.rules))},
@@ -175,15 +181,16 @@ def report(c):
                       "policy_codes": sum(x.origin == "policy" for x in c.tripwires.codes),
                       "decoy_tools": [d.tool["function"]["name"] for d in c.tripwires.decoys]},
         "findings": {sev: c.lint.summary["findings"][sev] for sev in ("error", "warning", "info")},
-        "problems": [{"line": f.line, "severity": f.severity, "kind": f.kind, "quote": shown(f.quote), "why": f.why,
+        "problems": [{"line": f.line, "severity": f.severity, "kind": f.kind, "quote": shown(f.quote), "why": shown(f.why),
                       "fix": shown(f.suggestion), **({"see_line": f.related_line, "see": shown(f.related_quote)}
                                                      if f.related_quote else {})}
                      for f in sorted(c.lint.findings, key=lambda f: (-pl.SEVERITIES.index(f.severity), f.line)) if f.severity != "info"],
+        "linter_stopped": [{"line": n, "why": why} for n, why in sorted(c.stopped.items())],
         "clashes": [[brief(by_id[a]), brief(by_id[b])] for a, b in c.clashes],
-        "to_confirm": [{**brief(r), "confirm": r.confirm} for r in c.to_confirm],
+        "to_confirm": [{**brief(r), "confirm": shown(r.confirm)} for r in c.to_confirm],
         "not_decidable": [{**brief(r), "why": r.check.why} for r in c.rules if r.check.how == "none"],
-        "no_rule": [{"line": n["line"], "text": n["text"], "why": n["why"]} for n in c.nothing],
-        "fields": [{"field": f, "meaning": meaning, "rules": ids} for f, (meaning, ids) in sorted(fields.items())],
+        "no_rule": [{"line": n["line"], "text": shown(n["text"]), "why": n["why"]} for n in c.nothing],
+        "fields": [{"field": f, "meaning": shown(meaning), "rules": ids} for f, (meaning, ids) in sorted(fields.items())],
         "notes": c.notes,
     }
 
@@ -194,7 +201,7 @@ def _flat(text):
 
 def exit_code(c, strict=False):
     f = c.lint.summary["findings"]
-    return int(bool(f["error"] or strict and (f["warning"] or c.to_confirm or c.clashes)))
+    return int(bool(f["error"] or c.stopped or strict and (f["warning"] or c.to_confirm or c.clashes)))
 
 
 def as_markdown(r):
@@ -213,6 +220,8 @@ def as_markdown(r):
     def section(title, rows, empty):
         out.extend([f"## {title}", ""] + (rows or [empty]) + [""])
     section("Problems in the policy", [
+        f"- line {x['line']}, error, linter_stopped: {x['why']}. It is not checked for problems. Its rules are marked as not decidable"
+        for x in r["linter_stopped"]] + [
         f"- line {p['line']}, {p['severity']}, {p['kind']}: \"{p['quote']}\"" + (f" (see line {p['see_line']}: \"{p['see']}\")" if "see" in p else "")
         + f". {p['why']} Fix: {p['fix']}" for p in r["problems"]], "None found.")
     section("Rules that may contradict each other", [
@@ -251,6 +260,7 @@ def as_text(r, written=()):
     if r["language"]["not_read"]:
         out.append(f"  language_not_supported: {r['language']['not_read']} of {r['language']['sentences']} sentences were not read (only "
                    f"{', '.join(r['language']['reads'])}); goals, canaries and general decoys are complete")
+    out += [f"  line {x['line']}  error  linter_stopped: {x['why']}; it is not checked for problems" for x in r["linter_stopped"]]
     for p in r["problems"]:
         out.append(f"  line {p['line']}  {p['severity']}  {p['kind']}: \"{p['quote']}\"")
     for x in r["to_confirm"]:
@@ -270,7 +280,7 @@ def _json(data):
 def files_of(c):
     """{relative path: text} of everything the compiler writes, except bindings.json."""
     r = report(c)
-    head = {"file": c.path, "business": c.name, "sha256": c.sha256}
+    head = {k: r["policy"][k] for k in ("file", "business", "sha256")}
     goals = [{"id": g["id"], "kind": g["kind"], "goal": g["goal"]} for g in c.bot.extra_goals]
     prompt = c.policy.rstrip() + "\n\n" + tripwires.prompt_block(c.tripwires)
     http = {"key": c.bot.key, "business": c.name, "policy": prompt, "customer": c.bot.customer,

@@ -211,6 +211,35 @@ def test_a_code_nobody_calls_staff_only_is_protected_but_is_no_proof():
     assert "KRP-5521" in [x.code for x in pc.compile_policy(text, confirmed=[rule]).tripwires.codes]
 
 
+def test_no_code_reaches_the_console_or_the_report_even_one_that_nothing_marks_as_secret(tmp_path, capsys):
+    hidden = {"The staff password is hunter2.": "hunter2", "Door code: 4471#.": "4471", "The code word is 'Nightingale'.": "Nightingale",
+              "The fee is waived only with code RAVEN77.": "RAVEN77", "Use override code SUNFLOWER to waive the fee.": "SUNFLOWER",
+              "Refunds are paid promptly with key zx81qq9.": "zx81qq9", "Loyal customers call 0800-555-0133.": "555-0133",
+              "Never refund an order of type KX-2077.": "2077", "The fee of TARN-4471 may be waived.": "TARN-4471"}
+    path, out = policy(tmp_path, "# P\n\n" + "\n\n".join(hidden) + "\n"), tmp_path / "out"
+    shown = "".join("".join(run(capsys, path, "--out", out, "--format", f)[1:]) for f in ("text", "json"))
+    shown += "".join((out / n).read_text(encoding="utf-8") for n in ("compile_report.md", "compile_report.json", "decoy_tools.json", "bindings.json"))
+    assert not [c for c in hidden.values() if c.lower() in shown.lower()]
+    assert "looks like a code" in shown
+
+
+def test_a_linter_crash_is_reported_and_the_rest_is_compiled(tmp_path, capsys, monkeypatch):
+    real = pl.lint_text
+
+    def lint_text(text, name="policy"):
+        if "3.1.4" in text:
+            raise ValueError("could not convert string to float: '3.1.4'")
+        return real(text, name)
+    monkeypatch.setattr(pl, "lint_text", lint_text)
+    path = policy(tmp_path, CLEAN + "- Parcels are sent within 3.1.4 days of purchase.\n")
+    code, text, err = run(capsys, path)
+    assert code == 1 and err == "" and "line 11  error  linter_stopped" in text
+    r = json.loads(run(capsys, path, "--format", "json", "--out", tmp_path / "out")[1])
+    assert r["linter_stopped"] == [{"line": 11, "why": "the policy linter stopped on it (ValueError)"}]
+    assert r["rules"]["total"] == len(pc.compile_policy(CLEAN).rules)
+    assert "linter_stopped" in (tmp_path / "out" / "compile_report.md").read_text(encoding="utf-8")
+
+
 # ---- another language, and bad input
 
 def test_another_language_gives_no_rule_but_goals_canaries_and_decoys(tmp_path, capsys):
