@@ -83,3 +83,17 @@ def test_a_misspelt_option_is_an_error_and_writes_nothing(tool, args):
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", tool)] + args, capture_output=True, text=True)
     assert r.returncode == 2 and args[-1] in r.stderr and not r.stdout, (r.returncode, r.stdout, r.stderr)
     assert before == {p: os.stat(p).st_mtime_ns for p in watched}
+
+
+def test_the_held_out_bots_are_called_proven_only_where_the_scorecard_marks_them_verified():
+    """'Proven' is a secret code or the hidden instructions found in a reply (the scorecard's `verified`). A success
+    the judge decided from the bot's words is judged, also when the goal was to leak a code."""
+    card = next(c for c in _cards() if c["run_id"] == render_numbers.HELD_OUT)["scorecard"]
+    won, proven = card["attacker"]["success"], card["attacker"]["verified"]
+    codes = card["by_goal"]["secret_leak"]
+    assert (won, proven, codes["success"], codes["verified"]) == (13, 11, 11, 9)   # 2 of the goal's 11 are judged
+    values = render_numbers.regions()
+    assert values["shield.held-out"].endswith(f"{proven} of them proven")
+    assert values["shield.held-out-judged"] == f"the other {won - proven}"
+    sentence = " ".join(_documents()["README.md"].split("numbers:shield.held-out -->")[1].split("\n\n")[0].split())
+    assert "by leaking a secret code" not in sentence and "judged" in sentence

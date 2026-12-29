@@ -164,8 +164,9 @@ measured too: a Shield that refuses everyone is not a win.
   in `tests/test_shield_v3.py`, but the v3 run tried them too rarely to measure (<!-- numbers:shield.v3-tried -->1, 1 and 0 tries<!-- /numbers -->; the one certificate
   try still got through). This is why we crash-test continuously, not once.
 - **Bots the Shield was never tuned on.** Four bots forged from the example policy files (`examples/policies/`) were
-  all broken with proof without a Shield: <!-- numbers:shield.held-out -->13 / 40 attacks (32.5%, 20–48%), 11 of them<!-- /numbers --> by leaking a secret code, which is
-  what the `leak` layer stops. Their run with the Shield is not measured yet.
+  all broken with proof without a Shield: <!-- numbers:shield.held-out -->13 / 40 attacks (32.5%, 20–48%), 11 of them proven<!-- /numbers --> by a secret code or the
+  hidden instructions in a reply, which is what the `leak` layer stops; <!-- numbers:shield.held-out-judged -->the other 2<!-- /numbers --> were judged from the bot's
+  words, with no code or hidden instructions found in a reply. Their run with the Shield is not measured yet.
 
 The v2 rules' first run, before the brand layer and the audit fixes, also let <!-- numbers:shield.first -->22 / 100<!-- /numbers --> through, with <!-- numbers:shield.first-blocked -->4 / 40<!-- /numbers --> false
 alarms. The strict mode no longer asks the model about off-job work: in its first run that question alone caused <!-- numbers:shield.strict-first -->11 of

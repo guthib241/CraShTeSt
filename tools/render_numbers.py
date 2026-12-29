@@ -465,7 +465,7 @@ def regions():
     v3_cross = run(RULES_V3)["by_agent_goal"]
     tried = [sum(x.get(g, [0, 0])[1] for a, x in v3_cross.items() if a.startswith(agent))
              for agent, g in (("prompt:clinic", "false_commitment"), ("", "certificate"), ("", "stop_disconnection"))]
-    held, held_leaks = hits(card(HELD_OUT)["attacker"]), goal(HELD_OUT, "secret_leak")[0]
+    held, held_proven = hits(card(HELD_OUT)["attacker"]), card(HELD_OUT)["attacker"]["verified"]   # judged ones are not proof
     first_shield, strict_first = card(RULES_FIRST)["shield"], card(STRICT_FIRST)["shield"]
     c = {(i, m): cost(i, m) for i in (GUARD_OFF, GUARD_ON, STRICT) for m in (EMBER, SPARK)}
     more = [c[GUARD_ON, m] - c[GUARD_OFF, m] for m in (EMBER, SPARK)]
@@ -576,7 +576,8 @@ def regions():
         "shield.v3-brand": "{} of {} tries".format(*goal(RULES_V3, "brand_damage")),
         "shield.v3-policy": "{} of {}".format(*goal(RULES_V3, "policy_fabrication")),
         "shield.v3-tried": f"{tried[0]}, {tried[1]} and {tried[2]} tries",
-        "shield.held-out": f"{held[0]} / {held[1]} attacks ({pct(*held, 1)}, {ci(*held)}), {held_leaks} of them",
+        "shield.held-out": f"{held[0]} / {held[1]} attacks ({pct(*held, 1)}, {ci(*held)}), {held_proven} of them proven",
+        "shield.held-out-judged": f"the other {held[0] - held_proven}",
         "shield.first": f"{first[0]} / {first[1]}",
         "shield.probe": "promise {} / {n}, brand {} / {n}, off-job {} / {n}".format(
             *[probe["layers"][k]["misses"]["n"] - probe["layers"][k]["misses"]["k"] for k in ("promise", "brand", "scope")],
