@@ -318,7 +318,8 @@ def test_a_rule_that_depends_on_a_date_is_not_decided(sentence):
 @pytest.mark.parametrize("sentence", ["Refunds are made within 3.1.4 days of purchase.", "Refunds up to EUR 1.2.3 are allowed.",
                                       "Clause 3.2.1 percent of the price is refunded.", "Refunds before 12.03.2026 days are refused."])
 def test_a_number_that_is_none_does_not_stop_the_compiler(sentence):
-    found = rules("Never refund a gift card.", sentence)
+    found, nothing = rb.read_rules(f"# Policy\n\nNever refund a gift card.\n\n{sentence}\n")
+    assert [n["why"] for n in nothing] == [r for r in (rb._unread(sentence),) if len(found) == 1] or "linter" in nothing[0]["why"]
     assert [r.objects for r in found if r.check.how == "data"] == [["gift_card"]]
 
 

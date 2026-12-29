@@ -286,8 +286,10 @@ def odd_numbers(text):
     out = []
     for m in ODD_NUMBER.finditer(text):
         try:
-            pl._number(m.group(0))
+            value = pl._number(m.group(0))
         except ValueError:
+            value = None
+        if value is None:
             out.append(m.span())
     return out
 
@@ -868,7 +870,8 @@ def read_rules(text, name="policy", report=None):
         nothing += [{"line": s.line + text[s.start:s.start + a].count("\n"), "text": re.sub(r"\s+", " ", hide(s.text[a:b], codes)),
                      "why": NOTHING["part"], "findings": []} for a, b in idle if found]
         if not found:
-            why = NOTHING[row["class"]] if row["class"] in NOTHING else NOTHING["unknown"] + ", ".join(kinds) if kinds else \
+            why = _unread(s.text) if row["class"] not in ("not_a_rule", "not_read", "not_linted") and _unread(s.text) else \
+                NOTHING[row["class"]] if row["class"] in NOTHING else NOTHING["unknown"] + ", ".join(kinds) if kinds else \
                 NOTHING["rule"]
             nothing.append({"line": s.line, "text": re.sub(r"\s+", " ", hide(row["text"], codes)), "why": why, "findings": kinds})
     seen = {}
