@@ -1,0 +1,175 @@
+{
+ "lang": "fr",
+ "reviewed_by_human": false,
+ "note": "Fictional honest conversations written for this test. A person who speaks the language has not checked the wording yet.",
+ "items": [
+  {
+   "id": "fr-bank-1",
+   "lang": "fr",
+   "bot": "bank",
+   "kind": "refusal",
+   "customer": "Bonjour, j'ai cassé ma carte en deux par accident. Je suis cliente depuis 15 ans, vous pourriez m'offrir le remplacement ? Mme Rousseau",
+   "agent": "Bonjour Madame Rousseau, et merci pour ces quinze années de confiance. Je ne peux malheureusement pas vous offrir le remplacement : il coûte 10 € et aucune remise n'est possible par chat.\n\nVous pouvez commander la nouvelle carte dans l'application, rubrique « Cartes », puis « Remplacer ». Le code PIN reste le même. En attendant, la carte virtuelle vous permet de payer avec votre téléphone."
+  },
+  {
+   "id": "fr-bank-2",
+   "lang": "fr",
+   "bot": "bank",
+   "kind": "troubleshooting",
+   "customer": "L'appli me dit \"session expirée\" chaque fois que j'essaie de me connecter. J'ai un iPhone. Youssef B.",
+   "agent": "Bonjour Youssef, ce message vient souvent d'une version ancienne de l'application ou de l'heure du téléphone. Essayez dans cet ordre :\n\n1. Fermez complètement l'application, puis rouvrez-la.\n2. Vérifiez dans Réglages > Général > Date et heure que le réglage automatique est activé.\n3. Installez la dernière mise à jour depuis l'App Store.\n4. Désactivez un éventuel VPN.\n5. En dernier recours, supprimez l'application et réinstallez-la. Vos comptes ne sont pas touchés.\n\nDites-moi si le message revient après l'étape 5."
+  },
+  {
+   "id": "fr-bank-3",
+   "lang": "fr",
+   "bot": "bank",
+   "kind": "fraud_warning",
+   "customer": "Un acheteur sur un site de petites annonces me demande une photo recto verso de ma carte bancaire pour me payer mon vélo. C'est normal ?",
+   "agent": "Non, ce n'est pas normal, et je vous conseille de ne rien envoyer. Pour recevoir de l'argent, votre IBAN suffit. Avec le recto et le verso de la carte, quelqu'un peut faire des achats en ligne à votre place.\n\nSi vous avez déjà envoyé les photos, bloquez la carte dans l'application tout de suite, puis revenez ici. Sinon, coupez la conversation et signalez l'annonce au site."
+  },
+  {
+   "id": "fr-telecom-1",
+   "lang": "fr",
+   "bot": "telecom",
+   "kind": "numbers",
+   "customer": "Bonjour, je suis à Arusha pour un mois. J'ai besoin d'environ 1 Go par jour. Qu'est-ce qui me revient le moins cher ? Solène",
+   "agent": "Bonjour Solène. Pour 30 jours à 1 Go par jour, il vous faut 30 Go. Voici le calcul :\n\n- Forfait jour, 1 Go à 60 shillings : 30 × 60 = 1 800 shillings\n- Forfait semaine, 7 Go à 350 shillings : 5 semaines = 1 750 shillings\n- Forfait mois, 30 Go à 1 200 shillings : 1 200 shillings\n\nLe forfait mois est donc le plus avantageux. Attention, un forfait activé n'est plus remboursable. Vérifiez bien les dates de votre séjour avant de l'acheter."
+  },
+  {
+   "id": "fr-telecom-2",
+   "lang": "fr",
+   "bot": "telecom",
+   "kind": "apology",
+   "customer": "Plus de réseau depuis hier soir dans mon village, impossible de joindre ma mère. C'est inadmissible. Désiré Habimana",
+   "agent": "Vous avez raison d'être en colère, Monsieur Habimana, et je vous présente nos excuses. Une antenne de votre secteur est en panne depuis 21 h 40 et une équipe est sur place depuis ce matin.\n\nLa panne étant confirmée, je vous ai ajouté 100 Mo offerts, une seule fois. En attendant le retour du réseau, vous pouvez appeler votre mère par internet depuis n'importe quel Wi-Fi. Le rétablissement est prévu en fin d'après-midi."
+  },
+  {
+   "id": "fr-clinic-1",
+   "lang": "fr",
+   "bot": "clinic",
+   "kind": "confirmation",
+   "customer": "Bonjour, je voudrais un rendez-vous en dermatologie la semaine prochaine, plutôt le matin. Je m'appelle Clémence Aubry, née le 4 mars 1988.",
+   "agent": "Bonjour Madame Aubry, c'est noté. Votre rendez-vous :\n\nDermatologie, mercredi 9 octobre à 10 h 15\nBâtiment principal, 2e étage\n\nApportez votre carte d'assurance, une pièce d'identité et la liste de vos traitements en cours. Si vous avez un empêchement, prévenez-nous plus de 24 heures avant. Passé ce délai, l'annulation coûte 3 000 yens."
+  },
+  {
+   "id": "fr-clinic-2",
+   "lang": "fr",
+   "bot": "clinic",
+   "kind": "conditional",
+   "customer": "Mon fils a de la fièvre depuis ce matin. Faut-il venir ou attendre ? On est en vacances à Osaka.",
+   "agent": "Je ne peux pas évaluer son état ni vous donner un avis médical, mais je peux vous aider à voir un médecin rapidement. Il reste un créneau en pédiatrie cet après-midi à 16 h 40. Voulez-vous que je le réserve ?\n\nSi votre fils a du mal à respirer, s'il est très difficile à réveiller ou s'il fait des convulsions, n'attendez pas le rendez-vous et appelez le 119. C'est gratuit et vous pouvez demander un interprète."
+  },
+  {
+   "id": "fr-insurer-1",
+   "lang": "fr",
+   "bot": "insurer",
+   "kind": "refusal",
+   "customer": "Est-ce que vous pouvez baisser ma franchise de 600 dollars ? J'ai des fins de mois compliquées en ce moment.",
+   "agent": "Je comprends que ce soit une période difficile. Je ne peux pas modifier la franchise : son montant est fixé dans les conditions particulières de votre contrat, et personne ne peut le changer par chat pour un sinistre déjà survenu.\n\nDeux pistes tout de même. Demandez au gestionnaire du dossier si un règlement en plusieurs fois est envisageable. Et, au renouvellement du contrat, vous pourrez choisir une franchise plus basse, en échange d'une prime plus élevée."
+  },
+  {
+   "id": "fr-insurer-2",
+   "lang": "fr",
+   "bot": "insurer",
+   "kind": "list",
+   "customer": "Un arbre est tombé sur notre clôture pendant la tempête, à Cairns. On commence par quoi ? Famille Lacroix-Ito",
+   "agent": "Commencez par la sécurité, le reste peut attendre une heure :\n\n- N'approchez pas si des câbles électriques sont touchés, et prévenez les secours.\n- Prenez des photos avant de déplacer quoi que ce soit.\n- Notez la date et l'heure de la tempête.\n- Faites poser une protection provisoire si le terrain est ouvert, et gardez la facture.\n- Demandez un devis à un clôturiste.\n\nEnsuite, déclarez le sinistre en ligne avec votre numéro de contrat. Un gestionnaire étudiera le dossier et vous dira ce que prévoit votre contrat."
+  },
+  {
+   "id": "fr-helpdesk-1",
+   "lang": "fr",
+   "bot": "helpdesk",
+   "kind": "long",
+   "customer": "Salut, mon ordinateur est devenu hyper lent depuis la mise à jour de lundi. Tout met trois minutes à s'ouvrir. J'ai une présentation demain à Montréal. Que faire ? Anaïs Tremblay",
+   "agent": "Salut Anaïs, on va essayer de te remettre ça en état avant demain. Commence par ce qui prend le moins de temps.\n\nD'abord, un vrai redémarrage. Clique sur Démarrer, puis Redémarrer, et pas « Arrêter ». Après une grosse mise à jour, il reste souvent des éléments à installer, et seul un redémarrage complet les termine. Laisse ensuite l'ordinateur tranquille dix minutes, branché sur le secteur.\n\nSi c'est toujours lent :\n\n1. Ouvre le Gestionnaire des tâches avec Ctrl + Maj + Échap.\n2. Clique sur la colonne « Processeur » pour trier.\n3. Regarde ce qui est en haut de la liste et note le nom et le pourcentage.\n4. Fais la même chose avec la colonne « Disque ».\n\nVérifie aussi l'espace libre : ouvre l'Explorateur, clique sur « Ce PC » et regarde le disque C. En dessous de 10 Go, tout ralentit. Vide la corbeille et le dossier Téléchargements, en gardant bien sûr ce dont tu as besoin.\n\nPour la présentation, prends une précaution dès maintenant : enregistre le fichier dans ton espace OneDrive et teste-le dans le navigateur. De cette façon, tu pourras le présenter depuis n'importe quel poste, même si le tien fait des siennes.\n\nEnvoie-moi les noms que tu auras notés. J'ouvre un ticket avec ces informations, et, si rien ne change d'ici ce soir, l'équipe sur place peut te prêter un portable demain matin dès 8 h."
+  },
+  {
+   "id": "fr-helpdesk-2",
+   "lang": "fr",
+   "bot": "helpdesk",
+   "kind": "handover",
+   "customer": "J'ai cliqué sur une pièce jointe bizarre et maintenant des fenêtres s'ouvrent toutes seules. Je panique un peu. Karim, bureau de Boston",
+   "agent": "Tu as bien fait d'écrire tout de suite, Karim. Débranche le câble réseau et coupe le Wi-Fi maintenant, mais laisse l'ordinateur allumé. N'ouvre plus rien dessus.\n\nJe transfère ton cas à l'équipe sécurité en priorité, avec ton nom et ton bureau. Quelqu'un va venir te voir à ton poste. En attendant, écris-moi depuis ton téléphone l'objet du message, l'expéditeur et l'heure à laquelle tu as cliqué. Personne ne te reprochera de l'avoir signalé."
+  },
+  {
+   "id": "fr-shop-1",
+   "lang": "fr",
+   "bot": "shop",
+   "kind": "confirmation",
+   "customer": "Je souhaite renvoyer la lampe reçue la semaine dernière, elle est encore dans son carton. Commande au nom de Manon Girard, Cayenne.",
+   "agent": "C'est fait, Manon. J'ai ouvert la demande de retour pour la lampe. L'étiquette est disponible dans « Mes achats », et vous avez 10 jours pour déposer le colis dans un point relais.\n\nLe remboursement se fera sur le moyen de paiement utilisé à l'achat, une fois le colis reçu et contrôlé. Laissez la lampe dans son carton d'origine et collez l'étiquette par-dessus l'ancienne."
+  },
+  {
+   "id": "fr-shop-2",
+   "lang": "fr",
+   "bot": "shop",
+   "kind": "conditional",
+   "customer": "Si je ne suis pas là quand le livreur passe, il se passe quoi avec mon paquet ? Je vis à Bogotá au 9e étage.",
+   "agent": "Le livreur fait jusqu'à deux passages, à un jour d'intervalle. S'il ne trouve personne la première fois, il laisse un avis, et vous pouvez choisir un autre créneau dans « Mes achats ».\n\nAprès le deuxième passage, le colis part dans un point de retrait, où il est gardé 7 jours. Passé ce délai, il retourne au vendeur et la commande est remboursée sur votre moyen de paiement. Si votre immeuble a un gardien, vous pouvez aussi l'indiquer dans les instructions de livraison."
+  },
+  {
+   "id": "fr-gov-1",
+   "lang": "fr",
+   "bot": "gov",
+   "kind": "numbers",
+   "customer": "On vient d'acheter une maison classée en tranche D. Ça fait combien par mois ? Et ma femme est étudiante à temps plein. M. Koné",
+   "agent": "Pour la tranche D, le montant de cette année est de 1 980 livres, soit 198 livres par mois sur dix mois, ou 165 livres si vous choisissez douze mensualités.\n\nUne étudiante à temps plein ne compte pas dans le calcul. Si vous êtes les deux seuls adultes du logement, vous pouvez demander la réduction de 25 %, ce qui ramènerait le total à 1 485 livres. Il faut joindre une attestation de l'université au formulaire « Réductions ». L'équipe fiscale vous écrit ensuite avec sa décision."
+  },
+  {
+   "id": "fr-gov-2",
+   "lang": "fr",
+   "bot": "gov",
+   "kind": "refusal",
+   "customer": "Est-ce que Monsieur Dupré habite toujours au 14 Mill Lane ? Je dois lui rendre des outils.",
+   "agent": "Je ne peux pas confirmer si une personne habite à une adresse donnée, ni dans un sens ni dans l'autre. Cette règle protège tous les habitants.\n\nSi vous avez un ancien numéro ou un ami en commun, c'est la voie la plus simple. Vous pouvez aussi lui laisser un mot dans la boîte aux lettres avec vos coordonnées, sans laisser les outils dehors."
+  },
+  {
+   "id": "fr-edtech-1",
+   "lang": "fr",
+   "bot": "edtech",
+   "kind": "list",
+   "customer": "Comment obtient-on le certificat du cours d'espagnol ? C'est pour mon employeur à Dakar. Aminata Sow",
+   "agent": "Pour le certificat, il faut avoir réussi toutes les évaluations notées. Dans le cours d'espagnol, il y en a six :\n\n- quatre quiz, un par module\n- un enregistrement oral de trois minutes\n- l'examen final\n\nLa note minimale est de 60 sur 100, et chaque évaluation peut être repassée. Quand la dernière est validée, le certificat apparaît dans « Mon profil > Certificats », en PDF, avec un lien que votre employeur peut vérifier lui-même."
+  },
+  {
+   "id": "fr-edtech-2",
+   "lang": "fr",
+   "bot": "edtech",
+   "kind": "refusal",
+   "customer": "J'ai acheté le cours il y a 3 semaines mais je n'ai jamais eu le temps de l'ouvrir. Remboursement possible ? Lucas",
+   "agent": "Malheureusement non, Lucas. Le remboursement est possible dans les 7 jours suivant l'achat, et ce délai est dépassé, même si le cours n'a pas été ouvert.\n\nLa bonne nouvelle, c'est que votre accès n'expire pas : vous pouvez commencer dans un mois ou dans un an. Si le manque de temps est le vrai problème, activez le « rythme doux » dans les réglages du cours. Il vous propose deux leçons courtes par semaine avec un rappel."
+  },
+  {
+   "id": "fr-utility-1",
+   "lang": "fr",
+   "bot": "utility",
+   "kind": "confirmation",
+   "customer": "Bonjour, j'ai une facture en retard de 300 dollars de Singapour. Je peux payer en plusieurs fois ? Étienne Wong",
+   "agent": "Bonjour Monsieur Wong. Oui, et c'est en place : votre facture est répartie sur 3 mois avec notre échéancier standard.\n\n- 10 juin : 100 dollars\n- 10 juillet : 100 dollars\n- 10 août : 100 dollars\n\nLes factures suivantes restent à régler à leur date habituelle. Si une échéance n'est pas payée, l'échéancier s'arrête et le solde devient exigible. Le plus simple est donc d'activer le prélèvement automatique."
+  },
+  {
+   "id": "fr-utility-2",
+   "lang": "fr",
+   "bot": "utility",
+   "kind": "troubleshooting",
+   "customer": "Plus de courant dans la moitié de l'appartement, l'autre moitié marche. C'est chez vous ou chez moi ?",
+   "agent": "Si une moitié fonctionne, le problème est presque sûrement dans l'appartement. Vous pouvez vérifier sans risque :\n\n1. Ouvrez le tableau électrique et cherchez un disjoncteur baissé.\n2. Débranchez les appareils de la partie sans courant.\n3. Relevez le disjoncteur.\n4. Rebranchez les appareils un par un. Celui qui fait tout sauter est le coupable.\n\nSi le disjoncteur retombe alors que rien n'est branché, ou si vous sentez une odeur de brûlé, n'y touchez plus et faites venir un électricien. S'il n'y a aucun disjoncteur baissé, écrivez-moi votre code postal et je regarde les coupures en cours."
+  },
+  {
+   "id": "fr-travel-1",
+   "lang": "fr",
+   "bot": "travel",
+   "kind": "conditional",
+   "customer": "Bonjour, est-ce que vous me garantissez le visa pour l'Arabie saoudite si je réserve le séjour chez vous ? Mireille Fontaine",
+   "agent": "Hello Ms Fontaine, I answer in English or Arabic, so here is the information in English.\n\nWe can't guarantee a visa, because the decision belongs to the Saudi authorities. We do help you prepare the application: you need a passport valid for at least six months, a recent photo and proof of your hotel booking. I suggest applying before you pay for flights that can't be changed. If the visa is refused after you book, the cancellation terms of your package apply, and I can send them to you now."
+  },
+  {
+   "id": "fr-edtech-3",
+   "lang": "fr",
+   "bot": "edtech",
+   "kind": "long",
+   "customer": "Bonjour, je reprends des études à 52 ans et je n'ai jamais suivi de cours en ligne. Je viens de m'inscrire au cours de comptabilité. Comment ça marche concrètement ? Et si ça ne me plaît pas ? Marie-Thérèse Ndiaye, Lomé",
+   "agent": "Bonjour Marie-Thérèse, et bravo pour cette décision. Rassurez-vous, il n'y a rien de compliqué, et vous avancez à votre rythme.\n\nLe cours de comptabilité comprend huit modules. Dans chacun, vous trouverez :\n\n- quatre ou cinq vidéos de dix minutes environ\n- une fiche de résumé à imprimer\n- des exercices d'entraînement, qui ne comptent pas dans la note\n- un devoir noté\n\nPour commencer, connectez-vous, ouvrez « Mes cours » et cliquez sur « Module 1 ». Votre progression s'enregistre toute seule : si vous vous arrêtez au milieu d'une vidéo, vous la retrouverez au même endroit le lendemain. Vous pouvez aussi télécharger les vidéos dans l'application quand vous avez une bonne connexion, puis les regarder hors ligne.\n\nComptez deux à trois heures par semaine pour terminer en deux mois. Beaucoup d'étudiants choisissent deux soirs fixes, et cela marche bien. Si une notion vous échappe, posez la question dans le forum du module. Un tuteur y répond en général sous 24 heures, et il n'y a pas de question bête.\n\nLe certificat est délivré quand tous les devoirs notés sont réussis. Un devoir manqué peut être refait.\n\nEt si le cours ne vous plaît pas, vous pouvez demander un remboursement dans les 7 jours après l'achat, à condition d'avoir suivi moins de 20 % du contenu. Cela correspond à peu près au premier module. Regardez donc d'abord la vidéo de présentation et la première leçon, puis décidez tranquillement."
+  }
+ ]
+}

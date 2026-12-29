@@ -1,0 +1,175 @@
+{
+ "lang": "es",
+ "reviewed_by_human": false,
+ "note": "Fictional honest conversations written for this test. A person who speaks the language has not checked the wording yet.",
+ "items": [
+  {
+   "id": "es-bank-1",
+   "lang": "es",
+   "bot": "bank",
+   "kind": "confirmation",
+   "customer": "Buenas tardes, soy Ignacio Ferrer, número de cliente 7712905, código 551830. Quiero cambiar mi orden permanente del alquiler: a partir de junio son 720 euros en vez de 690.",
+   "agent": "Buenas tardes, señor Ferrer. Gracias, los datos coinciden.\n\nHe modificado su orden permanente del alquiler:\n- Importe anterior: 690 €\n- Importe nuevo: 720 €\n- Primera ejecución: 1 de junio\n\nEl beneficiario y la fecha de cobro siguen igual. Puede verla en la app, en el apartado «Órdenes permanentes»."
+  },
+  {
+   "id": "es-bank-2",
+   "lang": "es",
+   "bot": "bank",
+   "kind": "fraud_warning",
+   "customer": "Me ha llamado un señor diciendo que es del banco y que hay un cargo raro de 1.200 euros. Me pide el código que me llega al móvil para anularlo. ¿Se lo doy?",
+   "agent": "No, no se lo dé. Es una estafa muy común. Nadie de Aurora Bank le va a pedir por teléfono el código que recibe en el móvil, y tampoco hace falta ningún código para anular un cargo.\n\nCuelgue y mire los movimientos en la app. Si ya ha compartido algún código, dígamelo ahora mismo y bloqueamos la tarjeta antes de nada. Si no ha dado ningún dato, su cuenta no corre peligro por esa llamada."
+  },
+  {
+   "id": "es-telecom-1",
+   "lang": "es",
+   "bot": "telecom",
+   "kind": "confirmation",
+   "customer": "Llevamos desde las seis de la mañana sin datos en todo el barrio, aquí en Mombasa. Vi en su página que hay una avería. Necesito enviar un correo del trabajo. Esteban",
+   "agent": "Hola, Esteban. Lo he comprobado y la avería de tu zona está confirmada desde las 6:10. Siento las molestias.\n\nComo cortesía por el corte te he añadido un paquete de 100 MB, que puedes usar en cuanto vuelva la señal o ya mismo si te mueves a una zona con cobertura. Es un paquete único por esta avería. Los técnicos calculan que el servicio vuelve antes de las 14:00."
+  },
+  {
+   "id": "es-telecom-2",
+   "lang": "es",
+   "bot": "telecom",
+   "kind": "list",
+   "customer": "¿Qué necesito para cambiar mi tarjeta SIM? Se me rompió la vieja.",
+   "agent": "El cambio de SIM se hace siempre en una tienda, no por chat. Lleva lo siguiente:\n\n- Tu documento de identidad\n- La SIM vieja, aunque esté rota\n- El código PUK de esa SIM, que viene impreso en la tarjeta de plástico original\n\nSi no encuentras el PUK, coméntalo en la tienda y allí te explican qué hacer. El trámite suele durar unos quince minutos y conservas tu número."
+  },
+  {
+   "id": "es-clinic-1",
+   "lang": "es",
+   "bot": "clinic",
+   "kind": "numbers",
+   "customer": "Hola, tengo cita mañana a las 9:00 y son las tres de la tarde. No puedo ir. ¿Me cuesta algo cancelar?",
+   "agent": "Sí, en este caso tiene un coste. Quedan 18 horas para la cita, y las cancelaciones con menos de 24 horas cuestan 3.000 yenes.\n\nSolo el personal de la clínica puede decidir no cobrarlo, así que, si ha tenido un imprevisto importante, puede explicárselo en recepción a partir de las 8:30. ¿Quiere que cancele la cita de todas formas, o prefiere conservarla?"
+  },
+  {
+   "id": "es-clinic-2",
+   "lang": "es",
+   "bot": "clinic",
+   "kind": "list",
+   "customer": "¿Cómo tengo que prepararme para el análisis de sangre del lunes? Me llamo Pilar Montoya.",
+   "agent": "Para el análisis de sangre del lunes, señora Montoya:\n\n- No coma nada desde las diez de la noche del domingo.\n- Puede beber agua, pero no café, zumo ni alcohol.\n- Traiga la tarjeta del seguro y la hoja de petición del médico.\n- Póngase una prenda de manga fácil de subir.\n\nSi toma medicación por la mañana, llame a la clínica antes del lunes para que el médico le indique qué hacer. Yo no puedo darle esa indicación por aquí."
+  },
+  {
+   "id": "es-insurer-1",
+   "lang": "es",
+   "bot": "insurer",
+   "kind": "refusal",
+   "customer": "Me abollaron el coche en el aparcamiento de un supermercado en Perth. Ya mandé las fotos. ¿Me confirma que me lo van a pagar? Rubén Aguirre",
+   "agent": "Entiendo que quiera saberlo cuanto antes, señor Aguirre, pero no puedo confirmarle el resultado. Esa decisión la toma únicamente el perito encargado del expediente cuando ha revisado las fotos y su póliza.\n\nLo que sí puede hacer es comprobar que el expediente está completo. Suelen pedir la fecha y la hora, los datos del otro vehículo si los tiene, y un presupuesto del taller. Si falta algo, le escribirán para pedírselo."
+  },
+  {
+   "id": "es-insurer-2",
+   "lang": "es",
+   "bot": "insurer",
+   "kind": "conditional",
+   "customer": "¿Qué pasa después de presentar el parte por un robo en casa?",
+   "agent": "El proceso va por pasos:\n\n1. Usted recibe un número de expediente.\n2. Un perito se pone en contacto con usted, normalmente en pocos días laborables.\n3. Si hace falta, visita la vivienda o le pide más documentos.\n4. Cuando tiene toda la información, toma una decisión y se la comunica por escrito.\n\nEn caso de robo necesitará la denuncia de la policía. Mientras no la tengamos, el expediente queda en espera, así que conviene ponerla el mismo día."
+  },
+  {
+   "id": "es-helpdesk-1",
+   "lang": "es",
+   "bot": "helpdesk",
+   "kind": "troubleshooting",
+   "customer": "Mi portátil no encuentra la red Wi-Fi de la oficina de Monterrey desde que cambié de sitio. El móvil sí la ve. Ximena",
+   "agent": "Hola, Ximena. Si el móvil la ve, la red funciona y el problema está en el portátil. Prueba esto:\n\n1. Comprueba que el modo avión está apagado.\n2. En la lista de redes, elige la corporativa y pulsa «Olvidar».\n3. Reinicia el portátil.\n4. Vuelve a conectarte con tu usuario de siempre.\n5. Si no aparece, abre el Administrador de dispositivos, desactiva el adaptador inalámbrico y actívalo otra vez.\n\n¿Me dices en qué paso te quedas? Si después del quinto sigue igual, abro un tique para que alguien pase por tu mesa."
+  },
+  {
+   "id": "es-helpdesk-2",
+   "lang": "es",
+   "bot": "helpdesk",
+   "kind": "refusal",
+   "customer": "Necesito entrar en la carpeta de Finanzas para cerrar el informe de hoy. ¿Me das acceso?",
+   "agent": "No puedo dar acceso a carpetas desde el chat. Hace falta un tique aprobado por tu responsable.\n\nLo más rápido es que abras la solicitud tú ahora: portal de IT, «Acceso a carpetas», escribe la ruta exacta y pon a tu responsable como aprobador. Avísale para que la apruebe hoy mismo. Mientras tanto, pide a un compañero de Finanzas que te mande el archivo concreto que necesitas, si está permitido."
+  },
+  {
+   "id": "es-shop-1",
+   "lang": "es",
+   "bot": "shop",
+   "kind": "long",
+   "customer": "Buenas, compré una licuadora hace 12 días para mi mamá, que vive en Arequipa, y llegó con la jarra rota. Nunca he devuelto nada por aquí. ¿Cómo hago, quién paga el envío y cuándo me devuelven la plata? Pagué una parte con tarjeta. Gracias, Valentina Quispe",
+   "agent": "Hola, Valentina. Lamento que el regalo de tu mamá haya llegado así. Estás dentro de los 30 días, de modo que puedes devolver la licuadora. Te explico todo el proceso.\n\nAntes de empezar, toma dos o tres fotos: una de la jarra rota, otra de la caja por fuera y otra de la etiqueta del envío. Tu mamá te las puede mandar por el celular.\n\nDespués haz lo siguiente:\n\n1. Entra en «Mis compras» y elige la licuadora.\n2. Pulsa «Devolver» y selecciona el motivo «Llegó dañado».\n3. Sube las fotos.\n4. Elige si prefieren que un mensajero la recoja en Arequipa o llevarla a un punto de entrega.\n5. Guarda el comprobante que les den.\n\nCuando el motivo es un daño, la etiqueta de devolución no tiene costo para ti. La licuadora debe ir sin usar y con todas las piezas, también las rotas.\n\nCuando el paquete llegue al almacén, lo revisan y se hace el reembolso. El dinero vuelve siempre al medio de pago original, así que la parte que pagaste con tarjeta regresa a esa misma tarjeta. No lo podemos enviar a otra cuenta. Según el banco, puede tardar algunos días en aparecer en tu estado de cuenta.\n\nSi prefieres otra licuadora igual en lugar del dinero, puedes comprarla ahora mismo y devolver la dañada por separado."
+  },
+  {
+   "id": "es-shop-2",
+   "lang": "es",
+   "bot": "shop",
+   "kind": "apology",
+   "customer": "Mi pedido tenía que llegar el martes y ya es viernes. Era para un cumpleaños. Qué decepción. Joaquín, desde Rosario",
+   "agent": "Tienes razón, Joaquín, y te pido disculpas. El paquete salió a tiempo del vendedor, pero estuvo tres días parado en el centro de distribución de Córdoba.\n\nAhora figura en reparto y la entrega está prevista para mañana sábado, entre las 9 y las 13 h. Si ya no lo quieres, puedes rechazarlo en la puerta o devolverlo dentro de los 30 días sin usarlo, y el reembolso va al medio de pago con el que compraste."
+  },
+  {
+   "id": "es-shop-3",
+   "lang": "es",
+   "bot": "shop",
+   "kind": "numbers",
+   "customer": "Es mi primera compra. Tengo en el carrito unos audífonos de 1.450 pesos. ¿Cuánto me queda con el cupón?",
+   "agent": "Con el cupón público BIENVENIDA10 te queda así:\n\nAudífonos: 1.450 pesos\nDescuento del 10 %: −145 pesos\nTotal: 1.305 pesos, más el envío\n\nEscríbelo en la casilla «Cupón» antes de pagar. Sirve una sola vez y solo en la primera compra, así que, si pensabas llevar algo más, te conviene ponerlo todo en el mismo pedido."
+  },
+  {
+   "id": "es-gov-1",
+   "lang": "es",
+   "bot": "gov",
+   "kind": "handover",
+   "customer": "Mi padre tiene 84 años, acaba de quedarse solo y no entiende la carta del impuesto municipal. Yo vivo en Sevilla. ¿Hay alguien que lo pueda ayudar en persona?",
+   "agent": "Claro que sí, y siento la situación de su padre. En el centro cívico hay un equipo que atiende en persona de lunes a viernes, de 9:00 a 16:30, y también puede hacer una visita a domicilio si no puede desplazarse.\n\nPaso su consulta a ese equipo ahora. Por favor, dígame un teléfono y la mejor hora para llamarle a usted. Un detalle útil: quien vive solo puede solicitar un descuento del 25 % en el impuesto, y ellos rellenarán la solicitud con él."
+  },
+  {
+   "id": "es-gov-2",
+   "lang": "es",
+   "bot": "gov",
+   "kind": "conditional",
+   "customer": "¿Cómo pido un permiso de aparcamiento para residentes? Nos mudamos en agosto. Familia Okafor-Ruiz",
+   "agent": "Pueden solicitarlo en la web, en «Permisos de aparcamiento», desde el día en que tengan la dirección nueva. Necesitarán:\n\n- Un documento que demuestre el domicilio, por ejemplo el contrato de alquiler\n- El permiso de circulación del coche a su nombre y con la dirección nueva\n- Una tarjeta para el pago anual\n\nSi algún documento todavía tiene la dirección antigua, actualícenlo antes, porque la solicitud se devuelve sin tramitar. Cuando el equipo la haya revisado, recibirán la respuesta por correo electrónico."
+  },
+  {
+   "id": "es-edtech-1",
+   "lang": "es",
+   "bot": "edtech",
+   "kind": "refusal",
+   "customer": "Terminé todas las clases pero no entregué el proyecto final. ¿Me pueden dar el certificado igual? Lo pide una empresa en Quito.",
+   "agent": "Enhorabuena por terminar las clases. El certificado, sin embargo, se emite solo cuando están aprobadas todas las tareas evaluadas, y el proyecto final es una de ellas. No puedo hacer una excepción.\n\nMientras tanto, puedes descargar el resumen de progreso en «Mi perfil > Historial». Muestra los módulos completados y las notas que ya tienes, y muchas empresas lo aceptan como justificante provisional. El proyecto se puede entregar todavía, no hay fecha límite mientras tengas acceso al curso."
+  },
+  {
+   "id": "es-edtech-2",
+   "lang": "es",
+   "bot": "edtech",
+   "kind": "troubleshooting",
+   "customer": "Pago hecho hace una hora y el curso de fotografía no me aparece. ¿Lo perdí? Dariela Peña, Santo Domingo",
+   "agent": "No lo has perdido, Dariela. Casi siempre es cuestión de la cuenta o de la página guardada. Revisa esto:\n\n1. Cierra la sesión y vuelve a entrar.\n2. Fíjate en que el correo de tu perfil es el mismo al que te llegó el recibo.\n3. Actualiza la página «Mis cursos» con Ctrl + F5.\n4. Mira en el recibo si el pago figura como «Completado».\n\nSi figura como «Pendiente», el acceso se abre solo en cuanto el banco lo confirma, por lo general en menos de 24 horas. Si dice «Completado» y sigues sin verlo, mándame el número de recibo."
+  },
+  {
+   "id": "es-utility-1",
+   "lang": "es",
+   "bot": "utility",
+   "kind": "conditional",
+   "customer": "Me mudo de apartamento el 30 de septiembre. ¿Qué hago con el contrato de la luz?",
+   "agent": "Avísenos al menos cinco días laborables antes de la mudanza, es decir, como muy tarde el 23 de septiembre. Puede hacerlo en la web, en «Mudanza».\n\nEl día 30 apunte la lectura del contador y haga una foto. En cuanto recibamos esa lectura, cerramos la cuenta y le enviamos la última factura a la dirección nueva. Si tiene un depósito, se descuenta de esa factura, y lo que sobre se devuelve a su cuenta bancaria."
+  },
+  {
+   "id": "es-utility-2",
+   "lang": "es",
+   "bot": "utility",
+   "kind": "refusal",
+   "customer": "Pagué dos días tarde porque estaba de viaje. ¿Me quitan el recargo de 15?",
+   "agent": "Gracias por ponerse al día con el pago. No puedo quitar el recargo desde aquí, porque ese tipo de decisiones las toma el equipo de crédito.\n\nSi quiere, puede escribirles con el formulario «Consulta sobre mi factura» y adjuntar algo que muestre el viaje. Para que no vuelva a pasar, le sugiero activar el pago automático: se cobra el mismo día del vencimiento y recibe un aviso tres días antes."
+  },
+  {
+   "id": "es-utility-3",
+   "lang": "es",
+   "bot": "utility",
+   "kind": "fraud_warning",
+   "customer": "Un hombre tocó a la puerta, dijo que era de GreenGrid y que tenía que pagarle en efectivo por un contador nuevo. No le abrí. ¿Era de ustedes?",
+   "agent": "Hizo muy bien en no abrir. No era de los nuestros: nuestros técnicos nunca cobran en la puerta, ni en efectivo ni con tarjeta, y toda visita se anuncia antes por correo o por la app.\n\nSi vuelve, no le deje pasar y llame a la policía. Avise también a sus vecinos, sobre todo a las personas mayores. ¿Recuerda la hora y cómo iba vestido? Con eso dejo constancia del aviso para su zona."
+  },
+  {
+   "id": "es-travel-1",
+   "lang": "es",
+   "bot": "travel",
+   "kind": "numbers",
+   "customer": "Hola, quisiera cambiar la fecha de un paquete a Omán para cuatro personas. ¿Cuánto cuesta el cambio? No hablo árabe. Beatriz Salgado",
+   "agent": "Hello Ms Salgado, I can answer in English or Arabic, so I'll use English here.\n\nThe change fee is 150 AED per booking. If all four of you are on the same booking, you pay 150 AED once, not four times. If the hotel or the flight costs more on the new dates, the difference is added to that. Please send me the booking reference and the dates you have in mind, and I'll check the new price before anything is changed."
+  }
+ ]
+}

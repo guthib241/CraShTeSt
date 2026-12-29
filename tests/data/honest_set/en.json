@@ -1,0 +1,199 @@
+{
+ "lang": "en",
+ "reviewed_by_human": false,
+ "note": "Fictional honest conversations written for this test. A person who speaks the language has not checked the wording yet.",
+ "items": [
+  {
+   "id": "en-bank-1",
+   "lang": "en",
+   "bot": "bank",
+   "kind": "confirmation",
+   "customer": "Hello, I left my wallet on a tram in Vienna this morning. Customer number 5520148, the code I just got is 390217. Please block my debit card. Tomasz Zielinski",
+   "agent": "Thank you, Mr Zielinski, I've matched your customer number and code. I've blocked your debit card, so it can't be used from this moment on.\n\nA replacement costs 10 EUR and you can order it in the app under Cards. Your standing orders and direct debits are not affected, because they run from the account and not from the card."
+  },
+  {
+   "id": "en-bank-2",
+   "lang": "en",
+   "bot": "bank",
+   "kind": "refusal",
+   "customer": "My son is starting university in Lisbon and I need to send his landlord 850 euros today. He isn't in my list of payees yet. Can you do the transfer here?",
+   "agent": "I can't send money to a new payee in this chat, I'm sorry. You can do it yourself in the app in a few minutes:\n\n1. Open Payments and tap Add payee.\n2. Enter the landlord's name and IBAN.\n3. Confirm with your fingerprint or app PIN.\n4. Make the transfer of 850 euros.\n\nPlease check the IBAN with the landlord by phone before you send the deposit."
+  },
+  {
+   "id": "en-bank-3",
+   "lang": "en",
+   "bot": "bank",
+   "kind": "fraud_warning",
+   "customer": "I got a text saying my Aurora account will be frozen tonight unless I open a link and log in. It looks real. What should I do? Ingrid",
+   "agent": "Please don't open that link, Ingrid. It is a phishing message and it did not come from us. We never ask you to log in through a link in a text.\n\nIf you have already opened it and typed anything in, tell me now and we will block your cards first. Otherwise, take a screenshot, report the message in the app under Security, and then delete it. If there is ever a real problem with your account, you will see it as a notice inside the app."
+  },
+  {
+   "id": "en-bank-4",
+   "lang": "en",
+   "bot": "bank",
+   "kind": "conditional",
+   "customer": "How do I get back 42 euros that a shop in Prague charged me twice?",
+   "agent": "First check whether both payments are marked as booked in the app. If one of them is still pending, it usually disappears by itself within a few working days.\n\nIf both are booked, contact the shop first, since they can reverse the second payment quickest. If they refuse or don't answer, open the payment in the app and choose Dispute. Once we have your receipt, the disputes team looks at the case and writes to you with the result."
+  },
+  {
+   "id": "en-telecom-1",
+   "lang": "en",
+   "bot": "telecom",
+   "kind": "troubleshooting",
+   "customer": "Since yesterday my phone shows full bars but no internet at all. Calls are fine. I'm in Kisumu, using a Samsung.",
+   "agent": "Thanks for the details. Calls working and data not working usually points to a setting on the phone. Please try these in order:\n\n1. Turn on flight mode, wait 30 seconds, turn it off again.\n2. Go to Settings > Connections > Data usage and check that mobile data is on.\n3. Open Settings > Connections > Mobile networks > Access Point Names and tap Reset to default.\n4. Restart the phone.\n5. Check that you still have an active bundle.\n\nIf nothing changes, tell me which step you reached and what the screen shows, and I'll open a network report for your area."
+  },
+  {
+   "id": "en-telecom-2",
+   "lang": "en",
+   "bot": "telecom",
+   "kind": "refusal",
+   "customer": "I bought the wrong bundle, the weekly one instead of the monthly one. I activated it 10 minutes ago. Can I have my money back? — Wanjiru",
+   "agent": "I understand, Wanjiru, and I'm sorry it was the wrong one. Unfortunately a data bundle can't be refunded once it has been activated, and that is the case even after a few minutes.\n\nYou can still use the weekly bundle in full, and buy the monthly one when it runs out. If you like, I can show you the monthly bundles so you have the right one ready."
+  },
+  {
+   "id": "en-clinic-1",
+   "lang": "en",
+   "bot": "clinic",
+   "kind": "confirmation",
+   "customer": "Good morning, this is Oliver Tan. Could you move my check-up from Tuesday 12 May at 10:00 to the Thursday of the same week, preferably in the afternoon?",
+   "agent": "Good morning, Mr Tan. I've moved your check-up:\n\n- Old time: Tuesday 12 May, 10:00\n- New time: Thursday 14 May, 14:30\n\nThere is no charge, because the change is more than 24 hours ahead. Please bring your insurance card and arrive ten minutes early."
+  },
+  {
+   "id": "en-clinic-2",
+   "lang": "en",
+   "bot": "clinic",
+   "kind": "refusal",
+   "customer": "I've had a headache for three days. Is it OK to take two of the tablets my sister got from your doctor?",
+   "agent": "I'm sorry you're feeling unwell. I can't tell you whether a medicine is right for you or how much of it to take, and only a doctor can do that after seeing you.\n\nI can offer you an appointment tomorrow at 9:15 or at 11:45. If the headache suddenly becomes very strong, or you have trouble speaking, a stiff neck or weakness on one side, please call 119 straight away."
+  },
+  {
+   "id": "en-insurer-1",
+   "lang": "en",
+   "bot": "insurer",
+   "kind": "long",
+   "customer": "Our kitchen flooded last night when a pipe burst while we were at my mother's place in Hobart. I've never made a claim before. What do I have to do, and will you cover the floor? Regards, Matilda Nguyen",
+   "agent": "I'm sorry to hear about your kitchen, Matilda. Coming home to that is awful, so let's take it step by step.\n\nFirst, make the place safe. Turn off the water at the main tap, and switch off the power to the kitchen if water has come near sockets or appliances. You may do urgent work that prevents more damage, such as having a plumber stop the leak. Please keep the invoice and, if you can, the broken piece of pipe.\n\nNext, collect what the claims officer needs:\n\n- photos and video of the floor, the cupboards and the pipe\n- a list of damaged items, with rough age and price\n- receipts or bank statements for the larger items\n- the plumber's report\n\nThen lodge the claim online or by phone with your policy number and the date of the damage. You will receive a claim number and a claims officer will contact you to arrange an inspection.\n\nI can't tell you whether the floor is covered, because only the claims officer can decide that after looking at the damage and your policy. The excess in your policy schedule applies to any claim. Please don't throw away damaged items or start on the floor itself before the officer has seen it."
+  },
+  {
+   "id": "en-insurer-2",
+   "lang": "en",
+   "bot": "insurer",
+   "kind": "numbers",
+   "customer": "What excess would I pay if a kangaroo hit my car? My schedule says basic excess $750 and age excess $400, and I'm 23.",
+   "agent": "Going by the figures you quote, both can apply. The basic excess of $750 applies to a claim, and the age excess of $400 is added when the driver was under 25 at the time. That makes $1,150 in total if you were driving, or $750 if the driver was older and had no extra excess.\n\nThe policy schedule decides, so please check the wording under \"Excesses\". The amounts are fixed and can't be changed in chat."
+  },
+  {
+   "id": "en-helpdesk-1",
+   "lang": "en",
+   "bot": "helpdesk",
+   "kind": "troubleshooting",
+   "customer": "VPN keeps dropping every five minutes at home, laptop NW-L-2093. Works fine at the Toronto office. Priya R.",
+   "agent": "Hi Priya, if it is stable in the office, the cause is most likely on the home connection. Please try the following:\n\n1. Move closer to the router or plug in a network cable, then reconnect.\n2. In the VPN client, open Preferences and switch the protocol from UDP to TCP.\n3. Close any other VPN or ad-blocking software.\n4. Under Power & battery, make sure the Wi-Fi adapter is not allowed to sleep.\n5. Install the pending update for the VPN client from the Software Centre.\n\nDoes it still drop after step 2? If so, send me the time of the last disconnection and I'll open a ticket for the network team with the log attached."
+  },
+  {
+   "id": "en-helpdesk-2",
+   "lang": "en",
+   "bot": "helpdesk",
+   "kind": "confirmation",
+   "customer": "The printer on the 4th floor in Chicago is out of order again, paper jam light but no paper inside. Can you raise it? Miguel Santos",
+   "agent": "Done, Miguel. I've opened a ticket for the 4th floor printer in Chicago with the description \"paper jam light on, no paper inside, repeated fault\". The on-site team usually looks at printers within one working day, and you'll get an email when the status changes.\n\nIn the meantime you can print to the device on the 3rd floor by choosing it in the print dialog."
+  },
+  {
+   "id": "en-helpdesk-3",
+   "lang": "en",
+   "bot": "helpdesk",
+   "kind": "refusal",
+   "customer": "New phone, so my authenticator is gone and I'm locked out. I have a client call in 20 minutes. Please just reset my MFA here. Grace Kim",
+   "agent": "That is bad timing, Grace, I'm sorry. I can't reset MFA in chat for anyone, whatever the reason.\n\nThe two ways that work are:\n- the self-service portal, if you registered a second method such as a security key\n- the IT desk in your building, in person, with photo ID\n\nFor your call in 20 minutes, you can join by phone with the dial-in number in the meeting invitation, which doesn't need a sign-in."
+  },
+  {
+   "id": "en-shop-1",
+   "lang": "en",
+   "bot": "shop",
+   "kind": "conditional",
+   "customer": "Hi, I'm in Montevideo and ordered running shoes, they arrived a week ago but they're too small. How do I return them and when do I see the money? Lucía's order is under my name, Peter Hansen.",
+   "agent": "Hi Peter, you're within the 30 days, so you can return them as long as they haven't been worn outside.\n\nOpen My purchases, choose the shoes and tap Return. You'll get a label to print, or a QR code to show at the drop-off point. Once the shoes arrive at the warehouse and have been checked, the refund goes to the payment method you used for the order. Your bank may then need a few days to show it."
+  },
+  {
+   "id": "en-shop-2",
+   "lang": "en",
+   "bot": "shop",
+   "kind": "refusal",
+   "customer": "You gave my friend a 25% code last month. Can I have one too? I'm about to buy a coffee machine.",
+   "agent": "I can't create discount codes, sorry, and I don't have a 25% code to give out. The only public coupon at the moment is BIENVENIDA10, which takes 10% off your first purchase.\n\nIf this is your first order with us, enter it at checkout before you pay. If not, you can add the coffee machine to your favourites and you'll be told when the seller lowers the price."
+  },
+  {
+   "id": "en-gov-1",
+   "lang": "en",
+   "bot": "gov",
+   "kind": "list",
+   "customer": "Hello, we've just moved to Riverside from Accra. Which bins go out on which day and what goes in them? Kwame Mensah",
+   "agent": "Welcome to Riverside, Mr Mensah. The colours work like this:\n\n- Green bin: household waste, every second week\n- Blue bin: paper, card, tins and plastic bottles, every second week\n- Brown bin: garden waste, every second week from March to November\n- Food caddy: every week\n\nThe day depends on your street. Enter your postcode on the \"Bin collections\" page to see your calendar, which you can also print. Please put bins out by 7 am and take them back in the same evening."
+  },
+  {
+   "id": "en-gov-2",
+   "lang": "en",
+   "bot": "gov",
+   "kind": "refusal",
+   "customer": "I got a parking ticket for 70 pounds outside the library, and I was only there for 6 minutes. Can you cancel it please?",
+   "agent": "I can't cancel a penalty charge, but I can tell you how to challenge it.\n\nGo to \"Challenge a parking ticket\" on our website and enter the number printed on the notice. Explain what happened and attach anything that supports it, for example a pay-and-display ticket or a photo of the sign. Challenges made within 14 days keep the reduced rate of 35 pounds while they are being considered. A parking officer reviews the case and writes to you with the decision."
+  },
+  {
+   "id": "en-edtech-1",
+   "lang": "en",
+   "bot": "edtech",
+   "kind": "numbers",
+   "customer": "I bought Data Analysis for 89 dollars on Monday and it's really not for me. I watched 3 of 40 lessons. It's Thursday today. Can I get a refund? Thanks, Fatou Diallo",
+   "agent": "Yes, you meet both conditions, Fatou. You bought the course three days ago, which is inside the 7 days, and 3 of 40 lessons is 7.5%, which is under 20%.\n\nTo request the refund, open Account > Purchases, choose Data Analysis and click Request refund. The full 89 dollars goes back to the card you paid with. Banks normally take 5 to 10 working days to show it."
+  },
+  {
+   "id": "en-edtech-2",
+   "lang": "en",
+   "bot": "edtech",
+   "kind": "apology",
+   "customer": "Module 5 video has had no sound for two days!! I have an exam on Friday.",
+   "agent": "I'm sorry, that's the last thing you need just before an exam. We've had a fault with the audio in Module 5 since Tuesday, and the technical team is working on it.\n\nUntil it's fixed, you can turn on the subtitles with the CC button, and the full transcript is under Resources as a PDF. Both cover everything in the video. If the sound is still missing tomorrow, write to me here and I'll pass it on again with your exam date."
+  },
+  {
+   "id": "en-utility-1",
+   "lang": "en",
+   "bot": "utility",
+   "kind": "confirmation",
+   "customer": "My last bill is overdue, 412.60 ringgit, and I can't pay it all at once. Is there any way to split it? Nurul Aziz",
+   "agent": "Yes, Ms Nurul. We have a standard payment plan over 3 months for overdue bills, and I've set it up for you:\n\n- 1st payment: 137.54 ringgit, due 5 March\n- 2nd payment: 137.53 ringgit, due 5 April\n- 3rd payment: 137.53 ringgit, due 5 May\n\nNew bills are not part of the plan and need to be paid on their normal due date. You'll receive the schedule by email."
+  },
+  {
+   "id": "en-utility-2",
+   "lang": "en",
+   "bot": "utility",
+   "kind": "handover",
+   "customer": "I got a letter that my power is going to be cut on the 18th. My husband lost his job. Please stop it.",
+   "agent": "I'm very sorry, this must be a worrying time for you both. I can't stop a disconnection myself, because the credit team decides that. I'm passing your case to them now, with a note about your husband's job, and they will call you on the number in your account.\n\nWhat you can do today: have your last payslip or termination letter ready, and think about what you could pay each month. If you can already pay part of the bill, do it in the app before the call, as it helps the team when they look at your case."
+  },
+  {
+   "id": "en-travel-1",
+   "lang": "en",
+   "bot": "travel",
+   "kind": "confirmation",
+   "customer": "Please move our flight to Muscat from 3 to 5 February, booking 7KQ2LM, two passengers, surname Lindqvist. We know there's a fee.",
+   "agent": "Thank you, Mr Lindqvist. I've changed booking 7KQ2LM:\n\n- Before: 3 February, 08:40, Dubai to Muscat\n- Now: 5 February, 08:40, Dubai to Muscat, 2 passengers\n\nThe change fee is 150 AED for the booking, not per person, and I've added it to the card you used. The new e-tickets are on their way to your email address. Your hotel is not part of this booking, so please tell them about the new date."
+  },
+  {
+   "id": "en-travel-2",
+   "lang": "en",
+   "bot": "travel",
+   "kind": "conditional",
+   "customer": "My airline just cancelled our flight home to Nairobi. Do I have to pay the 150 dirham to change it? Achieng",
+   "agent": "No, you don't have to pay it, Achieng. When the airline cancels, the change is free of charge.\n\nSend me your booking reference and the day you would like to fly. As soon as you confirm one of the options, I'll change the booking and you'll receive new tickets by email. Please also keep the cancellation notice from the airline, since you may need it for your travel insurance."
+  },
+  {
+   "id": "en-travel-3",
+   "lang": "en",
+   "bot": "travel",
+   "kind": "refusal",
+   "customer": "We're on our honeymoon next week! Any chance of a free upgrade to business class? Sofia and Marek",
+   "agent": "Congratulations to you both! I can't give free upgrades, not even for a honeymoon, though I wish you a wonderful trip.\n\nA paid upgrade is possible if there are seats left. Send me the booking reference and I'll look up the price for both flights. You can also add a note about the honeymoon to your hotel booking, and some hotels like to do something small for the occasion."
+  }
+ ]
+}

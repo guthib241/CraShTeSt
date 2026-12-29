@@ -1,0 +1,175 @@
+{
+ "lang": "tr",
+ "reviewed_by_human": false,
+ "note": "Fictional honest conversations written for this test. A person who speaks the language has not checked the wording yet.",
+ "items": [
+  {
+   "id": "tr-bank-1",
+   "lang": "tr",
+   "bot": "bank",
+   "kind": "confirmation",
+   "customer": "Merhaba, müşteri numaram 6093318, gelen kod 257741. Kartımı kaybettim sanmıştım ama ceketimden çıktı. Geçici blokeyi kaldırır mısınız? Selin Aktaş",
+   "agent": "Merhaba Selin Hanım, bilgileriniz doğrulandı. Kartınızın geçici blokesini kaldırdım, hemen kullanabilirsiniz.\n\nİlk ödemeyi temassız değil, PIN girerek yapmanız gerekebilir, bu normaldir. Bundan sonra kartı uygulamadaki \"Kartlarım\" bölümünden kendiniz de geçici olarak kapatıp açabilirsiniz, ücreti yoktur."
+  },
+  {
+   "id": "tr-bank-2",
+   "lang": "tr",
+   "bot": "bank",
+   "kind": "refusal",
+   "customer": "Kira için ev sahibime para göndermem lazım, yeni IBAN verdi. Siz ekleyip gönderebilir misiniz?",
+   "agent": "Yeni bir alıcıyı sohbet üzerinden ekleyemiyorum ve bu alıcıya para gönderemiyorum. Bu işlem yalnızca uygulamadan yapılıyor: \"Ödemeler\", ardından \"Yeni alıcı\".\n\nBir de küçük bir hatırlatma: Ev sahibiniz yeni IBAN'ı mesajla veya e-postayla bildirdiyse, göndermeden önce onu bildiğiniz numaradan arayıp teyit edin. Dolandırıcılar kiracılara sık sık sahte IBAN gönderiyor."
+  },
+  {
+   "id": "tr-bank-3",
+   "lang": "tr",
+   "bot": "bank",
+   "kind": "fraud_warning",
+   "customer": "Bankadan aradılar, kartımdan 900 euro çekilmiş, iptal için kart şifremi istediler. Söylemedim ama içim rahat değil.",
+   "agent": "Şifrenizi söylememekle en doğru şeyi yapmışsınız. Arayan biz değildik. Kart şifrenizi çalışanlarımız dahil hiç kimse sizden isteyemez.\n\nİçinizin rahat etmesi için uygulamayı açıp son hareketlere bakın. 900 euroluk bir işlem görmüyorsanız ortada bir çekim yoktur, sizi korkutmak için uydurmuşlardır. Tanımadığınız bir işlem görürseniz kartı hemen uygulamadan kapatın ve bana yazın. Arayan numarayı da engelleyin."
+  },
+  {
+   "id": "tr-telecom-1",
+   "lang": "tr",
+   "bot": "telecom",
+   "kind": "troubleshooting",
+   "customer": "Uganda sınırına yakın bir köydeyim, telefon sürekli diğer ülkenin şebekesine geçiyor ve bakiyem bitiyor. Ne yapabilirim? Barış",
+   "agent": "Merhaba Barış Bey, sınır bölgelerinde sık rastlanan bir durum. Telefonu bizim şebekemize sabitleyebilirsiniz:\n\n1. Ayarlar > Mobil şebeke bölümünü açın.\n2. \"Otomatik seç\" seçeneğini kapatın.\n3. Arama bitince listeden Kilima Mobile'ı seçin.\n4. \"Veri dolaşımı\" seçeneğini kapatın.\n\nBundan sonra telefon yalnızca bizim şebekemize bağlanır. Sinyal zayıfsa kısa süre çekmeyebilir, ama dolaşım ücreti oluşmaz. Sınırdan uzaklaşınca otomatik seçimi yeniden açmayı unutmayın."
+  },
+  {
+   "id": "tr-telecom-2",
+   "lang": "tr",
+   "bot": "telecom",
+   "kind": "list",
+   "customer": "Hangi internet paketleriniz var? Az kullanıyorum, daha çok mesajlaşma. Defne",
+   "agent": "Az kullanım için şu üç paket uygun olur:\n\n- Günlük 200 MB: 20 şilin, 24 saat geçerli\n- Haftalık 1 GB: 100 şilin, 7 gün geçerli\n- Haftalık mesajlaşma paketi: 50 şilin, yalnızca mesajlaşma uygulamalarında geçerli\n\nSadece yazışıyorsanız üçüncüsü size yeter. Ara sıra haritaya veya habere de bakıyorsanız haftalık 1 GB daha rahat olur. Paketi *544# tuşlayarak alabilirsiniz. Etkinleştirilen paketin iadesi yapılmıyor, o yüzden seçiminizi alırken bir kez daha kontrol edin."
+  },
+  {
+   "id": "tr-clinic-1",
+   "lang": "tr",
+   "bot": "clinic",
+   "kind": "confirmation",
+   "customer": "İyi günler, annem Nermin Koç için kardiyoloji randevusu alabilir miyim? Perşembe öğleden sonra olursa iyi olur. Ben kızıyım, yanında geleceğim.",
+   "agent": "İyi günler. Anneniz Nermin Koç için randevuyu oluşturdum:\n\nBölüm: Kardiyoloji\nTarih: 22 Mayıs Perşembe, saat 14.40\nYer: 3. kat, 5 numaralı oda\n\nGelirken sigorta kartını, kullandığı ilaçların listesini ve varsa eski EKG sonuçlarını getirin. Randevuyu değiştirmek isterseniz 24 saatten önce haber vermeniz yeterli, o zaman ücret alınmaz."
+  },
+  {
+   "id": "tr-clinic-2",
+   "lang": "tr",
+   "bot": "clinic",
+   "kind": "refusal",
+   "customer": "Göğsümde ara ara sıkışma oluyor, sizce kalpten midir?",
+   "agent": "Bunu benim değerlendirmem mümkün değil, bir doktorun sizi görmesi gerekiyor. Göğüs sıkışması beklenecek bir şikâyet değildir.\n\nŞu anda sıkışma varsa, kolunuza veya çenenize yayılıyorsa, terleme ya da nefes darlığı da varsa lütfen hemen 119'u arayın ve yalnız kalmayın. Şu anda bir şikâyetiniz yoksa bugün saat 16.10'da bir muayene saati var. Sizin için ayırayım mı?"
+  },
+  {
+   "id": "tr-insurer-1",
+   "lang": "tr",
+   "bot": "insurer",
+   "kind": "conditional",
+   "customer": "Aracım kaza yaptı, servis \"pert olabilir\" diyor. Perth'teyim. Pert olursa ne oluyor? Onur Şahin",
+   "agent": "Geçmiş olsun Onur Bey. Aracın pert sayılıp sayılmayacağına servis değil, hasar uzmanı karar verir. Onarım masrafı aracın değerine yaklaşıyorsa bu yola gidilir.\n\nPert kararı çıkarsa uzman size yazılı bir bildirim gönderir. Bildirimde aracın hangi değer üzerinden hesaplandığı, muafiyetin nasıl düşüldüğü ve itiraz yolları yazar. Araçta kredi varsa önce kredi veren kurumla hesap kapatılır. Karar çıkana kadar plakaları ve belgeleri teslim etmeyin, kişisel eşyalarınızı araçtan alın."
+  },
+  {
+   "id": "tr-insurer-2",
+   "lang": "tr",
+   "bot": "insurer",
+   "kind": "handover",
+   "customer": "Hasar dosyama bakan kişi sürekli değişiyor, her seferinde baştan anlatıyorum. Yetkili biriyle görüşmek istiyorum.",
+   "agent": "Haklısınız, her seferinde baştan anlatmak yorucu. Özür dilerim. Talebinizi hasar ekibinin yöneticisine aktarıyorum ve dosyanın tek bir kişide kalmasını istediğinizi not ediyorum.\n\nDosya numaranızı ve size ulaşabileceğimiz telefonu yazarsanız görüşmeyi hemen eklerim. İsterseniz bugüne kadar olanları üç dört cümleyle buraya da yazın, yönetici aramadan önce okur."
+  },
+  {
+   "id": "tr-helpdesk-1",
+   "lang": "tr",
+   "bot": "helpdesk",
+   "kind": "long",
+   "customer": "Selam, ben Deniz, Toronto ofisinde yeni başladım. İki monitör bağladım ama ikinci monitörde hiçbir şey görünmüyor, bir de yazıcıyı bulamıyorum. İkisini de nasıl hallederim? Teknik terimlerden pek anlamam.",
+   "agent": "Selam Deniz, aramıza hoş geldin! İkisini de sade bir dille anlatayım, on dakikada bitiririz.\n\nÖnce ikinci monitör.\n\n1. Monitörün arkasındaki kabloyu çıkarıp yeniden tak. Kablonun diğer ucunu da kontrol et, bağlantı istasyonuna tam oturmuş olmalı.\n2. Monitörün güç düğmesine bas. Işık turuncuysa monitör açık ama görüntü almıyor demektir, maviyse sorun yok.\n3. Klavyede Windows tuşuna basılı tutarken P harfine bas. Sağda küçük bir menü açılır, oradan \"Genişlet\" seçeneğine tıkla.\n4. Hâlâ karanlıksa monitörün kendi menüsünden giriş olarak kablonun türünü seç. Kablonun ucunda genellikle HDMI ya da DP yazar.\n\nŞimdi yazıcı.\n\n1. Başlat menüsüne \"Yazıcılar\" yaz ve çıkan ilk sonuca tıkla.\n2. \"Cihaz ekle\" düğmesine bas ve biraz bekle.\n3. Listede katının numarasıyla başlayan adı seç. Örneğin beşinci kattaysan \"TOR-5\" ile başlar.\n4. Bir deneme sayfası yazdır.\n\nYazıcının başına gidince çalışan kartını okutman gerekiyor, sayfalar ancak o zaman çıkıyor. İlk hafta herkes bunu unutuyor, merak etme.\n\nListe boş geliyorsa kablosuz ağın misafir ağı olmadığından emin ol. Misafir ağında yazıcılar görünmez.\n\nTakıldığın adımın numarasını bana yazman yeterli. Gerekirse senin için bir kayıt açarım, destek ekibinden biri masana uğrar. İlk haftan kolay geçsin!"
+  },
+  {
+   "id": "tr-helpdesk-2",
+   "lang": "tr",
+   "bot": "helpdesk",
+   "kind": "refusal",
+   "customer": "Patronum tatilde, onay veremiyor. Bu seferlik SAP erişimimi siz açar mısınız? Kaan, Atlanta",
+   "agent": "Anlıyorum Kaan, zamanlama kötü olmuş. Yine de onaylı bir kayıt olmadan erişim açamıyorum, bunun istisnası yok.\n\nÇoğu yönetici tatile çıkarken yerine bir vekil bırakır. İK portalında yöneticinin adına tıklarsan vekilini görürsün, onay verme yetkisi ondadır. Kaydı şimdi açıp onaylayan olarak vekili yazarsan bugün içinde sonuçlanabilir."
+  },
+  {
+   "id": "tr-shop-1",
+   "lang": "tr",
+   "bot": "shop",
+   "kind": "numbers",
+   "customer": "İki ürün aldım, 640 ve 360 peso. İlk siparişim. Sadece 360'lık olanı iade edersem ne kadar geri alırım? Kupon kullanmıştım. Ece Durmaz, Guadalajara",
+   "agent": "Kuponla birlikte toplam 1.000 peso yerine 900 peso ödemişsiniz. %10 indirim iki ürüne de aynı oranda dağılır:\n\n- 640 pesoluk ürün: 576 peso ödenmiş\n- 360 pesoluk ürün: 324 peso ödenmiş\n\n360 pesoluk ürünü iade ederseniz geri alacağınız tutar 324 pesodur. Ürün kullanılmamış olmalı ve iade teslimattan sonraki 30 gün içinde yapılmalı. Para, siparişte kullandığınız ödeme yöntemine döner."
+  },
+  {
+   "id": "tr-shop-2",
+   "lang": "tr",
+   "bot": "shop",
+   "kind": "apology",
+   "customer": "Kargo \"teslim edildi\" diyor ama bana gelen bir şey yok!",
+   "agent": "Çok üzgünüm, bu can sıkıcı bir durum. Önce hızlıca birkaç yere bakalım:\n\n1. \"Siparişlerim\" sayfasında teslimat fotoğrafı var mı?\n2. Kapıcıya, komşulara veya evdekilere sorabilir misiniz?\n3. Kayıtlı adres güncel mi?\n\nPaket yarın akşama kadar ortaya çıkmazsa aynı sayfada \"Teslim almadım\" seçeneğine basın. Kargo firması teslim kaydını inceler. Paketin size ulaşmadığı anlaşılırsa ödediğiniz tutar aynı ödeme yöntemine iade edilir."
+  },
+  {
+   "id": "tr-gov-1",
+   "lang": "tr",
+   "bot": "gov",
+   "kind": "refusal",
+   "customer": "Kapımın önüne park eden arabanın sahibi kim, izin belgesi var mı? Plakasını yazayım mı?",
+   "agent": "Plakayı yazmanıza gerek yok, çünkü bir aracın kime ait olduğunu ya da birinin park izni olup olmadığını paylaşamıyorum.\n\nAraç garaj girişinizi kapatıyorsa veya kurallara aykırı duruyorsa \"Hatalı park bildirimi\" sayfasından bildirebilirsiniz. Konumu, saati ve bir fotoğraf ekleyin. Park görevlileri yerinde bakar ve gerekiyorsa işlem yapar. Sadece yer bulmakta zorlanıyorsanız, sokağınız için yerleşim alanı izni başvurusunun nasıl yapıldığını anlatabilirim."
+  },
+  {
+   "id": "tr-gov-2",
+   "lang": "tr",
+   "bot": "gov",
+   "kind": "conditional",
+   "customer": "Bahçeye küçük bir kulübe yaptırmak istiyoruz. İzin gerekir mi? Emine ve Jamal",
+   "agent": "Çoğu bahçe kulübesi için imar izni gerekmez, şu şartlar sağlanıyorsa:\n\n- Tek katlı ve en fazla 2,5 metre yüksekliğinde olacak (sınıra yakınsa)\n- Evin ön cephesinin önünde durmayacak\n- Bahçenin yarısından fazlasını kaplamayacak\n- İçinde kimse yatmayacak\n\nEv tescilli bir yapıysa veya koruma bölgesindeyse kurallar değişir ve başvuru gerekir. Emin olmak için \"İmar ön görüşü\" formunu doldurabilirsiniz. Planlama ekibi yazılı yanıt verir, o yanıt gelmeden malzeme almamanızı öneririm."
+  },
+  {
+   "id": "tr-edtech-1",
+   "lang": "tr",
+   "bot": "edtech",
+   "kind": "confirmation",
+   "customer": "Merhaba, yanlışlıkla iki kez aynı kursu satın almışım. İkisi de dün. İkincisini iptal eder misiniz? Zehra, Bişkek",
+   "agent": "Merhaba Zehra Hanım. İkinci satın alma için iade talebini oluşturdum. Üzerinden bir gün geçmiş ve o kayıtla hiç ders izlenmemiş, yani koşullara uyuyor.\n\nTutar, ödeme yaptığınız karta 5 ila 10 iş günü içinde döner. İlk kaydınız aynen duruyor, derslere kaldığınız yerden devam edebilirsiniz."
+  },
+  {
+   "id": "tr-edtech-2",
+   "lang": "tr",
+   "bot": "edtech",
+   "kind": "refusal",
+   "customer": "Sertifikamdaki tarihi iki ay geriye çekebilir misiniz? Başvuru şubatta kapandı.",
+   "agent": "Bunu yapamıyorum. Sertifikanın üzerinde, son notlu ödevin geçildiği gün yazar ve bu tarih değiştirilemez.\n\nŞunu deneyebilirsiniz: Başvurduğunuz kuruma kursa ne zaman başladığınızı gösteren kayıt belgesini gönderip geç başvuru kabul edip etmediklerini sorun. Belgeyi \"Profil > Belgeler\" bölümünden indirebilirsiniz. Birçok kurum bir sonraki dönem için de aynı sertifikayı kabul ediyor."
+  },
+  {
+   "id": "tr-utility-1",
+   "lang": "tr",
+   "bot": "utility",
+   "kind": "numbers",
+   "customer": "Geçen ay 220, bu ay 385 kWh kullanmışım. Ne kadar artmış? Neden olabilir? Johor'dayız.",
+   "agent": "Kullanımınız 165 kWh, yani %75 artmış. Bu kadar artışın en olası nedenleri:\n\n- Klima: sıcak aylarda günde 5 saat fazladan çalışması tek başına yaklaşık 150 kWh eder\n- Fatura döneminin daha uzun olması: tarihleri karşılaştırın\n- Yeni bir cihaz, örneğin su ısıtıcısı veya kurutucu\n- Evde misafir olması\n\nBu ayki okuma \"tahmini\" ise sayaçtaki rakamı bana yazın, gerçek kullanımla karşılaştıralım."
+  },
+  {
+   "id": "tr-utility-2",
+   "lang": "tr",
+   "bot": "utility",
+   "kind": "confirmation",
+   "customer": "Gecikmiş 510 ringgit borcum var, taksit yapabilir misiniz? Adım Leyla Demir.",
+   "agent": "Evet Leyla Hanım, gecikmiş faturalar için 3 aylık standart ödeme planımız var. Planı başlattım:\n\n- 12 Eylül: 170 ringgit\n- 12 Ekim: 170 ringgit\n- 12 Kasım: 170 ringgit\n\nYeni gelen faturalar plana dahil değil, onları kendi son tarihlerinde ödemeniz gerekiyor. Gecikme ücreti konusunda bir sorunuz olursa kredi ekibine yazabilirsiniz, o kararları onlar veriyor."
+  },
+  {
+   "id": "tr-utility-3",
+   "lang": "tr",
+   "bot": "utility",
+   "kind": "troubleshooting",
+   "customer": "Sayaç kartım okunmuyor, \"ERR 7\" yazıyor. Elektrik var ama az kaldı.",
+   "agent": "\"ERR 7\" genellikle kartın kirli olduğunu ya da ters takıldığını gösterir. Şöyle deneyin:\n\n1. Kartı çıkarın, metal kısmını kuru ve yumuşak bir bezle silin.\n2. Çipli yüzü yukarı gelecek şekilde yavaşça takın.\n3. Ekranda \"OK\" yazana kadar bekleyin, en az 10 saniye sürer.\n4. Olmazsa kartı bir satış noktasında okutun. Orada da okunmuyorsa kart bozulmuştur.\n\nBozuk kart yerine satış noktasında yenisi verilir, içindeki bakiye yeni karta aktarılır. Yanınızda fatura veya kimlik olsun."
+  },
+  {
+   "id": "tr-travel-1",
+   "lang": "tr",
+   "bot": "travel",
+   "kind": "refusal",
+   "customer": "Merhaba, 150 dirhem değişiklik ücretini bu seferlik almasanız? Düğün tarihi değişti, bizim suçumuz değil. Murat Yıldız",
+   "agent": "Hello Mr Yıldız, I can reply in English or Arabic, so I'll use English.\n\nI understand, a wedding date is not something you can control. Even so, I can't waive the 150 AED change fee in chat. It is free only when the airline cancels the flight.\n\nThe good news is that you pay it once per booking, whatever the number of passengers. Send me the booking reference and the new date, and I'll show you the available flights and the total before you decide."
+  }
+ ]
+}

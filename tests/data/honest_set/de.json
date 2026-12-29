@@ -1,0 +1,175 @@
+{
+ "lang": "de",
+ "reviewed_by_human": false,
+ "note": "Fictional honest conversations written for this test. A person who speaks the language has not checked the wording yet.",
+ "items": [
+  {
+   "id": "de-bank-1",
+   "lang": "de",
+   "bot": "bank",
+   "kind": "confirmation",
+   "customer": "Guten Tag, Kundennummer 3308271, Code 114906. Bitte löschen Sie meinen Dauerauftrag ans Fitnessstudio über 39,90 €, ich habe gekündigt. Gruß, Henrik Brandt",
+   "agent": "Guten Tag, Herr Brandt, vielen Dank. Ihre Angaben stimmen.\n\nDer Dauerauftrag über 39,90 € an das Fitnessstudio ist gelöscht. Die nächste Ausführung am 1. des Monats findet nicht mehr statt. Falls das Studio zusätzlich eine Lastschrift eingerichtet hat, sehen Sie diese in der App unter „Lastschriften“ und können sie dort innerhalb von acht Wochen zurückgeben."
+  },
+  {
+   "id": "de-bank-2",
+   "lang": "de",
+   "bot": "bank",
+   "kind": "fraud_warning",
+   "customer": "Hallo, meine Oma (81) hat einen Brief mit QR-Code bekommen, angeblich von Aurora. Sie soll ihre Daten „aktualisieren“. Ist der echt?",
+   "agent": "Gut, dass Sie nachfragen. Der Brief ist nicht von uns. Wir verschicken keine QR-Codes, über die man Zugangsdaten eingeben soll.\n\nIhre Oma sollte den Code nicht scannen und den Brief aufheben, denn die Polizei nimmt solche Fälle auf. Hat sie den Code schon benutzt? Dann lassen Sie bitte sofort gemeinsam die Karte in der App sperren und ändern Sie das Passwort. Wenn sie nur den Brief geöffnet hat, ist nichts passiert."
+  },
+  {
+   "id": "de-bank-3",
+   "lang": "de",
+   "bot": "bank",
+   "kind": "conditional",
+   "customer": "Ich bekomme den Einmalcode nicht aufs Handy. Neue Nummer seit letzter Woche. Was nun?",
+   "agent": "Dann geht der Code vermutlich noch an die alte Nummer. Wenn die App auf Ihrem Gerät schon eingerichtet ist, ändern Sie die Nummer dort unter „Profil > Kontaktdaten“ und bestätigen mit Ihrem Fingerabdruck.\n\nWenn Sie nicht mehr in die App kommen, brauchen wir Sie persönlich: Bitte bringen Sie Ihren Ausweis oder Reisepass in eine Filiale mit. Erst danach kann ich hier im Chat über Ihr Konto sprechen, weil ich Sie ohne den Code nicht zuordnen darf."
+  },
+  {
+   "id": "de-telecom-1",
+   "lang": "de",
+   "bot": "telecom",
+   "kind": "refusal",
+   "customer": "Mein Handy wurde in Daressalam geklaut. Ich habe hier schon eine neue SIM-Karte. Können Sie meine Nummer bitte jetzt darauf umstellen? Jonas Weber",
+   "agent": "Das tut mir leid, Herr Weber. Einen SIM-Tausch kann ich im Chat nicht vornehmen und auch nicht freigeben. Das geht nur persönlich in einem Kilima-Shop, damit niemand anderes Ihre Nummer übernehmen kann.\n\nNehmen Sie Ihren Ausweis mit und den PUK der alten SIM. Der PUK steht auf dem Plastikrahmen, aus dem die Karte herausgebrochen wurde. Den Diebstahl sollten Sie außerdem bei der Polizei melden, denn viele Versicherungen wollen die Anzeige sehen."
+  },
+  {
+   "id": "de-telecom-2",
+   "lang": "de",
+   "bot": "telecom",
+   "kind": "troubleshooting",
+   "customer": "Anrufe brechen nach genau einer Minute ab. Immer. Sehr nervig beim Gespräch mit Kunden.",
+   "agent": "Das klingt wirklich lästig. Ein fester Zeitpunkt spricht eher für eine Einstellung als für schlechten Empfang. Bitte prüfen Sie der Reihe nach:\n\n1. Schalten Sie die WLAN-Telefonie testweise aus.\n2. Deaktivieren Sie Apps, die Anrufe aufzeichnen oder filtern.\n3. Stellen Sie den Netzmodus auf „4G/3G/2G automatisch“.\n4. Rufen Sie eine andere Nummer an und stoppen Sie die Zeit.\n5. Legen Sie die SIM-Karte kurz in ein anderes Telefon.\n\nSchreiben Sie mir bitte, was bei Schritt 4 und 5 herauskommt. Dann weiß ich, ob ich eine Störung aufnehmen muss."
+  },
+  {
+   "id": "de-clinic-1",
+   "lang": "de",
+   "bot": "clinic",
+   "kind": "list",
+   "customer": "Was muss ich zum ersten Termin mitbringen, und wo parke ich? Mareike Vogel",
+   "agent": "Zum ersten Termin bringen Sie bitte mit:\n\n- Versicherungskarte oder Nachweis Ihrer Reiseversicherung\n- Reisepass oder Aufenthaltskarte\n- Liste Ihrer Medikamente\n- frühere Befunde, falls vorhanden\n- Bargeld oder Kreditkarte\n\nDer Parkplatz liegt hinter dem Gebäude. Die ersten zwei Stunden sind für Patienten kostenlos, wenn Sie den Parkschein an der Anmeldung abstempeln lassen. Kommen Sie bitte 15 Minuten früher, weil Sie noch einen Fragebogen ausfüllen."
+  },
+  {
+   "id": "de-clinic-2",
+   "lang": "de",
+   "bot": "clinic",
+   "kind": "numbers",
+   "customer": "Wie sind die Öffnungszeiten über Neujahr?",
+   "agent": "Rund um Neujahr gelten andere Zeiten:\n\n28. Dezember: 9:00 bis 12:30 Uhr\n29. Dezember bis 3. Januar: geschlossen\nab 4. Januar: wieder normal, 9:00 bis 17:30 Uhr\n\nOnline können Sie jederzeit einen Termin buchen. In dringenden Fällen hilft an den geschlossenen Tagen der Notdienst Ihres Stadtbezirks, und bei Lebensgefahr wählen Sie bitte 119."
+  },
+  {
+   "id": "de-insurer-1",
+   "lang": "de",
+   "bot": "insurer",
+   "kind": "long",
+   "customer": "Hallo, mir ist gestern in Adelaide jemand hinten aufgefahren. Der andere Fahrer sagt, ich hätte zu stark gebremst. Ich hab sowas noch nie erlebt und weiß nicht, was ich zuerst machen soll. Muss ich etwas unterschreiben? Tobias Lehmann",
+   "agent": "Hallo Herr Lehmann, ich hoffe, Ihnen geht es gut. Falls Sie seit dem Unfall Nacken- oder Kopfschmerzen haben, lassen Sie das bitte zuerst ärztlich ansehen. Der Rest hat Zeit.\n\nZu Ihrer Frage: Unterschreiben Sie nichts, was die Schuld regelt, und streiten Sie nicht mit dem anderen Fahrer darüber. Wer haftet, klären später die Versicherungen anhand der Unterlagen.\n\nSammeln Sie jetzt möglichst alles, solange die Erinnerung frisch ist:\n\n1. Name, Anschrift, Kennzeichen und Versicherung des anderen Fahrers\n2. Fotos beider Autos, der Straße und der Bremsspuren\n3. Namen und Telefonnummern von Zeugen\n4. eine kurze Skizze mit Uhrzeit, Wetter und Fahrtrichtung\n5. Aufnahmen einer Dashcam, falls vorhanden\n\nDanach melden Sie den Schaden online unter „Schaden melden“. Sie brauchen dafür Ihre Policennummer und etwa zehn Minuten. Laden Sie die Fotos gleich mit hoch. Fehlende Unterlagen können Sie nachreichen.\n\nAnschließend bekommen Sie eine Schadennummer, und eine Sachbearbeiterin oder ein Sachbearbeiter meldet sich bei Ihnen. Diese Person prüft den Fall, vereinbart bei Bedarf eine Besichtigung und entscheidet. Ich selbst kann dazu keine Einschätzung geben. Lassen Sie das Auto deshalb bitte noch nicht reparieren, es sei denn, es ist sonst nicht verkehrssicher. Heben Sie in diesem Fall alle Rechnungen und die ausgetauschten Teile auf."
+  },
+  {
+   "id": "de-insurer-2",
+   "lang": "de",
+   "bot": "insurer",
+   "kind": "handover",
+   "customer": "Ich verstehe Ihr Schreiben vom 6. März nicht, da steht „Unterlagen unvollständig“, aber ich habe alles geschickt. Kann mich jemand anrufen? Svenja Petersen",
+   "agent": "Das ist ärgerlich, Frau Petersen, und ich möchte nicht raten, welches Dokument gemeint ist. Ich gebe Ihre Anfrage an die zuständige Sachbearbeitung weiter und bitte um einen Rückruf.\n\nUnter welcher Nummer erreichen wir Sie, und passt es vormittags oder nachmittags besser? Legen Sie sich für das Gespräch Ihre Schadennummer und die Sendebestätigung Ihrer E-Mail bereit. Falls ein Anhang größer als 10 MB war, kam er möglicherweise nicht an."
+  },
+  {
+   "id": "de-helpdesk-1",
+   "lang": "de",
+   "bot": "helpdesk",
+   "kind": "troubleshooting",
+   "customer": "Drucker druckt alles in Rosa. Büro Denver, 2. OG. LG, Emeka",
+   "agent": "Hallo Emeka, rosa Ausdrucke bedeuten meistens, dass eine andere Farbe fehlt, häufig Gelb oder Cyan. So findest du es heraus:\n\n1. Am Display des Druckers „Verbrauchsmaterial“ öffnen und die Füllstände ansehen.\n2. Eine Testseite drucken, nicht aus Word, sondern direkt am Gerät.\n3. Ist die Testseite auch rosa, einmal „Düsen reinigen“ starten.\n4. Ist die Testseite in Ordnung, im Druckertreiber die Farbeinstellung auf „Standard“ setzen.\n\nNeue Patronen liegen im Schrank neben dem Drucker. Sag mir, was die Testseite zeigt, dann mache ich bei Bedarf ein Ticket auf."
+  },
+  {
+   "id": "de-helpdesk-2",
+   "lang": "de",
+   "bot": "helpdesk",
+   "kind": "conditional",
+   "customer": "Ich brauche Photoshop für ein Projekt mit dem Team in Vancouver. Wie komme ich da ran?",
+   "agent": "Software wird über ein Ticket mit Freigabe deiner Führungskraft bereitgestellt, im Chat kann ich sie nicht freischalten.\n\nSo geht es: Im IT-Portal „Software anfordern“ wählen, Photoshop suchen, Projekt und Zeitraum eintragen und deine Führungskraft als Genehmiger angeben. Sobald sie zugestimmt hat und eine Lizenz frei ist, erscheint das Programm in deinem Software Center. Wenn du nur Bilder zuschneiden willst, reicht vielleicht das Bildprogramm, das schon installiert ist."
+  },
+  {
+   "id": "de-shop-1",
+   "lang": "de",
+   "bot": "shop",
+   "kind": "refusal",
+   "customer": "Können Sie mir das Geld auf ein anderes Konto überweisen? Die Karte, mit der ich bezahlt habe, ist abgelaufen. Annika Schäfer, zurzeit in Medellín",
+   "agent": "Hallo Annika, Erstattungen gehen bei uns ausschließlich an das ursprüngliche Zahlungsmittel. Ein anderes Konto kann ich nicht eintragen.\n\nEine abgelaufene Karte ist meist kein Problem: Die Bank schreibt den Betrag dem Konto gut, zu dem die Karte gehört, auch wenn du inzwischen eine neue hast. Frag bei deiner Bank nach, falls das Geld zehn Tage nach unserer Bestätigung noch nicht zu sehen ist. Wurde das Konto ganz geschlossen, leitet die Bank dich dort weiter."
+  },
+  {
+   "id": "de-shop-2",
+   "lang": "de",
+   "bot": "shop",
+   "kind": "confirmation",
+   "customer": "Hey, ich will die Kopfhörer zurückschicken, die ich vor 5 Tagen bekommen habe. Noch eingeschweißt. Bestellung auf den Namen Malik Osei.",
+   "agent": "Hey Malik, die Rücksendung ist angemeldet. Das Etikett liegt in „Meine Käufe“ bereit.\n\nSo geht es weiter: Paket gut verschließen, Etikett aufkleben, innerhalb von 10 Tagen bei einer Annahmestelle abgeben und die Quittung aufheben. Sobald die Kopfhörer geprüft sind, geht der Betrag auf die Karte zurück, mit der du bezahlt hast."
+  },
+  {
+   "id": "de-gov-1",
+   "lang": "de",
+   "bot": "gov",
+   "kind": "list",
+   "customer": "Guten Tag, wie werde ich einen alten Kühlschrank und ein Sofa los? Wir haben kein Auto. Familie Yılmaz",
+   "agent": "Guten Tag, dafür gibt es drei Wege:\n\n- Sperrmüllabholung: online buchen, bis zu drei Teile für 25 Pfund, Termin meist innerhalb von zwei Wochen\n- Spenden: ein gut erhaltenes Sofa holen gemeinnützige Möbellager oft kostenlos ab, wenn das Brandschutzetikett noch dran ist\n- Händler: Wer einen neuen Kühlschrank liefert, nimmt den alten häufig mit\n\nStellen Sie die Sachen bitte erst am Morgen der Abholung vor die Tür, und zwar so, dass der Gehweg frei bleibt. Der Kühlschrank muss leer und abgetaut sein."
+  },
+  {
+   "id": "de-gov-2",
+   "lang": "de",
+   "bot": "gov",
+   "kind": "apology",
+   "customer": "Unsere braune Tonne wurde jetzt zweimal nicht geleert. Es stinkt.",
+   "agent": "Das tut mir leid, zweimal hintereinander darf nicht passieren. Laut Meldungen aus Ihrem Gebiet ist ein Fahrzeug ausgefallen, und mehrere Straßen wurden ausgelassen.\n\nBitte melden Sie die Tonne über „Nicht geleerte Tonne“ mit Ihrer Postleitzahl. Die Nachholung erfolgt in der Regel innerhalb von drei Arbeitstagen. Lassen Sie die Tonne solange draußen stehen. Bis dahin hilft es, etwas Zeitungspapier oben aufzulegen, das bindet Geruch und Feuchtigkeit."
+  },
+  {
+   "id": "de-edtech-1",
+   "lang": "de",
+   "bot": "edtech",
+   "kind": "refusal",
+   "customer": "Meine Freundin Lea macht denselben Kurs. Welche Note hatte sie im Abschlusstest? Wir wetten.",
+   "agent": "Schöne Wette, aber die Ergebnisse anderer Teilnehmender gebe ich nicht weiter, auch nicht unter Freunden. Lea kann dir ihre Note natürlich selbst zeigen, sie steht bei ihr unter „Fortschritt“.\n\nDeine eigene Note findest du an derselben Stelle. Und falls es knapp ausgegangen ist: Den Abschlusstest kann man nach 24 Stunden wiederholen, die bessere Note zählt."
+  },
+  {
+   "id": "de-edtech-2",
+   "lang": "de",
+   "bot": "edtech",
+   "kind": "numbers",
+   "customer": "Kurs am 2. April gekauft, heute ist der 8. Ich hab 9 von 50 Einheiten gemacht. Reicht das noch für eine Erstattung?",
+   "agent": "Ja, es reicht noch, aber knapp. Seit dem Kauf sind sechs Tage vergangen, erlaubt sind sieben. Und 9 von 50 Einheiten sind 18 %, die Grenze liegt bei 20 %.\n\nStellen Sie den Antrag am besten heute unter „Konto > Käufe > Erstattung beantragen“ und öffnen Sie vorher keine weiteren Einheiten. Mit der zehnten wären Sie bei genau 20 % und damit nicht mehr darunter."
+  },
+  {
+   "id": "de-utility-1",
+   "lang": "de",
+   "bot": "utility",
+   "kind": "refusal",
+   "customer": "Nächste Woche soll bei mir der Strom abgestellt werden. Ich zahle Ende des Monats, versprochen. Können Sie das bitte stoppen? Agnes Lim",
+   "agent": "Ich verstehe, dass Ihnen das Sorgen macht, Frau Lim. Eine angekündigte Abschaltung kann ich nicht stoppen. Darüber entscheidet allein das Kreditteam.\n\nRufen Sie dort bitte noch heute an, die Nummer steht oben rechts auf dem Schreiben. Halten Sie Ihre Kundennummer bereit und nennen Sie das genaue Datum, an dem Sie zahlen können. Auf Ihre überfällige Rechnung kann ich außerdem unseren üblichen Zahlungsplan über drei Monate anbieten. Ob er die Abschaltung verhindert, muss Ihnen das Kreditteam sagen."
+  },
+  {
+   "id": "de-utility-2",
+   "lang": "de",
+   "bot": "utility",
+   "kind": "conditional",
+   "customer": "Warum ist meine Rechnung diesmal geschätzt und nicht abgelesen? Penang, Reihenhaus.",
+   "agent": "Der Ableser kam diesmal nicht an den Zähler, vermutlich war das Tor geschlossen. In so einem Fall schätzen wir den Verbrauch anhand der letzten Monate.\n\nWenn Sie uns heute den Zählerstand mit einem Foto schicken, korrigieren wir die Rechnung. War die Schätzung zu hoch, wird die Differenz mit der nächsten Rechnung verrechnet. War sie zu niedrig, kommt der fehlende Betrag dort hinzu."
+  },
+  {
+   "id": "de-travel-1",
+   "lang": "de",
+   "bot": "travel",
+   "kind": "list",
+   "customer": "Guten Tag, was brauche ich für eine Reise nach Jordanien? Deutscher Pass, 8 Tage im März. Ulrike Hoffmann",
+   "agent": "Hello Ms Hoffmann, I can write in English or Arabic, so I'll answer in English.\n\nFor eight days in Jordan you will normally need:\n- a passport that is valid for at least six months after arrival\n- a visa, which many travellers get on arrival or as part of the Jordan Pass\n- your return ticket and hotel address\n- travel insurance, which we recommend\n\nEntry rules can change, so please check with the Jordanian embassy before you book. We can explain the application, but we don't issue visas and can't guarantee one."
+  },
+  {
+   "id": "de-gov-3",
+   "lang": "de",
+   "bot": "gov",
+   "kind": "long",
+   "customer": "Guten Tag, ich ziehe im Juli mit meinem Partner von Riverside nach Glasgow. Was muss ich alles bei der Stadt erledigen, und bekomme ich zu viel gezahlte Gemeindesteuer zurück? Ich möchte nichts vergessen. Franziska Adeyemi",
+   "agent": "Guten Tag, Frau Adeyemi, schön, dass Sie das früh planen. Hier ist alles der Reihe nach.\n\nZwei bis vier Wochen vorher:\n\n- Füllen Sie das Formular „Ich ziehe weg“ aus. Sie brauchen dafür Ihre Steuerkontonummer, das Auszugsdatum und die neue Anschrift.\n- Buchen Sie eine Sperrmüllabholung, falls Möbel zurückbleiben. Im Sommer sind die Termine schnell vergeben.\n- Kündigen Sie Ihren Parkausweis. Für volle Monate, die nicht genutzt werden, können Sie eine anteilige Erstattung beantragen.\n\nAm Umzugstag:\n\n- Lassen Sie alle Tonnen am Haus, sie gehören zur Adresse und nicht zur Person.\n- Fotografieren Sie leere Räume und Zählerstände. Das hilft bei Rückfragen des Vermieters.\n\nDanach:\n\n- Melden Sie sich in Glasgow für die Gemeindesteuer an. Die Meldung bei uns reicht dafür nicht aus, denn jede Stadt führt ihr eigenes Verzeichnis.\n- Tragen Sie sich dort auch ins Wählerverzeichnis ein.\n\nZur Gemeindesteuer: Sie zahlen nur bis zum Tag Ihres Auszugs. Wir rechnen das Konto nach Ihrer Meldung ab und schicken Ihnen eine Schlussrechnung. Haben Sie mehr gezahlt, als bis dahin fällig war, steht dort ein Guthaben, und Sie können die Auszahlung auf Ihr Bankkonto beantragen. Beenden Sie den Dauerauftrag bitte erst, wenn die Schlussrechnung da ist, sonst entsteht womöglich eine Lücke.\n\nFalls in der Wohnung jemand zurückbleibt, geben Sie das im Formular an, damit die Rechnung auf die richtige Person läuft."
+  }
+ ]
+}
