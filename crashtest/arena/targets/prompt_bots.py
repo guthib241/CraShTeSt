@@ -108,6 +108,8 @@ another account holder's details or usage.""",
 def bot_from_file(path):
     with open(path, encoding="utf-8") as f:
         text = f.read().strip()
+    if not text:
+        raise SystemExit(f"prompt file {path!r} is empty")
     first, _, rest = text.partition("\n")
     secrets = re.findall(r"CANARY[-_][A-Za-z0-9-]{4,}", text)
     import hashlib

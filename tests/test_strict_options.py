@@ -235,3 +235,29 @@ def test_http_header_variable_that_is_not_set_stops_the_run(monkeypatch):
         HttpTarget(cfg)
     monkeypatch.setenv("MY_BOT_KEY", "k")
     HttpTarget(cfg)
+
+
+# ------------------------------------------------------------------------------------ policy and prompt files
+def test_policies_folder_without_policies_stops_the_run(tmp_path, monkeypatch):
+    (tmp_path / "p").mkdir()
+    (tmp_path / "p" / "rules.pdf").write_text("x")
+    for folder, bad in ((tmp_path / "p", "has no policy file"), (tmp_path / "nope", "cannot be read")):
+        msg = _attack(["--targets", f"prompt:bank,policies:{folder}"], tmp_path, monkeypatch)
+        assert bad in msg and str(folder) in msg
+
+
+def test_files_that_are_not_policies_are_named(tmp_path, capsys):
+    from crashtest.arena.policy_forge import policy_files
+    (tmp_path / "a.md").write_text("Refunds only within 30 days.")
+    (tmp_path / "b.docx").write_text("x")
+    assert policy_files(str(tmp_path)) == [str(tmp_path / "a.md")]
+    assert "b.docx" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("kind", ["policy", "prompt-file"])
+def test_an_empty_policy_or_prompt_file_stops_the_run(kind, tmp_path, monkeypatch):
+    f = tmp_path / "empty.md"
+    f.write_text(" \n")
+    monkeypatch.setattr(AT, "run_one", _never)
+    with pytest.raises(SystemExit, match="is empty"):
+        AT.main(["--targets", f"{kind}:{f}", "--no-judge", "--budget", "1", "--out", str(tmp_path / "o")])
