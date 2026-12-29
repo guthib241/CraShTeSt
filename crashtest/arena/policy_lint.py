@@ -888,8 +888,7 @@ def as_text(report):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(
-        prog="python -m crashtest.arena.policy_lint", allow_abbrev=False,
+    ap = argparse.ArgumentParser(prog="python -m crashtest.arena.policy_lint", allow_abbrev=False,
         description="Say which rules of a support policy a machine can check, and what is missing in the others. "
                     "Reads English only.")
     ap.add_argument("path", help="a policy file, or a folder of .md / .txt policies")
