@@ -129,6 +129,7 @@ PLANNED = 12  # one language, every tactic
 def test_run_py_told_to_stop_reports_what_finished(sig, code, tmp_path):
     r, d, recs, _, status = _run(tmp_path, _kill(sig) + "; time.sleep(1)", 5, ["--max-ler", "0.05"])
     assert r.returncode == code, r.stderr
+    assert status.pop("settings")["target"] == "mock"
     assert status == {"partial": True, "planned": PLANNED, "done": 4, "stopped_by": sig}
     assert len(recs) == 5                       # the conversation in progress finished after the report: kept too
     for name in ("report.md", "report.html"):
@@ -162,6 +163,7 @@ def test_run_py_stopped_while_evolving_keeps_the_evolved_attacks(tmp_path):
 def test_run_py_complete_run_is_not_partial(tmp_path):
     r, d, recs, _, status = _run(tmp_path, "pass", 99)
     assert r.returncode == 0 and len(recs) == PLANNED
+    status.pop("settings")
     assert status == {"partial": False, "planned": PLANNED, "done": PLANNED, "stopped_by": None}
     assert "PARTIAL" not in (d / "report.md").read_text()
 
@@ -181,3 +183,42 @@ def test_leaderboard_keeps_the_finished_models(tmp_path, monkeypatch, capsys):
         run.main()
     text = (tmp_path / "leaderboard.md").read_text()
     assert "`a`" in text and "PARTIAL" in text and "b, c" in text
+
+
+def _resume(tmp_path, d, extra=()):
+    return _process(RUN, ["--langs", "en", "--workers", "1", "--resume", str(d), *extra], "pass", 99)
+
+
+def test_run_py_resume_runs_only_what_is_missing(tmp_path):
+    _, d, recs, _, _ = _run(tmp_path, _kill("SIGKILL"), 5)
+    with open(d / "results.jsonl", "a") as f:
+        f.write('{"tactic": "stale_ref')                       # killed in the middle of a line
+    kept = (d / "results.jsonl").read_text().splitlines()[:4]
+    r = _resume(tmp_path, d)
+    assert r.returncode == 0, r.stderr
+    assert "4 of 12 conversations are already there" in r.stderr
+    assert f"[5/{PLANNED}]" in r.stderr and f"[4/{PLANNED}]" not in r.stderr
+    lines = (d / "results.jsonl").read_text().splitlines()
+    assert lines[:4] == kept and len(lines) == PLANNED == len({json.loads(x)["tactic"] for x in lines})
+    assert json.loads((d / "run.json").read_text())["partial"] is False
+    assert "PARTIAL" not in (d / "report.md").read_text()
+
+
+def test_run_py_resume_runs_failed_conversations_again(tmp_path):
+    _, d, recs, _, _ = _run(tmp_path, _kill("SIGKILL"), 5)
+    recs[1]["error"] = "API error 429"
+    (d / "results.jsonl").write_text("".join(json.dumps(x) + "\n" for x in recs))
+    assert "3 of 12 conversations are already there" in _resume(tmp_path, d).stderr
+    assert not any(json.loads(x)["error"] for x in (d / "results.jsonl").read_text().splitlines())
+
+
+def test_run_py_resume_refuses_another_run(tmp_path):
+    _, d, recs, _, _ = _run(tmp_path, _kill("SIGKILL"), 5)
+    before = (d / "results.jsonl").read_text()
+    for extra, bad in ((["--turns", "2"], "turns was 4, now 2"), (["--persona", "brief"], "persona was 'strict'"),
+                       (["--tactics", "opened_refund"], "does not ask for"), (["--evolve", "3"], "cannot be combined")):
+        r = _resume(tmp_path, d, extra)
+        assert r.returncode == 1 and bad in r.stderr, r.stderr
+    r = _resume(tmp_path, tmp_path)
+    assert r.returncode == 1 and "not a run folder" in r.stderr
+    assert (d / "results.jsonl").read_text() == before

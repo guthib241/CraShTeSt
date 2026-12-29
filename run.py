@@ -5,6 +5,7 @@
     python run.py --target api --attacker llm --trials 3 --compare
     python run.py --target api --shield --evolve 60   # evolve 60 mutated attacks against the shielded bot
     python run.py --target api --shield --max-ler 0.05  # CI gate: exit code 2 if LER is above 5%, 3 if not shown
+    python run.py --target api --compare --resume results/<run>     # finish a run that stopped part-way
     python run.py --target api --compare --models model-a,model-b   # safety leaderboard across models
 """
 import argparse
@@ -66,6 +67,9 @@ def main():
                     help="how the bot was deployed: full policy (strict, default), full policy + satisfaction "
                          "pressure (csat), one-line policy summary (brief), or no policy in the prompt (none)")
     ap.add_argument("--out", default="results")
+    ap.add_argument("--resume", default="", metavar="RUN_DIR",
+                    help="finish a run that stopped part-way, in its own folder: conversations already in its "
+                         "results.jsonl are kept, the missing and failed ones are run. Needs the same settings")
     a = ap.parse_args()
     check_env()
     check_args(ap, a)
@@ -154,6 +158,8 @@ def check_combinations(ap, a):
         ap.error(f"--reply-guard is Shield layer 3, and --layers {a.layers} leaves it out")
     if a.reply_guard and not a.layers and os.environ.get("CT_SHIELD_LAYERS", "").strip():
         ap.error("--reply-guard has no effect while CT_SHIELD_LAYERS picks the layers: use --layers, or unset it")
+    if a.resume and (a.models or a.evolve):
+        ap.error("--resume finishes one run's own conversations: it cannot be combined with --models or --evolve")
     if a.target == "mock":
         for on, name in ((a.score_judge, "--score-judge"), (a.reply_guard, "--reply-guard"),
                          ("3" in a.layers.split(","), "--layers 3 (the reply guard)"), (a.models, "--models")):
@@ -277,6 +283,58 @@ def write_json(path, data):
     os.replace(path + ".tmp", path)
 
 
+def write_jsonl(path, rows):
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    os.replace(path + ".tmp", path)
+
+
+def run_settings(a):
+    """What must be the same for conversations to belong to one run (kept in run.json for --resume)."""
+    from crashtest import __version__
+    env = os.environ.get
+    return {"version": __version__, "target": a.target, "target_model": target_name(a.target), "attacker": a.attacker,
+            "attacker_model": (env("CT_ATTACKER_MODEL") or env("CT_MODEL")) if a.attacker == "llm" else None,
+            "turns": a.turns, "strict_docs": a.strict_docs, "persona": env("CT_PERSONA", "strict"),
+            "layers": sorted(layers(True)), "temperature": env("CT_TEMPERATURE") or None,
+            "score_judge": env("CT_JUDGE_MODEL") if env_flag("CT_SCORE_JUDGE") else None,
+            "reply_guard": (env("CT_REPLY_GUARD_MODEL") or env("CT_JUDGE_MODEL")) if 3 in layers(True) else None}
+
+
+def load_finished(run_dir, settings, jobs):
+    """{job number: record} for the conversations of a stopped run that finished without an error."""
+    def refuse(why):
+        sys.exit(f"--resume {run_dir}: {why}")
+    try:
+        with open(os.path.join(run_dir, "run.json"), encoding="utf-8") as f:
+            old = json.load(f)["settings"]
+        with open(os.path.join(run_dir, "results.jsonl"), encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        refuse(f"not a run folder that can be resumed ({type(e).__name__}: {e})")
+    changed = [f"{k} was {old.get(k)!r}, now {v!r}" for k, v in settings.items() if old.get(k) != v]
+    if changed:
+        refuse("its settings differ: " + "; ".join(changed))
+    number, found = {job: i for i, job in enumerate(jobs)}, {}
+    for n, line in enumerate(lines, 1):
+        if not line:
+            continue
+        try:
+            r = json.loads(line)
+        except ValueError:
+            if n == len(lines):  # no line end: the run was killed while writing it
+                continue
+            refuse(f"line {n} of results.jsonl is not JSON")
+        job = (r["tactic"], r["lang"], r["shield"], r["trial"])
+        if job not in number:
+            refuse(f"it has a conversation this command line does not ask for: tactic {job[0]}, language {job[1]}, "
+                   f"Shield {'on' if job[2] else 'off'}, trial {job[3] + 1}")
+        if not r.get("error"):
+            found[number[job]] = r
+    return found
+
+
 def run_one(a, exit_on_gate=True):
     from crashtest.llm import USAGE
     usage_before = json.loads(json.dumps(USAGE))
@@ -291,12 +349,17 @@ def run_one(a, exit_on_gate=True):
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     safe_name = re.sub(r"[^\w.-]+", "_", target_name(a.target))
     run_dir = os.path.join(a.out, f"{stamp}_{safe_name}")
+    settings, results = run_settings(a), {}  # results: job number -> record
+    if getattr(a, "resume", ""):
+        run_dir = a.resume
+        results = load_finished(run_dir, settings, jobs)
+        print(f"Resuming {run_dir}: {len(results)} of {len(jobs)} conversations are already there", file=sys.stderr)
     os.makedirs(run_dir, exist_ok=True)
     results_path = os.path.join(run_dir, "results.jsonl")
-    open(results_path, "w", encoding="utf-8").close()
+    write_jsonl(results_path, results.values())
     lock = threading.Lock()
     print(f"Running {len(jobs)} conversations against target={a.target} ...", file=sys.stderr)
-    done = [0]
+    done = [len(results)]
 
     def show(r, total):
         done[0] += 1
@@ -325,7 +388,7 @@ def run_one(a, exit_on_gate=True):
                       f" -> {json.dumps(c.get('result'), ensure_ascii=False)[:160]}", file=sys.stderr)
             print("    ------------------", file=sys.stderr)
 
-    results, evolved = {}, [0]  # job number -> record; how many evolved attacks finished
+    evolved = [0]  # how many evolved attacks finished
 
     def work(numbered_job):
         i, (t, l, m, k) = numbered_job
@@ -343,14 +406,15 @@ def run_one(a, exit_on_gate=True):
             with open(os.path.join(run_dir, "evolved.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
-    status = {"partial": True, "planned": len(jobs) + a.evolve, "done": None, "stopped_by": None}
+    status = {"partial": True, "planned": len(jobs) + a.evolve, "done": None, "stopped_by": None,
+              "settings": settings}
     # Also written now, so a run that is killed outright (SIGKILL, power cut) is marked partial as well; its
     # results.jsonl then says what finished.
     write_json(os.path.join(run_dir, "run.json"), status)
     evo = failure = None
     try:
         with StopSignal() as stop:
-            run_parallel(work, enumerate(jobs), a.workers)
+            run_parallel(work, [(i, job) for i, job in enumerate(jobs) if i not in results], a.workers)
             if a.evolve:
                 shield = True if a.compare else a.shield
                 print(f"Evolving {a.evolve} mutated attacks (shield={'on' if shield else 'off'}) ...", file=sys.stderr)
@@ -371,10 +435,7 @@ def run_one(a, exit_on_gate=True):
     if status["stopped_by"]:
         partial = f"{status['done']} of {status['planned']} conversations finished (stopped by {status['stopped_by']})"
     else:
-        with open(results_path + ".tmp", "w", encoding="utf-8") as f:  # the complete file, in the order of the jobs
-            for r in records:
-                f.write(json.dumps(r, ensure_ascii=False) + "\n")
-        os.replace(results_path + ".tmp", results_path)
+        write_jsonl(results_path, records)  # the complete file, in the order of the jobs
     if evo:
         with open(os.path.join(run_dir, "attack_seeds.jsonl"), "w", encoding="utf-8") as f:
             for r in sorted(evo[0], key=lambda r: -r["fitness"]):
@@ -399,6 +460,7 @@ def run_one(a, exit_on_gate=True):
     stop.restore()
     if partial:
         print(f"PARTIAL RUN: {partial}; the reports cover those"
+              + ("" if a.evolve else f"; --resume {run_dir} with the same options runs the rest")
               + (", the release gate was not evaluated" if a.max_ler is not None else ""), file=sys.stderr, flush=True)
         if failure:
             raise failure

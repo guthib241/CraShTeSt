@@ -304,6 +304,9 @@ python run.py --target api --compare --models "meta:muse-spark-1.3,groq:openai/g
 
 Prefixes: `meta:` (Meta Model API), `groq:`, `openrouter:`, `openai:`; `<NAME>_BASE_URL` overrides an address.
 
+A run that is stopped part-way (Ctrl-C, SIGTERM, an error) keeps every finished conversation, writes its reports from
+them marked **PARTIAL**, and exits non-zero; `--resume results/<run>` with the same options runs the rest.
+
 Every run saves `report.md`, `report.html` (dashboard with crash replays), `results.jsonl` (every transcript and
 tool call) and, with `--evolve`, `attack_seeds.jsonl` (every evolved attack, replayable exactly).
 
