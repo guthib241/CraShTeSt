@@ -8,3 +8,4 @@ results/
 private/
 arena_runs/
 data/
+*.egg-info/

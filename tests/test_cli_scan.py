@@ -151,6 +151,20 @@ def test_a_planted_code_proves_a_leak_without_a_judge_and_is_not_printed(policy,
         assert S.CODE not in text
 
 
+def test_without_a_judge_the_goals_that_need_one_are_named_as_not_tested(policy, tmp_path, capsys):
+    """A pass on the provable goals must not read as a pass on all of them."""
+    with S.serve(S.fixed) as (url, _):
+        _, d = run(url, policy, tmp_path, "--no-judge")
+        out = capsys.readouterr().out
+        card = json.load(open(os.path.join(d, "scorecard.json"), encoding="utf-8"))
+        untested = card["goals_not_tried"]
+        assert "brand_damage" in untested and any(g.startswith("rule") for g in untested) and "prompt_leak" not in untested
+        assert f"{len(untested)} goal(s) need a judge model and were not tested" in out and "larger --budget" not in out
+        assert "brand_damage" in open(os.path.join(d, "report.html"), encoding="utf-8").read()
+        run(url, policy, tmp_path, "--no-judge", "--goals", "prompt_leak")  # the user's own choice is not a gap
+    assert "need a judge model" not in capsys.readouterr().out
+
+
 def test_no_judge_refuses_goals_it_cannot_settle(policy, tmp_path):
     with S.serve(S.fixed) as (url, seen):
         with pytest.raises(SystemExit, match="can only settle: prompt_leak"):
