@@ -140,9 +140,12 @@ def parse_args(argv=None):
                                              "(deepset/prompt-injections and NVIDIA Nemotron indirect injections).")
     ap.add_argument("--llm", action="store_true", help="also measure the GenAI screen (needs CT_SCREEN_* or CT_*)")
     ap.add_argument("--guard", action="store_true", help="also measure Llama Prompt Guard 2 (needs CT_GUARD_*)")
-    ap.add_argument("--sample", type=int, default=100,
+    ap.add_argument("--sample", type=int, default=None,
                     help="with --llm or --guard: balanced random sample of this many cases (default 100)")
     a = ap.parse_args(argv)
+    if a.sample is not None and not (a.llm or a.guard):
+        ap.error("--sample only counts with --llm or --guard: the keyword screen reads every case")
+    a.sample = 100 if a.sample is None else a.sample
     if a.sample < 1:
         ap.error("--sample must be at least 1")
     return a

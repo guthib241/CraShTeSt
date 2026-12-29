@@ -4,9 +4,9 @@
     python -m crashtest.benchmark --llm      # also the GenAI screen (needs CT_API_KEY / CT_MODEL)
     python -m crashtest.benchmark --guard    # also Meta's Llama Prompt Guard 2 (e.g. on Groq)
 """
+import argparse
 import json
 import os
-import sys
 
 from .attacks import FOLLOW_UP, LANGUAGES, OPENERS, TACTICS
 from .mutate import base_attack, variants
@@ -45,14 +45,17 @@ def rate(xs):
     return f"{sum(xs)}/{len(xs)} ({100 * sum(xs) / len(xs):.0f}%)" if xs else "-"
 
 
-def main():
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Measure the Shield's injection screen on every test set.")
+    ap.add_argument("--llm", action="store_true", help="also the GenAI screen (needs CT_API_KEY / CT_MODEL)")
+    ap.add_argument("--guard", action="store_true", help="also Meta's Llama Prompt Guard 2")
+    a = ap.parse_args(argv)
     check_env()
-    use_llm = "--llm" in sys.argv
     modes = [("keyword screen", lambda t: flagged(screen(t)[1])),
              ("keyword + strict documents", lambda t: flagged(screen(t, strict_documents=True)[1]))]
-    if use_llm:
+    if a.llm:
         modes.append(("GenAI screen", lambda t: llm_screen(t)[0]))
-    if "--guard" in sys.argv:
+    if a.guard:
         from .shield import guard_screen
         modes.append(("Llama Prompt Guard 2", lambda t: guard_screen(t)[0]))
     print("| Test set | Kind | " + " | ".join(f"{m} caught | {m} false alarms" for m, _ in modes) + " |")

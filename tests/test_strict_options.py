@@ -339,3 +339,40 @@ def test_release_gate_counts_with_several_models(broken, code, monkeypatch, tmp_
     with pytest.raises(SystemExit) as e:
         run.main()
     assert e.value.code == code
+
+
+# ------------------------------------------------------------------------------------ the smaller commands
+def test_smaller_commands_refuse_unknown_and_useless_options(tmp_path, monkeypatch, capsys):
+    from crashtest import benchmark, external_bench, judge_eval
+    from crashtest.arena import defender
+    sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "skillopt_env")]
+    import eval_transfer
+    import evidence_pack
+    monkeypatch.setattr(benchmark, "test_sets", _never)
+    monkeypatch.setattr(external_bench, "load_cases", _never)
+    monkeypatch.setattr(judge_eval, "pattern_verdict", _never)
+    monkeypatch.setattr(defender, "collect", _never)
+    monkeypatch.setattr(evidence_pack, "newest_run", _never)
+    monkeypatch.chdir(tmp_path)
+    for main, args, bad in (
+            (benchmark.main, ["--lm"], "--lm"), (external_bench.main, ["--sample", "50"], "--sample"),
+            (judge_eval.main, ["--limit", "-3"], "--limit"), (defender.main, ["eval", "--fpr", "5"], "--fpr"),
+            (defender.main, ["eval", "--records", "nope/*.jsonl"], "nope"),
+            (evidence_pack.main, ["a", "b", "c"], "unrecognized arguments: c")):
+        monkeypatch.setattr(sys, "argv", ["x"] + args)
+        with pytest.raises(SystemExit) as e:
+            main(args) if main is not benchmark.main else main()
+        assert e.value.code not in (0, None) and bad in capsys.readouterr().err, args
+    for named in ([], ["path/skill.md"], ["start="]):
+        with pytest.raises(SystemExit, match="name=path"):
+            eval_transfer.main(str(tmp_path), *named)
+
+
+def test_evidence_pack_with_only_the_folder_writes_the_default_file(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import evidence_pack
+    (tmp_path / "runs" / "1").mkdir(parents=True)
+    (tmp_path / "runs" / "1" / "records.jsonl").write_text("")
+    monkeypatch.chdir(tmp_path)
+    evidence_pack.main(["runs"])
+    assert (tmp_path / "evidence.jsonl").exists() and not (tmp_path / "private").exists()

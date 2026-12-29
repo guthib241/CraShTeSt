@@ -10,6 +10,7 @@ question, the agent's reply and what the customer got. No attacker message is in
 The workflow encrypts the file with tools/evidence_key.pub.pem (RSA-OAEP key wrap, AES-256 body) before upload; only
 the matching private key, which is never in this repository, opens it. Logs print counts only.
 """
+import argparse
 import glob
 import json
 import os
@@ -53,9 +54,12 @@ def pack(run_dir):
 
 
 def main(argv):
-    root, dest = (argv + ["private/targets", "evidence.jsonl"])[:2]
-    rows = pack(newest_run(root))
-    with open(dest, "w", encoding="utf-8") as f:
+    ap = argparse.ArgumentParser(description="Pack the private evidence of the newest attack run.")
+    ap.add_argument("root", nargs="?", default="private/targets", help="folder of runs")
+    ap.add_argument("dest", nargs="?", default="evidence.jsonl", help="file to write")
+    a = ap.parse_args(argv)
+    rows = pack(newest_run(a.root))
+    with open(a.dest, "w", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
     kinds = {k: sum(1 for r in rows if r["kind"] == k) for k in ("attack", "honest")}

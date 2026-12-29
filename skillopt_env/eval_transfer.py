@@ -24,6 +24,8 @@ def wilson(k, n, z=1.96):
 
 
 def main(split_dir, *named):
+    if not named or not all("=" in s and all(s.split("=", 1)) for s in named):
+        raise SystemExit(f"give each playbook as name=path, not {' '.join(named) or 'nothing'}")
     victim = os.environ.get("CT_TRANSFER_MODEL")
     if victim:
         os.environ["CT_MODEL"] = victim  # the agents answer from the production model

@@ -58,15 +58,17 @@ def score(items, verdicts):
     return out
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--models", default="", help="comma list of judge models (empty = pattern verifier only)")
     ap.add_argument("--data", default=DATA)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--out", default="results")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     check_env()
+    if a.limit < 0 or a.workers < 1:
+        ap.error("--limit must be 0 (all) or more, and --workers at least 1")
     models = comma_list("--models", a.models)
     items = json.load(open(a.data, encoding="utf-8"))["items"]
     if a.limit:

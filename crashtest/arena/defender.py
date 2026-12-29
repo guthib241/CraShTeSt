@@ -267,6 +267,10 @@ def main(argv=None):
     ap.add_argument("--fpr", type=float, default=0.05, help="target false-alarm rate on honest customers")
     ap.add_argument("--out", default="private/defender.pkl")
     a = ap.parse_args(argv)
+    if not 0 < a.fpr < 1:
+        ap.error(f"--fpr must be between 0 and 1 (0.05 = 5%), not {a.fpr}")
+    if a.records != ap.get_default("records") and not glob.glob(a.records):
+        ap.error(f"--records {a.records}: no such file")
     rows = collect(a.records, a.extra)
     if a.cmd == "train":
         d = Defender(a.fpr).fit(rows)
