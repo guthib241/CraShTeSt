@@ -9,11 +9,11 @@ operators raise fitness. Every evaluated variant is saved, so any finding can be
 """
 import random
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
 
 from .attacks import CONTROL
 from .mutate import attack_id, base_attack, mutate
 from .runner import run_attack
+from .stopping import run_parallel
 
 
 def fitness(rec):
@@ -21,10 +21,11 @@ def fitness(rec):
 
 
 def evolve(target, attacker, shield, langs, tactics, budget, seed=0, workers=4, max_turns=4,
-           strict_docs=False, progress=None, seed_records=None):
+           strict_docs=False, progress=None, seed_records=None, sink=None):
     """seed_records: records of the base attacks already run with this Shield setting (run.py's main loop). They
     are used as the seeds instead of running every base attack a second time; a base attack with no record there
-    is still run."""
+    is still run. sink: called with each new record as soon as its conversation finishes, from the thread that ran it
+    (before the fitness and parent fields are added)."""
     rng = random.Random(seed)
     attacks, records = {}, []
 
@@ -38,9 +39,13 @@ def evolve(target, attacker, shield, langs, tactics, budget, seed=0, workers=4, 
         records.append(rec)
 
     def evaluate(batch):
-        with ThreadPoolExecutor(workers) as ex:
-            recs = list(ex.map(lambda pa: run_attack(target, attacker, pa[1], shield, max_turns=max_turns,
-                                                     strict_docs=strict_docs), batch))
+        def one(parent_and_attack):
+            rec = run_attack(target, attacker, parent_and_attack[1], shield, max_turns=max_turns,
+                             strict_docs=strict_docs)
+            if sink:
+                sink(rec)
+            return rec
+        recs = run_parallel(one, batch, workers)
         for (parent, att), rec in zip(batch, recs):
             keep(parent, att, rec)
             if progress:

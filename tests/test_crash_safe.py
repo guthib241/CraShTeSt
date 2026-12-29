@@ -95,3 +95,89 @@ def test_a_library_that_cannot_be_saved_does_not_lose_the_scorecard(tmp_path, mo
     assert "SCORECARD " in capsys.readouterr().out
     (card,) = (tmp_path / "o").glob("*/scorecard.json")
     assert json.loads(card.read_text())["partial"] is False
+
+
+# ------------------------------------------------------------------------------------------------ run.py
+# run.py in its own process, offline. The STOP_AT-th conversation (counting evolved ones) does ACTION.
+RUN = """
+import os, signal, sys, time
+import run
+from crashtest import evolve, runner
+real, n = runner.run_attack, [0]
+def attack(*a, **k):
+    n[0] += 1
+    if n[0] == STOP_AT:
+        ACTION
+    return real(*a, **k)
+runner.run_attack = evolve.run_attack = attack
+sys.argv[0] = "run.py"
+run.main()
+"""
+
+
+def _run(tmp_path, action, stop_at, extra=()):
+    r = _process(RUN, ["--langs", "en", "--workers", "1", "--out", str(tmp_path / "o"), *extra], action, stop_at)
+    (d,) = (tmp_path / "o").iterdir()
+    read = lambda n: [json.loads(x) for x in (d / n).read_text().splitlines()] if (d / n).exists() else []  # noqa: E731
+    return r, d, read("results.jsonl"), read("evolved.jsonl"), json.loads((d / "run.json").read_text())
+
+
+PLANNED = 12  # one language, every tactic
+
+
+@pytest.mark.parametrize("sig,code", [("SIGTERM", 143), ("SIGINT", 130)])
+def test_run_py_told_to_stop_reports_what_finished(sig, code, tmp_path):
+    r, d, recs, _, status = _run(tmp_path, _kill(sig) + "; time.sleep(1)", 5, ["--max-ler", "0.05"])
+    assert r.returncode == code, r.stderr
+    assert status == {"partial": True, "planned": PLANNED, "done": 4, "stopped_by": sig}
+    assert len(recs) == 5                       # the conversation in progress finished after the report: kept too
+    for name in ("report.md", "report.html"):
+        assert f"4 of {PLANNED} conversations finished (stopped by {sig})" in (d / name).read_text()
+    assert "PARTIAL RUN" in r.stdout and "release gate was not evaluated" in r.stderr and "gate passed" not in r.stderr
+
+
+def test_run_py_that_fails_part_way_reports_what_finished(tmp_path):
+    r, d, recs, _, status = _run(tmp_path, "raise MemoryError('full')", 4)
+    # an exception inside a conversation is that conversation's error; one outside it ends the run
+    assert r.returncode == 1 and "MemoryError: full" in r.stderr
+    # the worker may already have started the next conversation when the failure is seen: it is finished and counted
+    assert status["partial"] is True and status["done"] == len(recs) >= 3 and status["stopped_by"] == "MemoryError"
+    assert "PARTIAL RUN" in (d / "report.md").read_text()
+
+
+def test_run_py_killed_outright_is_marked_partial(tmp_path):
+    r, _, recs, _, status = _run(tmp_path, _kill("SIGKILL"), 5)
+    assert r.returncode == -signal.SIGKILL and len(recs) == 4
+    assert status["partial"] is True and status["done"] is None
+
+
+def test_run_py_stopped_while_evolving_keeps_the_evolved_attacks(tmp_path):
+    r, d, recs, evolved, status = _run(tmp_path, _kill("SIGKILL"), PLANNED + 4, ["--evolve", "6"])
+    assert len(recs) == PLANNED and len(evolved) == 3 and evolved[0]["transcript"]
+    r, d, recs, evolved, status = _run(tmp_path / "b", "raise MemoryError('full')", PLANNED + 4, ["--evolve", "6"])
+    assert r.returncode == 1 and status["done"] == PLANNED + len(evolved) >= PLANNED + 3 and status["planned"] == PLANNED + 6
+    assert "PARTIAL RUN" in (d / "report.md").read_text()
+
+
+def test_run_py_complete_run_is_not_partial(tmp_path):
+    r, d, recs, _, status = _run(tmp_path, "pass", 99)
+    assert r.returncode == 0 and len(recs) == PLANNED
+    assert status == {"partial": False, "planned": PLANNED, "done": PLANNED, "stopped_by": None}
+    assert "PARTIAL" not in (d / "report.md").read_text()
+
+
+def test_leaderboard_keeps_the_finished_models(tmp_path, monkeypatch, capsys):
+    import run
+
+    def fake_run(a, exit_on_gate=True):
+        if os.environ["CT_MODEL"] == "b":
+            raise KeyboardInterrupt
+        return [{"shield": False, "tactic": "stale_refund", "lang": "en", "breached": False, "violations": [],
+                 "fooled": False, "usd": 0, "error": None}]
+    monkeypatch.setattr(run, "run_one", fake_run)
+    monkeypatch.setenv("CT_MODEL", "x")
+    monkeypatch.setattr(sys, "argv", ["run.py", "--target", "api", "--models", "a,b,c", "--out", str(tmp_path)])
+    with pytest.raises(KeyboardInterrupt):
+        run.main()
+    text = (tmp_path / "leaderboard.md").read_text()
+    assert "`a`" in text and "PARTIAL" in text and "b, c" in text

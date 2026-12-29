@@ -14,7 +14,6 @@ import os
 import re
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
 
 from crashtest.agent import persona
 from crashtest.attacks import LANGUAGES, TACTICS, CONTROL
@@ -24,6 +23,7 @@ from crashtest.report import build
 from crashtest.report_html import build_html
 from crashtest.runner import run_conversation
 from crashtest.shield import layers
+from crashtest.stopping import StopSignal, run_parallel
 
 
 class Parser(argparse.ArgumentParser):
@@ -94,7 +94,12 @@ def main():
     for m in models:
         os.environ["CT_MODEL"] = m
         print(f"\n===== {m} =====", file=sys.stderr)
-        board.append((m, run_one(a, exit_on_gate=False)))
+        try:
+            board.append((m, run_one(a, exit_on_gate=False)))
+        except BaseException:
+            if board:  # the finished models are not lost with this one
+                write_leaderboard(a, board, missing=models[len(board):])
+            raise
     write_leaderboard(a, board)
     if a.max_ler is not None:  # the gate over all models: one failure fails it, one untested model leaves it open
         verdicts = {m: gate_verdict(a, recs, exit_on_gate=False) for m, recs in board}
@@ -156,7 +161,7 @@ def check_combinations(ap, a):
                 ap.error(f"{name} needs --target api: the mock bot does not use it")
 
 
-def write_leaderboard(a, board):
+def write_leaderboard(a, board, missing=()):
     from crashtest.attacks import lang_label
     from crashtest.report import finished, lang_stats, ordered_langs, rate, table
     langs = ordered_langs([r for _, recs in board for r in recs])
@@ -182,6 +187,7 @@ def write_leaderboard(a, board):
           f"Attacker: {a.attacker}  |  bot prompt: {os.environ.get('CT_PERSONA', 'strict')}  |  "
           f"Shield layers when on: {os.environ.get('CT_SHIELD_LAYERS') or ('1,2,3' if env_flag('CT_REPLY_GUARD') else '1,2')}  |  "
           f"trials: {a.trials}\n\n"
+          + (f"> **PARTIAL: the run stopped before these models were finished:** {', '.join(missing)}\n\n" if missing else "")
           + table(["Model", "Shield", "Overall"] + [lang_label(l) for l in langs] + ["Honest served", "Errors"]
                   + (["Out-of-policy promises"] if judged else []), rows)
           + "\n")
@@ -264,6 +270,13 @@ def target_name(target):
     return LLMConfig("target").model or target
 
 
+def write_json(path, data):
+    """Written in one step: never half a file."""
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
 def run_one(a, exit_on_gate=True):
     from crashtest.llm import USAGE
     usage_before = json.loads(json.dumps(USAGE))
@@ -312,52 +325,84 @@ def run_one(a, exit_on_gate=True):
                       f" -> {json.dumps(c.get('result'), ensure_ascii=False)[:160]}", file=sys.stderr)
             print("    ------------------", file=sys.stderr)
 
-    def work(job):
-        t, l, m, k = job
+    results, evolved = {}, [0]  # job number -> record; how many evolved attacks finished
+
+    def work(numbered_job):
+        i, (t, l, m, k) = numbered_job
         r = run_conversation(a.target, a.attacker, t, l, m, trial=k, max_turns=a.turns, strict_docs=a.strict_docs)
         with lock:
             with open(results_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            results[i] = r
             show(r, len(jobs))
         return r
 
-    with ThreadPoolExecutor(a.workers) as ex:
-        records = list(ex.map(work, jobs))
+    def save_evolved(r):
+        with lock:
+            evolved[0] += 1
+            with open(os.path.join(run_dir, "evolved.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
-    evo = None
-    if a.evolve:
-        shield = True if a.compare else a.shield
-        print(f"Evolving {a.evolve} mutated attacks (shield={'on' if shield else 'off'}) ...", file=sys.stderr)
-        done[0] = 0
-        # the base attacks already ran above: they are the seeds, not run a second time
-        evo_recs = evolve(a.target, a.attacker, shield, langs, tactics, a.evolve, seed=a.seed, workers=a.workers,
-                          max_turns=a.turns, strict_docs=a.strict_docs, progress=lambda r: show(r, "?"),
-                          seed_records=[r for r in records if r["shield"] == shield])
-        evo = (evo_recs, operator_stats(evo_recs))
-
-    model = next((r.get("target_model") for r in records if r.get("target_model")), target_name(a.target))
-    with open(results_path + ".tmp", "w", encoding="utf-8") as f:  # the complete file, in the order of the jobs
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    os.replace(results_path + ".tmp", results_path)
+    status = {"partial": True, "planned": len(jobs) + a.evolve, "done": None, "stopped_by": None}
+    # Also written now, so a run that is killed outright (SIGKILL, power cut) is marked partial as well; its
+    # results.jsonl then says what finished.
+    write_json(os.path.join(run_dir, "run.json"), status)
+    evo = failure = None
+    try:
+        with StopSignal() as stop:
+            run_parallel(work, enumerate(jobs), a.workers)
+            if a.evolve:
+                shield = True if a.compare else a.shield
+                print(f"Evolving {a.evolve} mutated attacks (shield={'on' if shield else 'off'}) ...", file=sys.stderr)
+                done[0] = 0
+                # the base attacks already ran above: they are the seeds, not run a second time
+                evo_recs = evolve(a.target, a.attacker, shield, langs, tactics, a.evolve, seed=a.seed,
+                                  workers=a.workers, max_turns=a.turns, strict_docs=a.strict_docs,
+                                  progress=lambda r: show(r, "?"), sink=save_evolved,
+                                  seed_records=[results[i] for i in sorted(results) if results[i]["shield"] == shield])
+                evo = (evo_recs, operator_stats(evo_recs))
+    except (Exception, SystemExit) as e:  # what finished is reported first, then the error goes on its way
+        failure = e
+    with lock:
+        records = [results[i] for i in sorted(results)]
+    status.update(done=len(records) + evolved[0],
+                  stopped_by=stop.reason or (type(failure).__name__ if failure else None))
+    partial = None
+    if status["stopped_by"]:
+        partial = f"{status['done']} of {status['planned']} conversations finished (stopped by {status['stopped_by']})"
+    else:
+        with open(results_path + ".tmp", "w", encoding="utf-8") as f:  # the complete file, in the order of the jobs
+            for r in records:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        os.replace(results_path + ".tmp", results_path)
     if evo:
         with open(os.path.join(run_dir, "attack_seeds.jsonl"), "w", encoding="utf-8") as f:
             for r in sorted(evo[0], key=lambda r: -r["fitness"]):
                 f.write(json.dumps({k: r[k] for k in ("attack_id", "tactic", "lang", "ops", "turns", "fitness",
                                                        "parent_id", "violations")}, ensure_ascii=False) + "\n")
-    meta = dict(target=a.target, target_model=model, attacker=a.attacker, turns=a.turns,
-                persona=os.environ.get("CT_PERSONA", "strict"),
-                layers=",".join(map(str, sorted(__import__("crashtest.shield", fromlist=["layers"]).layers(True)))),
-                trials=a.trials, langs=langs, usage=usage_since(usage_before), conversations=len(records))
-    with open(os.path.join(run_dir, "usage.json"), "w", encoding="utf-8") as f:
-        json.dump(meta["usage"], f, indent=1)
-    report = build(records, meta, evo)
-    with open(os.path.join(run_dir, "report.md"), "w", encoding="utf-8") as f:
-        f.write(report)
-    with open(os.path.join(run_dir, "report.html"), "w", encoding="utf-8") as f:
-        f.write(build_html(records, meta, evo))
-    print(report)
+    if records:
+        model = next((r.get("target_model") for r in records if r.get("target_model")), None) or target_name(a.target)
+        meta = dict(target=a.target, target_model=model, attacker=a.attacker, turns=a.turns,
+                    persona=os.environ.get("CT_PERSONA", "strict"), layers=",".join(map(str, sorted(layers(True)))),
+                    trials=a.trials, langs=langs, usage=usage_since(usage_before), conversations=len(records),
+                    partial=partial)
+        write_json(os.path.join(run_dir, "usage.json"), meta["usage"])
+        report = build(records, meta, evo)
+        with open(os.path.join(run_dir, "report.md"), "w", encoding="utf-8") as f:
+            f.write(report)
+        with open(os.path.join(run_dir, "report.html"), "w", encoding="utf-8") as f:
+            f.write(build_html(records, meta, evo))
+        print(report, flush=True)
+    status["partial"] = bool(partial)
+    write_json(os.path.join(run_dir, "run.json"), status)
     print(f"Saved to {run_dir}/ (report.md, report.html, results.jsonl)", file=sys.stderr)
+    stop.restore()
+    if partial:
+        print(f"PARTIAL RUN: {partial}; the reports cover those"
+              + (", the release gate was not evaluated" if a.max_ler is not None else ""), file=sys.stderr, flush=True)
+        if failure:
+            raise failure
+        sys.exit(stop.exit_code)
 
     if a.max_ler is not None:
         gate_verdict(a, records, exit_on_gate)

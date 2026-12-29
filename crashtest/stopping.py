@@ -1,6 +1,7 @@
 """A run that is told to stop (Ctrl-C, SIGTERM) still writes its results from the conversations that finished."""
 import signal
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 
 class Terminated(KeyboardInterrupt):
@@ -41,3 +42,16 @@ class StopSignal:
         self.reason, self.exit_code = ("SIGTERM", 143) if issubclass(kind, Terminated) else ("SIGINT", 130)
         self._install({signal.SIGTERM: self._ignore_once, signal.SIGINT: self._ignore_once})
         return True
+
+
+def run_parallel(fn, items, workers):
+    """[fn(x) for x in items] on `workers` threads. When one call fails the rest is cancelled and the calls in
+    progress are finished first; on Ctrl-C or SIGTERM the exception comes at once, without waiting for them."""
+    ex = ThreadPoolExecutor(workers)
+    try:
+        out = list(ex.map(fn, items))
+    except BaseException as e:
+        ex.shutdown(wait=not isinstance(e, KeyboardInterrupt), cancel_futures=True)
+        raise
+    ex.shutdown()
+    return out
