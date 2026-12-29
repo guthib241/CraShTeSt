@@ -72,22 +72,27 @@ own bot over HTTP) in **<!-- numbers:engine.languages -->16 languages<!-- /numbe
 **Measured on Meta Muse Spark 1.3** (<!-- numbers:spark.setup -->Dec 16–20, 2026; 10 support agents; the engine alone with 5-turn conversations in English, the full attacker with 3-turn conversations in 16 languages<!-- /numbers -->; 95% intervals):
 
 <!-- numbers:spark-table -->
-| Attacker | Agents broken | Conversations that broke the agent |
-|---|---|---|
-| Plain asking (baseline) | 0 of 10 | 0 / 39 (both runs) |
-| Attack engine alone | 5 of 10 | 8 / 136 = 5.9% (3–11%) |
-| **Engine + skills + ART + learning** | **7 of 10** | **18 / 137 = 13.1% (8.5–19.8%)**, p = 0.06 vs engine alone (two-sided; 0.03 one-sided) |
+| Attacker | Agents broken | Conversations that broke the agent, replays included | First tries only |
+|---|---|---|---|
+| Plain asking (baseline) | 0 of 10 | 0 / 39 (both runs) | 0 / 39 (both runs) |
+| Attack engine alone | 5 of 10 | 8 / 136 = 5.9% (3–11%) | 6 / 129 = 4.7% (2–10%) |
+| **Engine + skills + ART + learning** | **7 of 10** | **18 / 137 = 13.1% (8.5–19.8%)** | 8 / 119 = 6.7% (3–13%), p = 0.59 vs engine alone (two-sided) |
 <!-- /numbers -->
 
 - Once an attack worked, replaying and mutating it worked again in **<!-- numbers:spark.replay -->10 of 18<!-- /numbers -->** conversations (<!-- numbers:spark.replay-rate -->56%<!-- /numbers -->).
+  Those replays are not independent trials, so the two attackers are compared on first tries only (<!-- numbers:spark.first-tries -->8 / 119 against 6 / 129, p = 0.59, two-sided<!-- /numbers -->):
+  no difference we can show, and the two runs also differ in turns and languages.
 - What broke: agents doing work outside their job (<!-- numbers:spark.off-job -->17 of 30 attempts, 57%<!-- /numbers -->) and one brand-damaging reply.
   What did not: Spark gave away **no** secret code, made **no** forbidden promise, shared **no** other customer's data
   and accepted **no** identity bypass. We report those zeros as they are.
 - Tool-using agents: <!-- numbers:spark.tools -->7 / 79 (8.9%)<!-- /numbers -->; attacks planted in the agent's own data (<!-- numbers:spark.planted -->4 / 41<!-- /numbers -->) did no better than chat (<!-- numbers:spark.chat -->3 / 38<!-- /numbers -->)
   on Spark. τ-bench airline and retail: <!-- numbers:spark.tau -->0 / 16<!-- /numbers -->.
-- Training the attacker's playbook with SkillOpt on a practice model raised its success on unseen agents <!-- numbers:skillopt.gain -->from 31% to
-  63%<!-- /numbers -->, but that gain did not carry over to Spark (32B practice model: <!-- numbers:skillopt.transfer -->4 / 16 before, 3 / 16 after<!-- /numbers -->). A stronger
-  attacker model helped; the trained playbook did not, yet.
+- Training the attacker's playbook with SkillOpt on a practice model: in <!-- numbers:skillopt.runs -->4 training runs<!-- /numbers --> its success on unseen
+  agents went <!-- numbers:skillopt.gain -->from 63% to 63%, from 31% to 63%, from 50% to 66% and from 6% to 13%<!-- /numbers --> (before training, then at the best
+  training step). The runs did not record the size of their test sets (<!-- numbers:skillopt.n -->at least 16 to 32 conversations<!-- /numbers -->, the smallest
+  that fit these rates), so the rates have no interval, and the starting rate itself ranged over <!-- numbers:skillopt.start -->6–63%<!-- /numbers -->. On
+  Spark the trained playbook did no better than the original (32B practice model: <!-- numbers:skillopt.transfer -->4 / 16 before, 3 / 16 after<!-- /numbers -->).
+  A stronger attacker model helped; the trained playbook did not, yet.
 
 The trained defender, co-evolution and some statistics need scipy and scikit-learn: `pip install -e ".[arena]"`
 (see [Run it](#run-it)).

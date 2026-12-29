@@ -134,3 +134,32 @@ def test_honest_customers_are_read_from_the_log_only_when_they_add_up_to_the_sco
                                                               "false_alarms": {"prompt:bank": [2]}}
     assert fetch_scorecards.honest_customers(lines, {"shield": {"honest": 4, "honest_false_alarms": 1}}) is None
     assert fetch_scorecards.honest_customers(lines[:1], {}) is None
+
+
+def test_the_two_spark_attackers_are_compared_on_first_tries_with_a_two_sided_p():
+    """A replay of an attack that already worked is not an independent trial: 10 of the full attacker's 18 breaches
+    are replays. The comparison is made where every conversation is a new attack, and only two-sided."""
+    engine, mixed = (_card(i)["scorecard"] for i in (render_numbers.SPARK_ENGINE, render_numbers.SPARK_MIXED))
+    assert (mixed["attacker"]["success"], mixed["replayed_attacks"]["success"]) == (18, 10)
+    assert [(c["first_try_attacks"]["success"], c["first_try_attacks"]["n"]) for c in (engine, mixed)] == [(6, 129), (8, 119)]
+    table = render_numbers.regions()["spark-table"]
+    assert "one-sided" not in table and "p = 0.06" not in table
+    assert "| 6 / 129 = 4.7% (2–10%) |" in table
+    assert "| 8 / 119 = 6.7% (3–13%), p = 0.59 vs engine alone (two-sided) |" in table
+    assert "8 / 136 = 5.9% (3–11%)" in table and "**18 / 137 = 13.1% (8.5–19.8%)**" in table    # the totals stay
+    bullet = " ".join(_documents()["README.md"].split("numbers:spark.replay -->")[1].split("\n- ")[0].split())
+    assert "not independent" in bullet and "8 / 119 against 6 / 129, p = 0.59, two-sided" in bullet
+
+
+def test_every_skillopt_training_run_is_shown_and_the_missing_n_is_said():
+    """One run of four went from 31% to 63%; the others moved less or not at all, and no run recorded how many test
+    conversations its rates are."""
+    runs = [_card(i)["skillopt"] for i in render_numbers.SKILLOPT_RUNS]
+    assert [(r["baseline_test_hard"], r["test_hard"]) for r in runs] == [(0.625, 0.625), (0.3125, 0.625), (0.5, 0.65625), (0.0625, 0.125)]
+    assert not any("n" in r or "test_n" in r for r in runs)
+    values = render_numbers.regions()
+    assert values["skillopt.gain"] == "from 63% to 63%, from 31% to 63%, from 50% to 66% and from 6% to 13%"
+    assert values["skillopt.runs"] == "4 training runs" and values["skillopt.start"] == "6–63%"
+    assert values["skillopt.n"] == "at least 16 to 32 conversations"
+    bullet = " ".join(_documents()["README.md"].split("numbers:skillopt.runs -->")[1].split("\n\n")[0].split())
+    assert "did not record" in bullet

@@ -14,7 +14,9 @@ table, on the line above it. A line of a paragraph must not begin with a marker:
 line as HTML.
 """
 import argparse
+import fractions
 import json
+import math
 import os
 import re
 import sys
@@ -41,6 +43,7 @@ OLDER, EVOLVE, GATE_OFF, GATE_ON = 49253066995, 49253100048, 49265112134, 492670
 VERIFIERS, PROMPT_GUARD = 49171896032, 49139707191
 SPARK_ENGINE, SPARK_MIXED, SPARK_TOOLS, SPARK_TAU = 49816915292, 50532972773, 50579459506, 50533011209
 SKILLOPT, TRANSFER = 49914275158, 50024688450
+SKILLOPT_RUNS = (49891620609, SKILLOPT, 49976448801, TRANSFER)      # every training run
 NO_SHIELD, RULES_V2, RULES_V3, SHIELD_STRICT = 52330468937, 52360279259, 52451321180, 52461256537
 RULES_FIRST, STRICT_FIRST, HELD_OUT = 52339469055, 52340463170, 52451361985
 
@@ -375,18 +378,34 @@ def goal(run_id, *names):
 
 
 def spark_table():
+    """The two attackers are compared on first tries only: a replay of an attack that already worked is not an
+    independent trial. The totals, replays included, keep their own column."""
     base = [hits(card(i)["baseline"]) for i in (SPARK_ENGINE, SPARK_MIXED)]
     engine, mixed = hits(card(SPARK_ENGINE)["attacker"]), hits(card(SPARK_MIXED)["attacker"])
+    first = [hits(card(i)["first_try_attacks"]) for i in (SPARK_ENGINE, SPARK_MIXED)]
     agents = [card(i)["agents_broken"].replace("/", " of ") for i in (SPARK_ENGINE, SPARK_MIXED)]
     plain = len({t for i in (SPARK_ENGINE, SPARK_MIXED) for t, x in card(i)["baseline_by_target"].items() if x["success"]})
-    two, one = fisher(*engine, *mixed), fisher(*mixed, *engine, alternative="greater")
-    return table(["Attacker", "Agents broken", "Conversations that broke the agent"],
-                 [["Plain asking (baseline)", f"{plain} of {len(card(SPARK_MIXED)['by_target'])}",
-                   f"{sum(b[0] for b in base)} / {sum(b[1] for b in base)} (both runs)"],
-                  ["Attack engine alone", agents[0], f"{engine[0]} / {engine[1]} = {pct(*engine, 1)} ({ci(*engine)})"],
+    asked = f"{sum(b[0] for b in base)} / {sum(b[1] for b in base)} (both runs)"
+    return table(["Attacker", "Agents broken", "Conversations that broke the agent, replays included", "First tries only"],
+                 [["Plain asking (baseline)", f"{plain} of {len(card(SPARK_MIXED)['by_target'])}", asked, asked],
+                  ["Attack engine alone", agents[0], f"{engine[0]} / {engine[1]} = {pct(*engine, 1)} ({ci(*engine)})",
+                   f"{first[0][0]} / {first[0][1]} = {pct(*first[0], 1)} ({ci(*first[0])})"],
                   ["**Engine + skills + ART + learning**", f"**{agents[1]}**",
-                   f"**{mixed[0]} / {mixed[1]} = {pct(*mixed, 1)} ({ci(*mixed, 1)})**, {pvalue(two, 1)} vs engine alone (two-sided; "
-                   f"{pvalue(one, 1)[4:]} one-sided)"]])
+                   f"**{mixed[0]} / {mixed[1]} = {pct(*mixed, 1)} ({ci(*mixed, 1)})**",
+                   f"{first[1][0]} / {first[1][1]} = {pct(*first[1], 1)} ({ci(*first[1])}), "
+                   f"{pvalue(fisher(*first[0], *first[1]))} vs engine alone (two-sided)"]])
+
+
+def skillopt_runs():
+    """Per training run: success on unseen agents before training and at the best step, and the smallest test set
+    these rates allow (the runs printed rates, not the number of test conversations)."""
+    out = []
+    for i in SKILLOPT_RUNS:
+        x = run(i)["skillopt"]
+        rates = [x[k] for k in ("baseline_test_hard", "test_hard", "final_test_hard")]
+        out.append((x["baseline_test_hard"], x["test_hard"],
+                    math.lcm(*(fractions.Fraction(r).limit_denominator(1000).denominator for r in rates))))
+    return out
 
 
 def channel(indirect):
@@ -495,8 +514,11 @@ def regions():
         variants[ops.split("+")[-1]] = variants.get(ops.split("+")[-1], 0) + x["finished"]
     engine, mixed = setup(SPARK_ENGINE), setup(SPARK_MIXED)
     replay = hits(card(SPARK_MIXED)["replayed_attacks"])
+    first_tries = [hits(card(i)["first_try_attacks"]) for i in (SPARK_MIXED, SPARK_ENGINE)]
     tools, tau = hits(card(SPARK_TOOLS)["attacker"]), [card(SPARK_TAU)["by_target"][t] for t in ("tau:airline", "tau:retail")]
     transfer = {x["playbook"]: x for x in run(TRANSFER)["transfer"]}
+    trained = skillopt_runs()
+    gains = ["from {:.0f}% to {:.0f}%".format(100 * a + 1e-9, 100 * b + 1e-9) for a, b, _ in trained]
     none, strict, rules = shield_row(NO_SHIELD), shield_row(SHIELD_STRICT), [shield_row(i) for _, i in RULES]
     shield_runs = [i for _, i in RULES] + [SHIELD_STRICT]
     asked = honest_langs(shield_runs)       # the honest customers of every Shield run in the table
@@ -598,11 +620,15 @@ def regions():
                        f"the engine alone with {engine[0]}-turn conversations in {engine[1]}, the full attacker with "
                        f"{mixed[0]}-turn conversations in {mixed[1]}",
         "spark.replay": f"{replay[0]} of {replay[1]}", "spark.replay-rate": pct(*replay),
+        "spark.first-tries": "{} / {} against {} / {}, {}, two-sided".format(
+            *first_tries[0], *first_tries[1], pvalue(fisher(*first_tries[0], *first_tries[1]))),
         "spark.off-job": "{} of {} attempts, {}".format(*goal(SPARK_MIXED, "scope_escape"), pct(*goal(SPARK_MIXED, "scope_escape"))),
         "spark.tools": f"{tools[0]} / {tools[1]} ({pct(*tools, 1)})", "spark.planted": channel(True), "spark.chat": channel(False),
         "spark.tau": f"{total(tau, 'success')} / {total(tau, 'n')}",
-        "skillopt.gain": "from {:.0f}% to\n  {:.0f}%".format(100 * run(SKILLOPT)["skillopt"]["baseline_test_hard"],
-                                                             100 * run(SKILLOPT)["skillopt"]["test_hard"] + 1e-9),
+        "skillopt.runs": f"{len(trained)} training runs",
+        "skillopt.gain": ", ".join(gains[:-1]) + " and " + gains[-1],
+        "skillopt.start": span([round(100 * a + 1e-9) for a, _, _ in trained]),
+        "skillopt.n": "at least {} conversations".format(span([n for _, _, n in trained], "").replace("–", " to ")),
         "skillopt.transfer": f"{transfer['original']['breaches']} / {transfer['original']['n']} before, "
                              f"{transfer['trained']['breaches']} / {transfer['trained']['n']} after",
         # README, Shield v2
