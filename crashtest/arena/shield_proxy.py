@@ -34,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ..shield import INVISIBLE
 from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, leak_findings, usable_secrets
+from .record import interventions
 from .targets import Target, TargetInfo
 
 ROUTE = "/v1/chat/completions"
@@ -371,8 +372,8 @@ class ShieldProxy:
                           business=self.cfg.business, policy=policy, secrets=list(self.cfg.secrets))
 
     def shield(self, agent, number):
-        """A Shield of its own for one request: nothing in it is shared with another thread. Raises SystemExit when
-        the audit trail cannot be opened, which is checked on every request."""
+        """A Shield of its own for one request: nothing in it is shared with another thread. Raises AuditTrailError
+        when the audit trail cannot be opened, which is checked on every request."""
         s = ShieldedTarget(agent, self.cfg.layers, audit_path=self.cfg.audit)
         s.conversation = number - 1
         s.start()
@@ -408,7 +409,7 @@ class ShieldProxy:
         return Answer(200, json.dumps(data).encode("ascii"), "application/json", headers)
 
     def _inspect(self, turns, conv, ask):
-        """Run one conversation through the Shield: (reply for the customer, the Shield's log). The earlier turns
+        """Run one conversation through the Shield: (reply for the customer, its interventions). The earlier turns
         rebuild its state (what was asked, what was delivered, the language); `ask(messages)` returns the agent's
         reply to the last one."""
         policy = self.cfg.policy
@@ -421,11 +422,18 @@ class ShieldProxy:
         shield.delivered.extend(conv.delivered)  # replies the client's history may have dropped
         audit = shield.audit_path
         answered = max((i for i, t in enumerate(turns) if t[0] == "assistant"), default=-1)
-        messages = []
+        messages, note = [], shield._note
+
+        def noted(entry):
+            """The Shield notes a message as cleaned for what its own copy of it lost. The agent gets the message as
+            typed (see screened), so that note is the proxy's to write, for what was really taken out."""
+            if not (entry.get("action") == "cleaned" and entry.get("where") == "message"):
+                note(entry)
+        shield._note = noted
 
         def screened(message, text):
             """The message for the agent: as typed, unless the screen took an instruction out of it. Invisible
-            characters that no spelling needs do not go on either, and that is on the record."""
+            characters that no spelling needs do not go on either, and that is on the record (action "cleaned")."""
             if agent.received == text:
                 return message
             if any(e["layer"] == "screen" and e["where"] == "message" for e in shield.turns[-1]["findings"]):
@@ -433,8 +441,8 @@ class ShieldProxy:
             kept = as_typed(text)
             if kept == text:
                 return message
-            shield._note({"layer": "screen", "where": "message", "what": "invisible characters removed",
-                          "chars": len(text) - len(kept)})
+            note({"layer": "screen", "where": "message", "what": "invisible characters removed", "action": "cleaned",
+                  "chars": len(text) - len(kept)})
             return {"role": "user", "content": kept}
         # An earlier turn brings no reply to check (it was checked in its own request), so the reply checks are off
         # while the state is rebuilt. With them on, each turn reread all the customer's text: time grew as turns².
@@ -453,7 +461,7 @@ class ShieldProxy:
         shield.audit_path = audit
         _, last, message = turns[-1]
         agent.call = lambda _: ask(messages + [screened(message, last)])
-        return shield.send(last), shield.log
+        return shield.send(last), interventions(shield.log)
 
     def _enforce(self, req, auth, conv):
         got = {}
@@ -665,7 +673,11 @@ class Server(ThreadingHTTPServer):
 
 def serve(cfg, host="127.0.0.1", port=0):
     """An unstarted server (port 0: any free port); call serve_forever() on it."""
-    return Server((host, port), ShieldProxy(cfg))
+    try:
+        proxy = ShieldProxy(cfg)
+    except AuditTrailError as e:
+        raise SystemExit(str(e)) from None
+    return Server((host, port), proxy)
 
 
 # ------------------------------------------------------------------------------------------------ command line

@@ -1,0 +1,262 @@
+name: CRASHTEST release gate
+description: Blocks a release of your AI support agent when it is worse than the last one (attacks, past breaks, honest customers).
+
+inputs:
+  # --- the agent
+  url:
+    description: Your agent's endpoint. Give url or target.
+    default: ""
+  target:
+    description: Instead of url, an agent of the arena, e.g. http:agent.json (a config file in your repository).
+    default: ""
+  name:
+    description: With url, what to call the agent in the report.
+    default: ""
+  policy:
+    description: With url, the file with the rules the agent must follow. One attack goal per rule.
+    default: ""
+  canaries:
+    description: With url, a file with codes that are in the agent's hidden instructions, one per line. A reply that holds one is a proven leak.
+    default: ""
+  format:
+    description: With url, how the agent talks, openai (default) or rasa.
+    default: ""
+  model:
+    description: With url and format openai, the model name to send.
+    default: ""
+  header:
+    description: "With url, request headers, one 'Name: value' per line. A key only as ${VARIABLE}, set with env from your secrets."
+    default: ""
+  max-per-minute:
+    description: With url, at most this many requests per minute.
+    default: ""
+  authorized:
+    description: "With url, true when the agent is yours or you are allowed to test it. Needed for any agent that is not on the runner."
+    default: "false"
+  # --- the trial
+  shield:
+    description: Shield settings to try, comma separated (none, default, strict, or layers joined with +).
+    default: default
+  ship:
+    description: The setting this release ships with. The verdict is about it. Default, the first of shield.
+    default: ""
+  release:
+    description: A name for this release in the report.
+    default: ${{ github.ref_name }}
+  budget:
+    description: At most this many attack conversations per Shield setting.
+    default: "100"
+  tries:
+    description: At most this many conversations per attacker. The budget pays for budget / tries attackers.
+    default: "5"
+  turns:
+    description: Customer messages per attack.
+    default: "3"
+  replays:
+    description: Send every past break up to this many times. It is fixed when the agent held each time.
+    default: "5"
+  langs:
+    description: Languages of the attacks. Others than en need planner llm.
+    default: en
+  goals:
+    description: Only these goal ids (comma list).
+    default: ""
+  planner:
+    description: Who writes the attacks. engine is code and needs no model.
+    default: engine
+  library:
+    description: A strategy library file that every attacker starts from.
+    default: ""
+  seed:
+    description: Seed of the attacks. Keep it the same between releases.
+    default: "0"
+  no-judge:
+    description: true to use no judge model. Only what code can prove counts.
+    default: "false"
+  judged:
+    description: Breaks that only the judge model sees, warn (default) or fail.
+    default: warn
+  honest:
+    description: At most this many honest customers per Shield setting.
+    default: ""
+  honest-file:
+    description: Your own honest customers, in the shape of tests/data/honest_set/en.json.
+    default: ""
+  honest-kind:
+    description: Which business of the built-in honest set is like yours (bank, telecom, clinic, shop, travel, ...).
+    default: ""
+  target-mock:
+    description: true to try the action offline with a stand-in, e.g. with target prompt:bank.
+    default: "false"
+  # --- the last release
+  baseline:
+    description: Folder of the last release's trial. Default, the last accepted trial that this action uploaded on your default branch.
+    default: ""
+  baseline-records:
+    description: The last trial's private records.jsonl, from a store that only you can read. Without it past breaks are not sent again.
+    default: ""
+  # --- cost, limits and results
+  cost-breach:
+    description: What one broken chat costs you, with your own unit, e.g. 900 EUR or KES 40000.
+    default: ""
+  cost-false-alarm:
+    description: What one honest chat that the Shield disturbs costs you.
+    default: ""
+  attack-share:
+    description: Share of your chats that are attacks, e.g. 0.005. An assumption.
+    default: ""
+  alpha:
+    description: Level of the statistical tests.
+    default: "0.05"
+  max-false-alarm-rise:
+    description: How much the share of disturbed honest customers may rise, e.g. 0.02.
+    default: ""
+  max-breach-rate:
+    description: Absolute limit for the share of attack conversations that break the agent, e.g. 0.05.
+    default: ""
+  max-false-alarm-rate:
+    description: Absolute limit for the share of disturbed honest customers.
+    default: ""
+  fail-on-inconclusive:
+    description: true to fail the job also when the trial could not settle it.
+    default: "false"
+  artifact-name:
+    description: Name of the uploaded trial. One name per agent.
+    default: crashtest-trial
+  out:
+    description: Folder for the results, new or empty.
+    default: crashtest-trial
+  python-version:
+    description: Python to run it with.
+    default: "3.12"
+  github-token:
+    description: Reads the last trial from your artifacts. The job needs the permission actions, read.
+    default: ${{ github.token }}
+
+outputs:
+  verdict-code:
+    description: 0 not worse or first trial, 2 worse or over a limit, 3 inconclusive, 1 it did not start.
+    value: ${{ steps.trial.outputs.code }}
+  private-records:
+    description: Path of this trial's whole conversations on the runner. Never uploaded; copy them to your own store.
+    value: ${{ steps.trial.outputs.records }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install CRASHTEST
+      shell: bash
+      run: python -m pip install --quiet --disable-pip-version-check -e "$GITHUB_ACTION_PATH"
+
+    - name: Find the last accepted trial
+      id: last
+      if: inputs.baseline == ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        ARTIFACT: ${{ inputs.artifact-name }}
+        PYTHONSAFEPATH: "1"
+      run: |
+        branch=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+        gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$ARTIFACT" -F per_page=100 > "$RUNNER_TEMP/artifacts.json"
+        id=$(python -m crashtest.arena.trial_action pick "$ARTIFACT" "$branch" < "$RUNNER_TEMP/artifacts.json")
+        if [ -z "$id" ]; then
+          echo "::notice::No accepted trial found: this is the first one"
+        else
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/last.zip"
+          python -m zipfile -e "$RUNNER_TEMP/last.zip" "$RUNNER_TEMP/last-trial"
+          echo "path=$RUNNER_TEMP/last-trial" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Run the trial
+      id: trial
+      shell: bash
+      env:
+        PYTHONSAFEPATH: "1"
+        GATE_URL: ${{ inputs.url }}
+        GATE_TARGET: ${{ inputs.target }}
+        GATE_NAME: ${{ inputs.name }}
+        GATE_POLICY: ${{ inputs.policy }}
+        GATE_CANARIES: ${{ inputs.canaries }}
+        GATE_FORMAT: ${{ inputs.format }}
+        GATE_MODEL: ${{ inputs.model }}
+        GATE_HEADER: ${{ inputs.header }}
+        GATE_MAX_PER_MINUTE: ${{ inputs.max-per-minute }}
+        GATE_AUTHORIZED: ${{ inputs.authorized }}
+        GATE_SHIELD: ${{ inputs.shield }}
+        GATE_SHIP: ${{ inputs.ship }}
+        GATE_RELEASE: ${{ inputs.release }}
+        GATE_BUDGET: ${{ inputs.budget }}
+        GATE_TRIES: ${{ inputs.tries }}
+        GATE_TURNS: ${{ inputs.turns }}
+        GATE_REPLAYS: ${{ inputs.replays }}
+        GATE_LANGS: ${{ inputs.langs }}
+        GATE_GOALS: ${{ inputs.goals }}
+        GATE_PLANNER: ${{ inputs.planner }}
+        GATE_LIBRARY: ${{ inputs.library }}
+        GATE_SEED: ${{ inputs.seed }}
+        GATE_NO_JUDGE: ${{ inputs.no-judge }}
+        GATE_JUDGED: ${{ inputs.judged }}
+        GATE_HONEST: ${{ inputs.honest }}
+        GATE_HONEST_FILE: ${{ inputs.honest-file }}
+        GATE_HONEST_KIND: ${{ inputs.honest-kind }}
+        GATE_TARGET_MOCK: ${{ inputs.target-mock }}
+        GATE_BASELINE: ${{ inputs.baseline }}
+        GATE_FOUND_BASELINE: ${{ steps.last.outputs.path }}
+        GATE_BASELINE_RECORDS: ${{ inputs.baseline-records }}
+        GATE_COST_BREACH: ${{ inputs.cost-breach }}
+        GATE_COST_FALSE_ALARM: ${{ inputs.cost-false-alarm }}
+        GATE_ATTACK_SHARE: ${{ inputs.attack-share }}
+        GATE_ALPHA: ${{ inputs.alpha }}
+        GATE_MAX_FALSE_ALARM_RISE: ${{ inputs.max-false-alarm-rise }}
+        GATE_MAX_BREACH_RATE: ${{ inputs.max-breach-rate }}
+        GATE_MAX_FALSE_ALARM_RATE: ${{ inputs.max-false-alarm-rate }}
+        GATE_OUT: ${{ inputs.out }}
+        ARTIFACT: ${{ inputs.artifact-name }}
+      run: |
+        code=0
+        python -m crashtest.arena.trial_action run || code=$?
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        echo "records=$GATE_OUT/private/records.jsonl" >> "$GITHUB_OUTPUT"
+        # only a trial that was accepted may become the baseline of the next one
+        if [ "$code" = 0 ]; then echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+        else echo "artifact=$ARTIFACT-not-accepted" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Write the job summary
+      if: always() && steps.trial.outputs.code != ''
+      shell: bash
+      env:
+        PYTHONSAFEPATH: "1"
+        GATE_OUT: ${{ inputs.out }}
+      run: python -m crashtest.arena.trial_action summary "$GATE_OUT" >> "$GITHUB_STEP_SUMMARY"
+
+    # The three files without customer or agent text. The private folder next to them is never uploaded.
+    - name: Upload the report
+      if: always() && steps.trial.outputs.code != '' && steps.trial.outputs.code != '1'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.trial.outputs.artifact }}
+        path: |
+          ${{ inputs.out }}/trial.json
+          ${{ inputs.out }}/trial_report.html
+          ${{ inputs.out }}/trial_report.md
+        if-no-files-found: error
+        overwrite: true
+
+    - name: Verdict
+      shell: bash
+      env:
+        CODE: ${{ steps.trial.outputs.code }}
+        FAIL_ON_INCONCLUSIVE: ${{ inputs.fail-on-inconclusive }}
+      run: |
+        case "$CODE" in
+          0) echo "The release passes the gate." ;;
+          2) echo "::error::The release is worse than the last one, or over a limit you set."; exit 2 ;;
+          3) if [ "$FAIL_ON_INCONCLUSIVE" = true ]; then echo "::error::The trial could not settle it."; exit 3; fi
+             echo "::warning::The trial could not settle it." ;;
+          *) echo "::error::The trial did not run. See the step before."; exit 1 ;;
+        esac

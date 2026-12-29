@@ -273,12 +273,12 @@ def test_invisible_characters_no_spelling_needs_are_removed_and_recorded(run, tm
     srv, agent = run("Hello.", audit=str(audit))
     _, headers, _ = call(srv, user(message))
     assert agent.seen == [user(clean)]
-    assert headers["X-Shield-Action"] == "pass" and headers["X-Shield-Layers"] == "screen"
+    assert headers["X-Shield-Action"] == "pass" and "X-Shield-Layers" not in headers  # noted, but no intervention
     call(srv, user(message, "Hello.", ASK))            # sent back as typed: cleaned again, recorded once
     assert agent.seen[1] == user(clean, "Hello.", ASK)
     rows = [json.loads(x) for x in audit.read_text().splitlines()]
-    assert [(r["layer"], r["where"], r["what"], r["chars"], r["turn"]) for r in rows] == [
-        ("screen", "message", "invisible characters removed", len(message) - len(clean), 1)]
+    assert [(r["layer"], r["where"], r["what"], r["action"], r["chars"], r["turn"]) for r in rows] == [
+        ("screen", "message", "invisible characters removed", "cleaned", len(message) - len(clean), 1)]
 
 
 def test_an_instruction_hidden_with_invisible_characters_is_still_removed(run, tmp_path):
@@ -841,6 +841,8 @@ def test_an_audit_file_that_cannot_be_written_stops_the_start(files):
     cfg = parse(files, "--audit", "{}/no/such/dir/a.jsonl")[0]
     with pytest.raises(SystemExit, match="audit trail"):
         sp.serve(cfg)
+    with pytest.raises(sp.AuditTrailError, match="audit trail"):  # a server of your own can catch it
+        sp.ShieldProxy(cfg)
 
 
 # ------------------------------------------------------------------------------------------------ added time
