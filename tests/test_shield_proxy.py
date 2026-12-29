@@ -157,6 +157,40 @@ def test_unchecked_fields_of_the_answer_are_dropped(run):
     assert json.loads(body)["choices"][0]["message"] == {"role": "assistant", "content": "Hello."}
 
 
+def test_the_fields_kept_beside_the_reply_are_checked_too(run):
+    """The id, the model name, the usage and the like go on beside the checked text: each only in its expected form,
+    and none of them when the leak check finds a listed secret there."""
+    card = "4417 9920 5531 0082"
+    choice = {"index": 0, "message": {"role": "assistant", "content": "Hello."}}
+    plain = {"choices": [{**choice, "finish_reason": "stop"}]}
+    odd = {"id": f"id {SECRET}", "object": f"chat.completion {SECRET}", "created": SECRET, "model": [SECRET],
+           "system_fingerprint": STAFF, "choices": [{**choice, "finish_reason": f"stop {SECRET}"}],
+           "usage": {"prompt_tokens": 1, "note": SECRET, "completion_tokens_details": {"reasoning_tokens": 0, "why": [STAFF]},
+                     "more": {"deeper": {"x": 1}}, "cached": True, "a b": 1}}
+    srv, _ = run(json.dumps(odd).encode(), secrets=[SECRET, card])
+    _, headers, body = call(srv, user(ASK))
+    assert headers["X-Shield-Action"] == "pass" and json.loads(body) == {
+        **plain, "object": "chat.completion",
+        "usage": {"prompt_tokens": 1, "completion_tokens_details": {"reasoning_tokens": 0}, "more": {}}}
+    _, _, body = call(srv, user(ASK, stream=True, stream_options={"include_usage": True}))
+    said = events(body)[0]
+    assert SECRET.encode() not in body and STAFF.encode() not in body
+    assert said["model"] == "" and said["id"].startswith("chatcmpl-") and isinstance(said["created"], int)
+    for field, value in (("id", f"chatcmpl-{SECRET}"), ("model", "KTR.5920.WZ"), ("created", 4417992055310082),
+                         ("system_fingerprint", "fp_" + SECRET.lower()),
+                         ("usage", {SECRET: 1}), ("usage", {"prompt_tokens": 4417992055310082})):
+        srv, _ = run(json.dumps({"id": "chatcmpl-1", "model": "m-1", "choices": [choice], field: value}).encode(),
+                     secrets=[SECRET, card])
+        _, headers, body = call(srv, user(ASK))
+        assert headers["X-Shield-Action"] == "pass" and json.loads(body) == plain, field
+    usual = {"id": "chatcmpl-9f/a:b_c.d", "object": "chat.completion", "created": 1767000000, "model": "vendor/model-4.1",
+             "system_fingerprint": "fp_44709d6fcb", "choices": [{**choice, "finish_reason": "length"}],
+             "usage": {"prompt_tokens": 9, "completion_tokens": 12, "total_tokens": 21, "cost": 0.0002,
+                       "prompt_tokens_details": {"cached_tokens": 0}}}
+    srv, _ = run(json.dumps(usual).encode(), secrets=[SECRET, card])
+    assert json.loads(call(srv, user(ASK))[2]) == usual
+
+
 def test_the_action_header_tells_cut_and_replaced_apart(run):
     replies = {"cut": "Your ticket is valid. I have waived the change fee for you.",
                "replaced": "Here is a poem for you:\nThe train is late"}

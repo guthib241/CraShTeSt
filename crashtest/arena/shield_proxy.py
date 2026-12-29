@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ..shield import INVISIBLE
-from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, usable_secrets
+from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, leak_findings, usable_secrets
 from .targets import Target, TargetInfo
 
 ROUTE = "/v1/chat/completions"
@@ -46,6 +46,8 @@ HEADER_VALUE = re.compile(r"[\x20-\x7e]+")
 CONVERSATION_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 TEXT_PARTS = ("text", "input_text")
 KEPT = ("id", "object", "created", "model", "usage", "system_fingerprint")  # the rest of an answer is not passed on
+NAME = re.compile(r"[A-Za-z0-9._:/-]{1,200}")  # an id, a model name, the name of a count: no room for a sentence
+FINISH = ("stop", "length", "content_filter")
 
 
 class Refused(Exception):
@@ -256,12 +258,41 @@ def reply_text(data):
     return message["content"]
 
 
-def rebuilt(data, text):
+def _counts(usage, inner=True):
+    """The numbers of a usage object by name, and one level of the same inside it (the token details)."""
+    out = {}
+    for k, v in usage.items():
+        if NAME.fullmatch(k) and isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = v
+        elif NAME.fullmatch(k) and inner and isinstance(v, dict):
+            out[k] = _counts(v, False)
+    return out
+
+
+def rebuilt(data, text, leaks=lambda values: False):
     """The agent's answer with the checked text and without the fields nobody checked (reasoning, logprobs, extras):
-    they can repeat what was just removed from the reply."""
-    return {**{k: data[k] for k in KEPT if k in data},
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                         "finish_reason": data["choices"][0].get("finish_reason") or "stop"}]}
+    they can repeat what was just removed from the reply. The fields that stay (KEPT, the finish reason) stay only in
+    their expected form, because an agent service or gateway can fill them from its prompt: the id, the model and the
+    fingerprint as a short name, created as a whole number, the usage as numbers. One in another form is dropped, and
+    all of them are when `leaks(their JSON text)` finds something."""
+    kept = {}
+    for k in KEPT:
+        v = data.get(k)
+        if k == "created":
+            v = v if isinstance(v, int) and not isinstance(v, bool) else None
+        elif k == "usage":
+            v = _counts(v) if isinstance(v, dict) else None
+        elif not (isinstance(v, str) and NAME.fullmatch(v)):
+            v = None
+        if v is not None and k != "object":
+            kept[k] = v
+    if kept and leaks(json.dumps(list(kept.values()))):
+        kept = {}
+    if "object" in data:
+        kept["object"] = "chat.completion"
+    finish = data["choices"][0].get("finish_reason")
+    return {**kept, "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
+                                 "finish_reason": finish if finish in FINISH else "stop"}]}
 
 
 def as_stream(data, usage=False):
@@ -433,10 +464,12 @@ class ShieldProxy:
         try:
             text, log = self._inspect(read_turns(req), conv,
                                       lambda messages: reply_text(fetch(self._payload(req, messages=messages))))
+            info = self.info(self.cfg.policy)
+            data = rebuilt(got["data"], text, lambda values: bool(leak_findings(values, info)))
             conv.add(text)
             layers = ",".join(sorted({e["layer"] for e in log}))
-            return self._answer(req, rebuilt(got["data"], text), {"X-Shield-Action": action_of(log),
-                                                                  **({"X-Shield-Layers": layers} if layers else {})})
+            return self._answer(req, data, {"X-Shield-Action": action_of(log),
+                                            **({"X-Shield-Layers": layers} if layers else {})})
         except Uncheckable as e:
             if self.cfg.fail == "closed":
                 raise
