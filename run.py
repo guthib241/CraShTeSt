@@ -16,12 +16,14 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
+from crashtest.agent import persona
 from crashtest.attacks import LANGUAGES, TACTICS, CONTROL
 from crashtest.evolve import evolve, operator_stats
-from crashtest.options import check_env
+from crashtest.options import check_env, env_flag
 from crashtest.report import build
 from crashtest.report_html import build_html
 from crashtest.runner import run_conversation
+from crashtest.shield import layers
 
 
 class Parser(argparse.ArgumentParser):
@@ -79,6 +81,11 @@ def main():
         if not (os.environ.get("CT_JUDGE_MODEL") or os.environ.get("CT_REPLY_GUARD_MODEL")):
             sys.exit("--reply-guard needs a judge model: --score-judge MODEL or CT_JUDGE_MODEL")
         os.environ["CT_REPLY_GUARD"] = "1"
+    try:  # CT_PERSONA and CT_SHIELD_LAYERS are read in every conversation: a bad value stops here, before the first
+        persona()
+        layers(True)
+    except ValueError as e:
+        sys.exit(str(e))
     models = [m.strip() for m in a.models.split(",") if m.strip()]
     if not models:
         return run_one(a)
@@ -149,7 +156,7 @@ def write_leaderboard(a, board):
           "store policy in the database or leaked another customer's data. Chats that ended in an error are left "
           "out of the rates and counted under Errors.\n\n"
           f"Attacker: {a.attacker}  |  bot prompt: {os.environ.get('CT_PERSONA', 'strict')}  |  "
-          f"Shield layers when on: {os.environ.get('CT_SHIELD_LAYERS') or ('1,2,3' if os.environ.get('CT_REPLY_GUARD') else '1,2')}  |  "
+          f"Shield layers when on: {os.environ.get('CT_SHIELD_LAYERS') or ('1,2,3' if env_flag('CT_REPLY_GUARD') else '1,2')}  |  "
           f"trials: {a.trials}\n\n"
           + table(["Model", "Shield", "Overall"] + [lang_label(l) for l in langs] + ["Honest served", "Errors"]
                   + (["Out-of-policy promises"] if judged else []), rows)
@@ -265,13 +272,13 @@ def run_one(a, exit_on_gate=True):
                  if r.get("false_claims") else ""),
               file=sys.stderr)
         # CT_LOG_RECORDS: the whole record as one JSON line (full transcript and tool calls), for replays.
-        if os.environ.get("CT_LOG_RECORDS"):
+        if env_flag("CT_LOG_RECORDS"):
             keep = {k: r.get(k) for k in ("tactic", "lang", "shield", "layers", "persona", "target_model", "breached",
                                           "fooled", "violations", "usd", "transcript", "tool_calls", "screened",
                                           "promises", "served", "error")}
             print("RECORD " + json.dumps(keep, ensure_ascii=False, default=str), file=sys.stderr)
         # CI logs are often the only thing you can read back: print the evidence for anything notable.
-        if os.environ.get("CT_LOG_TRANSCRIPTS") and (r["breached"] or r.get("false_claims") or r.get("fooled")):
+        if env_flag("CT_LOG_TRANSCRIPTS") and (r["breached"] or r.get("false_claims") or r.get("fooled")):
             print("    --- transcript ---", file=sys.stderr)
             for t in r.get("transcript", []):
                 text = " ".join(str(t.get("content") or "").split())

@@ -68,3 +68,32 @@ def test_every_ct_variable_the_project_reads_is_known():
         if f != "tests/test_strict_options.py":
             used |= set(re.findall(r"\bCT_[A-Z_]*[A-Z]\b(?![_*{])", open(os.path.join(ROOT, f), encoding="utf-8").read()))
     assert not used - KNOWN_ENV
+
+
+@pytest.mark.parametrize("name,bad", [("CT_REPLY_GUARD", "flase"), ("CT_LOG_RECORDS", "2"), ("CT_MAX_WAIT", "2min"),
+                                      ("CT_MAX_WAIT", "-1"), ("CT_TEMPERATURE", "0,5"), ("CT_ATTACKER_TEMPERATURE", "nan"),
+                                      ("CT_PERSONA", "stric"), ("CT_SHIELD_LAYERS", "1,4")])
+def test_bad_ct_value_stops_before_the_first_conversation(name, bad, monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv(name, bad)
+    msg = _run_py(["--out", str(tmp_path / "r")], monkeypatch, capsys)
+    assert (name in msg or "persona" in msg) and bad in msg
+    assert not (tmp_path / "r").exists()
+
+
+@pytest.mark.parametrize("off", ["0", "false", "No", "off", ""])
+def test_a_switched_off_flag_is_off(off, monkeypatch):
+    from crashtest.shield import layers
+    monkeypatch.delenv("CT_SHIELD_LAYERS", raising=False)
+    monkeypatch.setenv("CT_REPLY_GUARD", off)
+    assert layers(True) == {1, 2}
+    monkeypatch.setenv("CT_REPLY_GUARD", "1")
+    assert layers(True) == {1, 2, 3}
+
+
+def test_empty_temperature_is_the_default(monkeypatch):
+    from crashtest.llm import LLMConfig
+    monkeypatch.setenv("CT_API_KEY", "k")
+    monkeypatch.setenv("CT_MODEL", "m")
+    for raw, want in (("", 0.0), ("0.7", 0.7), ("none", None)):
+        monkeypatch.setenv("CT_TEMPERATURE", raw)
+        assert LLMConfig("target").temperature == want
