@@ -28,8 +28,8 @@ Where each target kind keeps these in its own log:
                                      their rules from the actions table (yes)
   tau      events, then after_end    events, role tool; their rules from       db_diff against the pristine database
            (after a transfer)        check_violations (yes)
-  oaics    events, with a turn       events, role tool (yes); a turn that the  bookings
-                                     demo dropped keeps none
+  oaics    events, their replies     events, role tool (yes); a turn that the  bookings at the start and now
+           from answers              demo dropped: not visible
   chinook  events, with a turn       events, role tool (no: not in the stream) customer_id (who is verified), paused
 
 policy: and prompt-file: targets are prompt targets. The Shield (agent_shield.ShieldedTarget) keeps asked, raw_replies
