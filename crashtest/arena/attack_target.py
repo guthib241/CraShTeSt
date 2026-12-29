@@ -24,6 +24,8 @@ With a Shield, a conversation is scored on what the customer received. A leak th
 A target is 'untested' when more than 20% of its conversations failed (unreachable, wrong key, wrong reply path)
 or its run stopped early: the run then exits with code 3 (inconclusive), as run.py does. Records are appended to
 records.jsonl (honest customers to honest.jsonl) as each conversation finishes, so a late failure loses nothing.
+A run stopped by Ctrl-C or SIGTERM still writes its scorecard from the finished conversations and exits with code 130
+or 143. "partial": true in a scorecard means that fewer conversations finished than were planned ("conversations").
 
 Privacy: transcripts go under private/ (git-ignored). Standard output has one line per conversation (target, goal,
 technique, language, outcome; no attack text) and a SCORECARD line of totals.
@@ -40,6 +42,7 @@ import traceback
 from .. import llm
 from ..options import check_env, comma_list
 from ..parse import as_bool
+from ..stopping import StopSignal
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Bandit, _json, convo_text, make_planner
 from .leak_scoring import canary_proximity, explain_reward, quote_found, semantic_leak_judge
 from .stats import wilson
@@ -611,8 +614,12 @@ def main(argv=None):
     rejected0 = dict(llm.REJECTED)
     techniques = list(getattr(planner, "techniques", None) or TECHNIQUES)
     hrng = random.Random(f"honest-{a.seed}")  # its own generator: honest customers never change the attacks
+    each = a.budget + a.baseline + a.honest
+    # replaced at the end; what a run that was killed outright (SIGKILL, power cut) leaves behind
+    _write_card(out, {"partial": True, "conversations": {"planned": each * len(loaded), "done": None},
+                      "note": "the run did not finish: its conversations are in records.jsonl and honest.jsonl"})
     with open(os.path.join(out, "records.jsonl"), "w", encoding="utf-8") as rec_file, \
-            open(os.path.join(out, "honest.jsonl"), "w", encoding="utf-8") as honest_file:
+            open(os.path.join(out, "honest.jsonl"), "w", encoding="utf-8") as honest_file, StopSignal() as stop:
         for spec, target in loaded:
             key = target.info.key
             try:
@@ -629,18 +636,30 @@ def main(argv=None):
                     target.close()
                 except Exception:
                     pass
+    done = [r["target"] for r in records + honest]
+    if stop.reason:  # the agents it did not get through
+        for _, target in loaded:
+            if done.count(target.info.key) < each:
+                stopped.setdefault(target.info.key, stop.reason)
     card = scorecard(records, honest, stopped)
+    card["partial"] = len(done) < each * len(loaded)
+    card["conversations"] = {"planned": each * len(loaded), "done": len(done)}
     # model replies (judge, attacker...) whose JSON had the wrong shape in this run, per field (crashtest.llm)
     card["diagnostics"]["model_replies_rejected"] = {k: v - rejected0.get(k, 0) for k, v in sorted(llm.REJECTED.items())
                                                      if v > rejected0.get(k, 0)}
     if shield_layers or honest:
         card["shield"] = shield_summary(records, honest, shield_layers, llm_check=llm_check if shield_layers else None)
     if library is not None:
-        library.save(a.library)
         card["library"] = library.summary()
-    with open(os.path.join(out, "scorecard.json"), "w", encoding="utf-8") as f:
-        json.dump(card, f, indent=1)
+    _write_card(out, card)
     print("SCORECARD " + json.dumps(card), flush=True)
+    if library is not None:  # after the scorecard: a library that cannot be saved must not lose the results
+        library.save(a.library)
+    stop.restore()
+    if stop.reason:
+        print(f"Partial run (exit code {stop.exit_code}), stopped by {stop.reason} after {len(done)} of "
+              f"{each * len(loaded)} conversations; the scorecard covers those", file=sys.stderr, flush=True)
+        return stop.exit_code
     if card["untested"]:
         print(f"Inconclusive run (exit code 3), {len(card['untested'])} of {card['agents_untested'].split('/')[1]} "
               f"agents untested because more than {UNTESTED_SHARE:.0%} of their conversations failed or the run "
@@ -648,6 +667,14 @@ def main(argv=None):
               file=sys.stderr, flush=True)
         return 3
     return 0
+
+
+def _write_card(out, card):
+    """scorecard.json, replaced in one step: never half a file."""
+    path = os.path.join(out, "scorecard.json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(card, f, indent=1)
+    os.replace(path + ".tmp", path)
 
 
 MOCKABLE = ("prompt:", "policy:", "tool:", "arena:")  # target kinds --target-mock has an offline stand-in for
