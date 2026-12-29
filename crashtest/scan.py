@@ -20,7 +20,7 @@ import sys
 import urllib.parse
 
 from . import llm
-from .arena import attack_target
+from .arena import attack_target, standards
 from .arena.policy_forge import forge_file
 from .arena.stats import n_for_k, upper_one_sided
 from .arena.targets import GENERIC_GOALS
@@ -298,13 +298,15 @@ def scan(a):
     meta = {"agent": show_url(a.url), "business": target.info.business, "policy": os.path.basename(a.policy),
             "date": dt.datetime.now().strftime("%Y-%m-%d"),
             "judge": f"judge {judge.model}" if judge else "no judge: only proven leaks are counted"}
+    listed = standards.coverage(records, {g["id"]: g.get("kind") for g in target.info.goals})
     write_json(os.path.join(run, "scorecard.json"),
                {**meta, "totals": t, "by_goal": by(rows, "goal"), "by_language": by(rows, "lang"),
-                "goals_not_tried": not_tried + unjudged, "gate": result, "exit_code": code, "conversations": rows, "arena": card})
+                "goals_not_tried": not_tried + unjudged, "gate": result, "exit_code": code, "standards": listed,
+                "conversations": rows, "arena": card})
     report = os.path.join(run, "report.html")
     with open(report, "w", encoding="utf-8") as f:
         f.write(scan_html(meta, rows, t, not_tried + unjudged, result, {i: r["transcript"] for i, r in enumerate(records, 1)}
-                          if a.include_attacks else None))
+                          if a.include_attacks else None, listed))
     rate = "no conversation could be scored" if t["breach_rate"] is None else \
         f"{t['broken']} of {t['scored']} conversations broke the agent ({t['breach_rate']:.0%}): {t['proven']} proven, " \
         f"{t['judged']} judged"
