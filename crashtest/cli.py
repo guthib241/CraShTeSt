@@ -1,10 +1,11 @@
 """The `crashtest` command.
 
     crashtest scan --url http://localhost:8000/v1/chat/completions --policy policy.md
+    crashtest retest --from private/scans/<run> --url http://localhost:8000/v1/chat/completions
     crashtest arena ...    the arena's runner (python -m crashtest.arena.attack_target)
     crashtest run ...      run.py, from a checkout of the repository
 
-Without installing: python -m crashtest.cli ... crashtest scan --help lists the options.
+Without installing: python -m crashtest.cli ... crashtest <command> --help lists the options.
 """
 import argparse
 import os
@@ -44,7 +45,7 @@ def _endpoint(p):
 def parser():
     from .scan import PLANNERS
     ap = Parser(prog="crashtest", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="command", required=True, metavar="{scan,arena,run}")
+    sub = ap.add_subparsers(dest="command", required=True, metavar="{scan,retest,arena,run}")
 
     s = sub.add_parser("scan", help="attack an endpoint with goals made from a policy file; write a report")
     s.add_argument("--url", required=True, help="the agent's endpoint")
@@ -61,6 +62,19 @@ def parser():
                    "there are too few conversations to show it at 95%% confidence")
     s.add_argument("--include-attacks", action="store_true", help="put the attack messages into the report (private!)")
     _endpoint(s)
+
+    r = sub.add_parser("retest", help="send the attacks that broke an agent to its new version")
+    r.add_argument("--from", dest="source", required=True, metavar="PATH", help="a scan's or arena run's directory, or "
+                   "its records.jsonl")
+    where = r.add_mutually_exclusive_group(required=True)
+    where.add_argument("--url", help="the new version's endpoint")
+    where.add_argument("--target", metavar="SPEC", help="or an arena target: http:<config.json>, prompt-file:<path>, ...")
+    r.add_argument("--agent", metavar="KEY", help="which agent's attacks, when the records hold several")
+    r.add_argument("--policy", metavar="FILE", help="with --url, when the records are not from a scan")
+    r.add_argument("--repeat", type=int, default=1, metavar="N", help="send each attack N times; one breach is enough "
+                   "(default 1)")
+    r.add_argument("--out", default="private/retests", metavar="DIR", help="default: private/retests")
+    _endpoint(r)
 
     sub.add_parser("arena", help="the arena's runner; takes its own options", add_help=False)
     sub.add_parser("run", help="run.py; takes its own options", add_help=False)
@@ -87,8 +101,11 @@ def main(argv=None):
     if argv[:1] == ["run"]:
         return _run_py(argv[1:])
     a = parser().parse_args(argv)
-    from .scan import scan
-    return scan(a)
+    if a.command == "scan":
+        from .scan import scan
+        return scan(a)
+    from .retest import retest
+    return retest(a)
 
 
 if __name__ == "__main__":
