@@ -24,9 +24,9 @@ import socket
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
-import unicodedata
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
@@ -436,7 +436,8 @@ class ShieldProxy:
             characters that no spelling needs do not go on either, and that is on the record (action "cleaned")."""
             if agent.received == text:
                 return message
-            if any(e["layer"] == "screen" and e["where"] == "message" for e in shield.turns[-1]["findings"]):
+            if any(e["layer"] == "screen" and e["where"] == "message"
+                   for e in interventions(shield.turns[-1]["findings"])):
                 return {"role": "user", "content": agent.received}
             kept = as_typed(text)
             if kept == text:
