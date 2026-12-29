@@ -1,0 +1,12 @@
+{
+ "run_id": 49891620609,
+ "what": "SkillOpt training, first run",
+ "url": "https://github.com/guthib241/CraShTeSt/actions/runs/49891620609",
+ "workflow": ".github/workflows/arena.yml",
+ "date": "2026-12-16T20:01:17Z",
+ "conclusion": "success",
+ "workflow_commit": "4129ea5898a8906011f71ebe9b4d5023e60a999d",
+ "code_commit": ["b6b927cceaccef9a14987d38d87c53669096658d", "ce60bdea39c6abcedfd85bc5cce31bb2813075e1"],
+ "inputs": {"CT_MODEL": "selfhost:crashtest-llm", "CT_JUDGE_MODEL": "selfhost:crashtest-llm", "CT_ATTACKER_MODEL": "selfhost:crashtest-llm"},
+ "skillopt": {"baseline_test_hard": 0.625, "test_hard": 0.625, "final_test_hard": 0.3125, "test_delta_hard": 0.0, "baseline_test_soft": 0.68125, "test_soft": 0.68125, "final_selection_hard": 0.125, "best_step": 0, "total_steps": 18, "total_accepts": 0, "total_rejects": 0, "total_wall_time_s": 6096.4}
+}
