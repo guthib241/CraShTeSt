@@ -26,6 +26,7 @@ import random
 import sys
 
 from ..options import check_env
+from ..stopping import new_folder
 from .attacker import LANGS, TECHNIQUES, Archive, make_planner
 from .defender import Defender, collect
 from .episode import run_honest
@@ -88,8 +89,7 @@ def main(argv=None):
     if not 0 < a.fpr < 1:
         raise SystemExit(f"--fpr must be between 0 and 1 (0.05 = 5%), not {a.fpr}")
     layers = base_layers if a.no_defender else tuple(sorted(set(base_layers) | {4}))
-    out = os.path.join(a.out, "coevo-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
-    os.makedirs(out, exist_ok=True)
+    out = new_folder(os.path.join(a.out, "coevo-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")))
 
     base_rows = [r for r in collect(None, a.extra) if r["world"] in worlds + ["any", "public", "shop"]]
     learned = []

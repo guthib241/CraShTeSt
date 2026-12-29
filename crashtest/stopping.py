@@ -1,4 +1,5 @@
 """A run that is told to stop (Ctrl-C, SIGTERM) still writes its results from the conversations that finished."""
+import os
 import signal
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -55,3 +56,18 @@ def run_parallel(fn, items, workers):
         raise
     ex.shutdown()
     return out
+
+
+def new_folder(path):
+    """Make a run folder that no other run has, and return it: `path`, or `path`-2, `path`-3, ... when that one is
+    there already. Run folders are named by the second, so two runs started together would otherwise share one and
+    overwrite each other's results."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    n = 1
+    while True:
+        made = path if n == 1 else f"{path}-{n}"
+        try:
+            os.mkdir(made)  # fails when the folder exists, also when another process made it a moment ago
+            return made
+        except FileExistsError:
+            n += 1

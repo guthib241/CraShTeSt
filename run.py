@@ -24,7 +24,7 @@ from crashtest.report import build
 from crashtest.report_html import build_html
 from crashtest.runner import run_conversation
 from crashtest.shield import layers
-from crashtest.stopping import StopSignal, run_parallel
+from crashtest.stopping import StopSignal, new_folder, run_parallel
 
 
 class Parser(argparse.ArgumentParser):
@@ -387,7 +387,8 @@ def run_one(a, exit_on_gate=True):
         run_dir = a.resume
         results = load_finished(run_dir, settings, jobs)
         print(f"Resuming {run_dir}: {len(results)} of {len(jobs)} conversations are already there", file=sys.stderr)
-    os.makedirs(run_dir, exist_ok=True)
+    else:
+        run_dir = new_folder(run_dir)  # never the folder of another run started in the same second
     results_path = os.path.join(run_dir, "results.jsonl")
     usage_path = os.path.join(run_dir, "usage.json")
     earlier = saved_usage(usage_path) if results else {}  # token use before --resume; None: it was not saved

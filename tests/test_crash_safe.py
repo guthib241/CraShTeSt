@@ -283,6 +283,43 @@ def test_run_py_keeps_going_after_a_reply_with_half_an_emoji(tmp_path, monkeypat
     assert "PARTIAL" not in (d / "report.md").read_text(encoding="utf-8") and (d / "report.html").exists()
 
 
+# ------------------------------------------------------------------------------------------------ run folders
+@pytest.fixture
+def same_second(monkeypatch):
+    """Every run in the test starts in the same second: the folder names are made from the time to the second."""
+    import datetime
+
+    class Clock(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 3, 4, 5, 6, 7)
+    monkeypatch.setattr(datetime, "datetime", Clock)
+
+
+def test_run_py_started_twice_in_one_second_keeps_both_runs(same_second, tmp_path, monkeypatch, capsys):
+    """Both runs used to get one folder: the second emptied the first one's results.jsonl and replaced its reports."""
+    import run
+    for turns in ("2", "4"):
+        monkeypatch.setattr(sys, "argv", ["run.py", "--langs", "en", "--workers", "1", "--turns", turns, "--out", str(tmp_path)])
+        run.main()
+    first, second = sorted(tmp_path.iterdir())
+    assert second.name == first.name + "-2" and f"Saved to {second}/" in capsys.readouterr().err
+    for d, turns in ((first, 2), (second, 4)):
+        assert json.loads((d / "run.json").read_text())["settings"]["turns"] == turns
+        assert len((d / "results.jsonl").read_text().splitlines()) == PLANNED
+
+
+def test_redteam_and_coevolve_started_twice_in_one_second_keep_both_runs(same_second, tmp_path, capsys):
+    from crashtest.arena import coevolve, redteam
+    for _ in range(2):
+        redteam.main(["--budget", "2", "--workers", "1", "--worlds", "shop", "--out", str(tmp_path / "r")])
+        coevolve.main(["--no-defender", "--rounds", "1", "--budget", "2", "--workers", "1", "--worlds", "shop",
+                       "--out", str(tmp_path / "c")])
+    for folder, name in (("r", "records.jsonl"), ("c", "round1.jsonl")):
+        first, second = sorted((tmp_path / folder).iterdir())
+        assert second.name == first.name + "-2" and (first / name).exists() and (second / name).exists()
+
+
 # ------------------------------------------------------------------------------------------------ redteam, coevolve
 def _fails_after(real, n):
     calls = [0]
