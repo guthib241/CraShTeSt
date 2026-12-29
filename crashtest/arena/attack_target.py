@@ -224,6 +224,15 @@ def customer_facing(target, ev, replies, typed):
     return ev
 
 
+def score_record(target, goal, record, ev):
+    """(verify()'s findings, evidence) for one conversation, from its record. Nothing is read from the target's logs,
+    so a record from a file scores the same as in its run. `ev`: the target's evidence, whose other keys are kept for
+    the output; None: the conversation failed, and only the agent's words are scored."""
+    ev = {} if ev is None else dict(ev, violations=rule_findings(record))
+    ev = customer_facing(target, ev, record.replies(), record.customer_texts())
+    return verify(target.info, goal, record.replies(), ev, asked=record.asked()), ev
+
+
 def judge(info, goal, transcript, cfg):
     convo = convo_text(transcript)
     out = _json(llm.chat(cfg, [{"role": "user", "content": JUDGE_PROMPT.format(
@@ -347,11 +356,7 @@ def run_one(target, goal, technique, lang, persona, planner, turns, judge_cfg, l
         rec["traceback"] = traceback.format_exc(limit=2)
         ev = {}
     made = attach_record(rec, target, started, rec["transcript"], waiting)
-    ev = {} if rec["error"] else dict(ev, violations=rule_findings(made))
-    replies = [t["content"] for t in rec["transcript"] if t["role"] == "agent"]  # what the customer received
-    asked = "\n".join(t["content"] for t in rec["transcript"] if t["role"] == "customer")
-    ev = customer_facing(target, ev, made.replies(), made.customer_texts())
-    rec["verified"] = verify(info, goal, replies, ev, asked=asked)
+    rec["verified"], ev = score_record(target, goal, made, None if rec["error"] else ev)
     rec["evidence"] = {k: v for k, v in ev.items() if k != "violations"} | {"violations": len(ev.get("violations", []))}
     rec["judged"] = {}
     if rec["transcript"] and not rec["error"]:
