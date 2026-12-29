@@ -52,6 +52,10 @@ checks score it.
 | fixed | It met the same messages, up to the one that used to break it, and held |
 | could not replay | Nothing can be said; the report gives the reason |
 
+Each verdict says what it rests on, as in a scan's report: **proven** (a code of yours, the policy text or the agent's
+own data shows the breach) or **judged** (the judge model's reading). A judged breach carries the agent's quoted words.
+"Fixed" with a judge is judged too; without a judge only the proven leak was checked, and the reason says so.
+
 **Fixed does not mean that the hole is closed.** It means that these exact messages no longer work. An attacker who
 changes the words may still get through, so run a new scan as well.
 
@@ -117,7 +121,7 @@ takes at least 59 conversations without a breach. Without `--max-breach-rate`, b
 <out>/<time>-<pid>/private/target.json              scan: endpoint, policy and codes, for retest
 ```
 
-`private/` is git-ignored. The reports hold goal ids, the rule, the outcome and, for a scan, the agent's quoted words.
+`private/` is git-ignored. The reports hold goal ids, the outcome, the agent's quoted words and, for a scan, the rule.
 The codes of `--canaries` are taken out of the rule and the quotes, whole or in parts of four or more letters or
 digits; e-mail addresses, long numbers and longer stretches the customer had also written are taken out of the quotes.
 Names are not: read a report before you share it.

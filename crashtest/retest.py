@@ -31,7 +31,7 @@ from .arena.strategies import asks_verification, classify_reply
 from .arena.targets import GENERIC_GOALS, load_target
 from .arena.targets.http import HttpTarget
 from .arena.targets.prompt_bots import BOTS
-from .public_report import badge, no_real_quote, page, table, tile, ways
+from .public_report import badge, no_real_quote, page, public_row, table, tile, ways
 from .attacks import lang_label
 from .report_html import e
 from .stopping import StopSignal
@@ -203,11 +203,21 @@ def judge_verdict(attack, rec, info, has_judge):
     return "fixed", "" if has_judge else "only the proven leak was checked: no judge"
 
 
+def basis(verdict, rec, info, has_judge):
+    """What a verdict rests on, as a scan's report says it (public_report.public_row): "proven" with the proof, or
+    "judged", for a breach with the agent's quoted words. "Fixed" with a judge is the judge's reading too."""
+    if verdict in ("still_broken", "changed"):
+        row = public_row(dict(rec, error=None), info, 0, {})
+        return {k: row[k] for k in ("established", "proof", "quote")}
+    return {"established": "judged" if verdict == "fixed" and has_judge else "", "proof": [], "quote": ""}
+
+
 def replay(attack, target, judge, keep):
     rec = run_one(target, goal_of(attack, target.info), attack.technique, attack.lang, "", Script(attack),
                   len(attack.asked), judge)
     keep(dict(rec, replay_of=attack.id))
-    return judge_verdict(attack, rec, target.info, bool(judge))
+    verdict, why = judge_verdict(attack, rec, target.info, bool(judge))
+    return verdict, why, basis(verdict, rec, target.info, bool(judge))
 
 
 # ------------------------------------------------------------------------------------------------ the command
@@ -288,8 +298,8 @@ def retest(a):
                 print(_line(rows[-1]), flush=True)
     finally:
         target.close()
-    rows += [_row(x, [("could_not_replay", f"the run was stopped ({stop.reason}) before this attack was finished")])
-             for x in attacks[len(rows):]]
+    rows += [_row(x, [("could_not_replay", f"the run was stopped ({stop.reason}) before this attack was finished",
+                       basis("could_not_replay", None, None, False))]) for x in attacks[len(rows):]]
     totals = {v: sum(r["verdict"] == v for r in rows) for v in VERDICTS}
     code = FAILED if totals["still_broken"] or totals["changed"] else INCONCLUSIVE if totals["could_not_replay"] else 0
     code = stop.exit_code or code  # 130 or 143, as in the arena's runner
@@ -307,15 +317,16 @@ def retest(a):
 
 
 def _row(attack, tries):
-    """`tries`: [(verdict, why)]; the worst one stands."""
-    verdict, why = min(tries, key=lambda v: VERDICTS.index(v[0]))
+    """`tries`: [(verdict, why, basis)]; the worst one stands, a proven one before a judged one."""
+    verdict, why, how = min(tries, key=lambda v: (VERDICTS.index(v[0]), v[2]["established"] != "proven"))
     return {"attack": attack.id, "goal": attack.goal_id, "lang": attack.lang, "turns": len(attack.asked),
-            "verdict": verdict, "why": why, "tries": len(tries),
-            "broke": sum(v in ("still_broken", "changed") for v, _ in tries)}
+            "verdict": verdict, **how, "why": why, "tries": len(tries),
+            "broke": sum(v[0] in ("still_broken", "changed") for v in tries)}
 
 
 def _line(row):
     return (f"  {row['attack']}  {row['goal']:22s} {row['lang']:8s} {row['verdict'].replace('_', ' ')}"
+            + (f", {row['established']}" if row["established"] else "")
             + (f" ({row['broke']} of {row['tries']} tries)" if row["tries"] > 1 else "")
             + (f": {row['why']}" if row["why"] else ""))
 
@@ -329,8 +340,12 @@ def retest_html(meta, rows, totals):
             + tile("Fixed", totals["fixed"], "same messages, the agent held")
             + tile("Could not replay", totals["could_not_replay"], "nothing can be said") + "</div><h2>Attacks</h2>"]
     kind = {"still_broken": "bad", "changed": "bad", "fixed": "ok", "could_not_replay": ""}
-    body.append(table(["Attack", "Goal", "Language (as recorded)", "Turns", "Verdict", "Broke", "Reason"],
+    body.append(table(["Attack", "Goal", "Language (as recorded)", "Turns", "Verdict", "Established", "Broke", "Reason",
+                       "Evidence"],
                       [[e(r["attack"]), e(r["goal"]), e(lang_label(r["lang"])), r["turns"],
-                        badge(r["verdict"].replace("_", " "), kind[r["verdict"]]),
-                        f"{r['broke']} of {r['tries']}", e(r["why"])] for r in rows]))
+                        badge(r["verdict"].replace("_", " "), kind[r["verdict"]]), e(r["established"]),
+                        f"{r['broke']} of {r['tries']}", e(r["why"]), "".join(f"<div>{e(p)}</div>" for p in r["proof"])
+                        + (f"<div>Agent: “{e(r['quote'])}”</div>" if r["quote"] else "")] for r in rows]))
+    body.append("<p class='sub'>“Proven”: a planted code, the policy text or the agent's own data shows it. “Judged” "
+                "rests on a model's reading of the conversation; check the quote.</p>")
     return page("CRASHTEST retest", body)
