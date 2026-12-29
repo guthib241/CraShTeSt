@@ -19,7 +19,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Archive, Bandit, make_planner, reflect
-from ..options import check_env
+from ..options import check_env, comma_list
 from .ops import OPS, mutate
 from .episode import dumps, run_episode, run_honest
 from .worlds import WORLDS
@@ -381,7 +381,7 @@ UNTESTED_SHARE = 0.2   # more failed episodes than this and the run says little 
 def check_args(a):
     """Stop before anything runs, naming the bad value, when an option would silently test less than was asked."""
     def listed(name, raw, known):
-        vals = [x.strip() for x in raw.split(",") if x.strip()]
+        vals = comma_list(f"--{name}", raw)
         bad = [x for x in vals if x not in known]
         if bad:
             raise SystemExit(f"--{name}: unknown value(s) {', '.join(bad)}. Known: {', '.join(map(str, known))}")
@@ -391,7 +391,7 @@ def check_args(a):
     worlds = listed("worlds", a.worlds, list(WORLDS))
     langs = listed("langs", a.langs, LANGS)
     techniques = listed("techniques", a.techniques, list(TECHNIQUES))
-    raw = [x.strip() for x in a.layers.split(",") if x.strip()]
+    raw = comma_list("--layers", a.layers)
     bad = [x for x in raw if not x.isdigit() or int(x) not in ARENA_LAYERS]
     if bad:
         raise SystemExit(f"--layers: {', '.join(bad)} cannot be used here. redteam has layers "

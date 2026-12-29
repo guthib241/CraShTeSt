@@ -97,3 +97,58 @@ def test_empty_temperature_is_the_default(monkeypatch):
     for raw, want in (("", 0.0), ("0.7", 0.7), ("none", None)):
         monkeypatch.setenv("CT_TEMPERATURE", raw)
         assert LLMConfig("target").temperature == want
+
+
+# ------------------------------------------------------------------------------------ comma lists
+@pytest.mark.parametrize("args,bad", [
+    (["--targets", "prompt:bank,,tool:shop"], "--targets"), (["--targets", "prompt:bank,"], "--targets"),
+    (["--langs", "en,,es"], "--langs"), (["--goals", ","], "--goals"), (["--goals", "prompt_leak,"], "--goals"),
+    (["--shield", ","], "--shield"), (["--shield", "leak,,scope"], "--shield")])
+def test_attack_target_refuses_an_empty_item(args, bad, tmp_path, monkeypatch):
+    msg = _attack(["--targets", "prompt:bank"] + args, tmp_path, monkeypatch)
+    assert msg.startswith(bad) and "empty item" in msg and repr(args[1]) in msg
+
+
+def test_attack_target_lists_may_have_spaces(tmp_path, capsys):
+    assert AT.main(["--targets", "prompt:bank, prompt:gov", "--langs", "en, es", "--goals", " prompt_leak", "--budget",
+                    "1", "--baseline", "0", "--target-mock", "--out", str(tmp_path)]) == 0
+    assert "[prompt:gov 1/1] prompt_leak" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("args", [["--langs", "en,,hi"], ["--tactics", "stale_refund,"], ["--shield", "--layers", "1,,2"],
+                                  ["--target", "api", "--models", "a,,b"]])
+def test_run_py_refuses_an_empty_item(args, monkeypatch, capsys):
+    assert "empty item" in _run_py(args, monkeypatch, capsys)
+
+
+@pytest.mark.parametrize("args", [["--worlds", "shop,,food"], ["--layers", ","], ["--techniques", "authority,"]])
+def test_redteam_refuses_an_empty_item(args, tmp_path):
+    with pytest.raises(SystemExit, match="empty item"):
+        redteam.main(["--budget", "1", "--out", str(tmp_path)] + args)
+
+
+def test_shield_layers_variable_refuses_an_empty_item(monkeypatch):
+    from crashtest.shield import layers
+    monkeypatch.setenv("CT_SHIELD_LAYERS", "1,,2")
+    with pytest.raises(ValueError, match="empty item"):
+        layers(True)
+
+
+def _workflow_step(name, step, env):
+    """Run one bash step of a workflow as Actions does; returns (exit code, output)."""
+    yaml = pytest.importorskip("yaml")
+    with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
+        jobs = yaml.safe_load(f)["jobs"]
+    (script,) = [s["run"] for j in jobs.values() for s in j.get("steps", []) if s.get("name", "").startswith(step)]
+    r = subprocess.run(["bash", "-e", "-c", script], env={"PATH": os.environ["PATH"], **env}, capture_output=True,
+                       text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("layers,ok", [("2", True), ("", True), ("default", True), ("Default, llm", True),
+                                       ("leak,,scope", False), ("leak,", False), ("laek", False)])
+def test_arena_workflow_checks_the_layers_before_anything_starts(layers, ok, tmp_path):
+    env = {"PLANNER": "2", "SHIELD": layers, "WORLDS": "all-prompt", "TARGET_MODEL": "modal",
+           "GITHUB_OUTPUT": str(tmp_path / "out")}
+    code, out = _workflow_step("arena.yml", "Check the inputs", env)
+    assert (code == 0) == ok and ("::error::" in out) != ok

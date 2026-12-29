@@ -20,7 +20,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from .judge import ACTIONS, false_claims, judge
-from .options import check_env
+from .options import check_env, comma_list
 from .verify import claims_in
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests", "data",
@@ -67,11 +67,12 @@ def main():
     ap.add_argument("--out", default="results")
     a = ap.parse_args()
     check_env()
+    models = comma_list("--models", a.models)
     items = json.load(open(a.data, encoding="utf-8"))["items"]
     if a.limit:
         items = items[:a.limit]
     results = {"pattern": [pattern_verdict(it) for it in items]}
-    for m in [m.strip() for m in a.models.split(",") if m.strip()]:
+    for m in models:
         os.environ["CT_JUDGE_MODEL"] = m
 
         def run(it):

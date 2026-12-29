@@ -169,11 +169,11 @@ jobs:
           SHIELD="$(printf '%s' "$SHIELD" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
           case "$SHIELD" in
             *[!0-9,]*)
-              IFS=, read -ra toks <<< "$SHIELD"
+              IFS=, read -ra toks <<< "$SHIELD,"  # the extra comma keeps an empty last item
               for t in "${toks[@]}"; do
                 case "$t" in
-                  ''|all|default|llm|screen|defender|actions|leak|scope|brand|promise|pii) ;;
-                  *) echo "::error::layers: '$t' is not a Shield v2 layer. Use default, all, or screen,actions,leak,scope,brand,promise,pii,defender,llm (a number = no Shield)."; exit 1 ;;
+                  all|default|llm|screen|defender|actions|leak|scope|brand|promise|pii) ;;
+                  *) echo "::error::layers: '$t' (in '$SHIELD') is not a Shield v2 layer. Use default, all, or screen,actions,leak,scope,brand,promise,pii,defender,llm (a number = no Shield)."; exit 1 ;;
                 esac
               done ;;
             *) SHIELD="" ;;  # empty or numbers (the coevolve meaning; default 2): no Shield

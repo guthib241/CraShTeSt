@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from crashtest.agent import persona
 from crashtest.attacks import LANGUAGES, TACTICS, CONTROL
 from crashtest.evolve import evolve, operator_stats
-from crashtest.options import check_env, env_flag
+from crashtest.options import check_env, comma_list, env_flag
 from crashtest.report import build
 from crashtest.report_html import build_html
 from crashtest.runner import run_conversation
@@ -86,7 +86,7 @@ def main():
         layers(True)
     except ValueError as e:
         sys.exit(str(e))
-    models = [m.strip() for m in a.models.split(",") if m.strip()]
+    models = comma_list("--models", a.models)
     if not models:
         return run_one(a)
     if a.target != "api":
@@ -105,12 +105,12 @@ SHIELD_LAYERS = (1, 2, 3)
 def _known_list(ap, option, value, known):
     """The comma list of an option, checked against the known values; stops with a message naming any bad value
     instead of silently testing less than was asked."""
-    items = list(dict.fromkeys(x.strip() for x in value.split(",") if x.strip()))
+    if not value.strip(" ,"):
+        ap.error(f"{option}: nothing to run")
+    items = list(dict.fromkeys(comma_list(option, value)))
     bad = [x for x in items if x not in known]
     if bad:
         ap.error(f"{option}: unknown {', '.join(repr(x) for x in bad)} (known: {', '.join(map(str, known))})")
-    if not items:
-        ap.error(f"{option}: nothing to run")
     return items
 
 

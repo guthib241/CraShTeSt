@@ -15,6 +15,17 @@ KNOWN_ENV = frozenset(f"CT_{r}{k}" for r in _ROLES for k in ("API_KEY", "BASE_UR
 }
 
 
+def comma_list(option, raw):
+    """The items of a comma list, without the spaces around them ("" gives none). An empty item ("a,,b", "a,") is an
+    error: it is usually a name that got lost."""
+    if not raw.strip():
+        return []
+    items = [x.strip() for x in raw.split(",")]
+    if "" in items:
+        raise SystemExit(f"{option}: empty item in {raw!r} (a missing name, or a comma too many)")
+    return items
+
+
 _YES, _NO = ("1", "true", "yes", "on"), ("", "0", "false", "no", "off")
 
 

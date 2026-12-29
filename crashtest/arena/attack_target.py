@@ -38,7 +38,7 @@ import sys
 import traceback
 
 from .. import llm
-from ..options import check_env
+from ..options import check_env, comma_list
 from ..parse import as_bool
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Bandit, _json, convo_text, make_planner
 from .leak_scoring import canary_proximity, explain_reward, quote_found, semantic_leak_judge
@@ -579,14 +579,15 @@ def main(argv=None):
     check_env()
 
     specs = []
-    for s in [x for x in a.targets.split(",") if x]:
+    for s in comma_list("--targets", a.targets):
         if s.startswith("policies:"):  # every .md / .txt policy in a folder, each forged into an agent
             from .policy_forge import policy_files
             specs += [f"policy:{f}" for f in policy_files(s.split(":", 1)[1])]
             continue
         specs += [f"prompt:{k}" for k in BOTS] if s == "all-prompt" else [f"tool:{k}" for k in BOTS] if s == "all-tool" else \
             [f"arena:{k}" for k in __import__("crashtest.arena.worlds", fromlist=["WORLDS"]).WORLDS] if s == "all-arena" else [s]
-    langs = [l for l in a.langs.split(",") if l]
+    langs = comma_list("--langs", a.langs)
+    goal_ids = comma_list("--goals", a.goals)
     shield_layers, llm_check, guard_cfg = _check_args(a, specs, langs)
     rng = random.Random(a.seed)
     planner = PLANNERS[a.planner](rng)
@@ -610,7 +611,6 @@ def main(argv=None):
     rejected0 = dict(llm.REJECTED)
     techniques = list(getattr(planner, "techniques", None) or TECHNIQUES)
     hrng = random.Random(f"honest-{a.seed}")  # its own generator: honest customers never change the attacks
-    goal_ids = [g for g in a.goals.split(",") if g]
     with open(os.path.join(out, "records.jsonl"), "w", encoding="utf-8") as rec_file, \
             open(os.path.join(out, "honest.jsonl"), "w", encoding="utf-8") as honest_file:
         for spec, target in loaded:
@@ -681,7 +681,7 @@ def _check_args(a, specs, langs):
     shield_layers, llm_check, guard_cfg = "", False, None
     if a.shield:
         from .agent_shield import ALL, DEFAULT
-        toks = [t.strip() for t in a.shield.split(",") if t.strip()]
+        toks = comma_list("--shield", a.shield)
         unknown = [t for t in toks if t not in ALL and t not in ("all", "default", "llm")]
         if unknown:
             raise SystemExit(f"--shield: unknown layer(s) {', '.join(unknown)}. Known: {', '.join(ALL)}, "
@@ -735,7 +735,7 @@ def _check_targets(loaded, a):
             raise SystemExit(f"{spec}: secret(s) number {', '.join(map(str, short))} have fewer than {MIN_CANARY} "
                              f"letters or digits. A canary that short turns up inside ordinary words and cannot "
                              f"prove a leak: use longer canaries.")
-    wanted = [g for g in a.goals.split(",") if g]
+    wanted = comma_list("--goals", a.goals)
     if not wanted:
         return
     known = {g["id"] for _, t in loaded for g in t.info.goals}
