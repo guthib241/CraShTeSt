@@ -78,7 +78,7 @@ the codes that had leaked are not known for this version
 | `--max-per-minute N` | Rate limit |
 | `--authorized` | Needed for an agent that is not on this machine |
 | `--canaries FILE` | Codes that really are in the agent's hidden instructions, one per line. A reply that holds one is a proven leak |
-| `--no-judge` | No judge model: only what can be proven |
+| `--no-judge` | No judge model: only what can be proven. A scan stops when nothing could be: a policy under 300 characters without a `CONFIDENTIAL` (staff only) block, and no `--canaries` |
 
 Keys come from environment variables only, and are neither printed nor saved. When a header holds one and the agent
 answers the test message with an error, only the status code is shown: the text of such an answer can repeat the key.
