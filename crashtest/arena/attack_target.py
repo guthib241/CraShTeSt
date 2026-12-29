@@ -796,7 +796,15 @@ def _load(spec, a, shield_layers, defender, guard_cfg, out):
 
 
 def _check_targets(loaded, a):
-    """Canaries that cannot prove a leak, and --goals that no target has (a typo used to mean: all goals)."""
+    """Two targets under one name (the scorecard would merge them into one agent), canaries that cannot prove a
+    leak, and --goals that no target has (a typo used to mean: all goals)."""
+    first = {}
+    for spec, target in loaded:
+        key = target.info.key
+        if key in first:
+            raise SystemExit(f"--targets: {first[key]} and {spec} are both reported as {key!r}: list each agent once"
+                             + (', or give each http config its own "key"' if key.startswith("http:") else ""))
+        first[key] = spec
     for spec, target in loaded:
         short = [i for i, s in enumerate(target.info.secrets or (), 1) if s and not canary_ok(s)]
         if short:

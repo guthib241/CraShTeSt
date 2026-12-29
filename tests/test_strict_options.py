@@ -273,6 +273,23 @@ def test_a_canary_too_short_to_be_checked_stops_the_run(tmp_path):
     assert bot_from_file(str(f)).secrets == ["CANARY-A1B2"]
 
 
+def test_two_targets_reported_under_one_name_stop_the_run(tmp_path, monkeypatch):
+    """They used to be merged into one agent of the scorecard: '1/1 broken' for two bots, one of which held."""
+    msg = _attack(["--targets", "prompt:bank,prompt:gov,prompt:bank"], tmp_path, monkeypatch)
+    assert "prompt:bank" in msg and "list each agent once" in msg and "prompt:gov" not in msg
+    msg = _attack(["--targets", "all-prompt,prompt:gov"], tmp_path, monkeypatch)
+    assert "'prompt:gov'" in msg and "list each agent once" in msg
+    files = []
+    for name in ("one", "two"):  # two http bots whose configs leave out "key": both would be 'http:agent'
+        files.append(tmp_path / f"{name}.json")
+        files[-1].write_text(json.dumps({"url": "http://localhost:1/x", "preflight": False}))
+    with pytest.raises(SystemExit) as e:
+        AT.main(["--targets", f"http:{files[0]},http:{files[1]}", "--no-judge", "--budget", "1", "--out", str(tmp_path / "o")])
+    msg = str(e.value)
+    assert str(files[0]) in msg and str(files[1]) in msg and "'http:agent'" in msg and '"key"' in msg
+    assert not list((tmp_path / "o").glob("*/records.jsonl"))
+
+
 # ------------------------------------------------------------------------------------ attack_target: library, judge
 def test_library_freeze_needs_an_existing_library(tmp_path, monkeypatch):
     t = ["--targets", "prompt:bank", "--library-freeze"]
