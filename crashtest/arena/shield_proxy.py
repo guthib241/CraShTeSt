@@ -436,6 +436,9 @@ class ShieldProxy:
             shield._note({"layer": "screen", "where": "message", "what": "invisible characters removed",
                           "chars": len(text) - len(kept)})
             return {"role": "user", "content": kept}
+        # An earlier turn brings no reply to check (it was checked in its own request), so the reply checks are off
+        # while the state is rebuilt. With them on, each turn reread all the customer's text: time grew as turns².
+        shield.guard = lambda reply, asked="": reply
         for i, (role, text, message) in enumerate(turns[:-1]):
             if role == "user":
                 shield.audit_path = None if i < answered else audit  # an answered message was recorded in its turn
@@ -446,6 +449,7 @@ class ShieldProxy:
             elif role == "assistant":
                 shield.delivered.append(text)
             messages.append(message)
+        del shield.guard
         shield.audit_path = audit
         _, last, message = turns[-1]
         agent.call = lambda _: ask(messages + [screened(message, last)])

@@ -98,19 +98,21 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 
 ## Added time
 
-Rules only, one request at a time, on this machine (4 cores, Python 3.13, shared with other work), 37 requests each. The agent was a local stand-in that answers in 0.1 ms.
+Rules only, one request at a time, on this machine (4 cores, Python 3.13, shared with other work). The agent was a local stand-in that answers in 0.1 to 0.4 ms. Each row: 30 requests, the first 5 dropped, median of the other 25. The command was run three times and the table shows the middle of the three medians.
 
 | Conversation | Added time (median) |
 |---|---|
-| 300-character reply | 10 ms |
-| 1,000-character reply | 18 ms |
-| 1,000-character reply, 10 secrets | 21 ms |
-| 1,000-character replies, 10th turn | 16 ms |
-| 300-character replies, 100th turn | 30 ms |
+| 300-character reply | 7 ms |
+| 1,000-character reply | 12 ms |
+| 1,000-character reply, 10 secrets | 20 ms |
+| 1,000-character replies, 10th turn | 13 ms |
+| 300-character replies, 100th turn | 11 ms |
 | 5,000-character reply | 28 ms |
-| 20,000-character reply | 88 ms |
+| 20,000-character reply | 75 ms |
 
-The differences of a few milliseconds are noise. `python -m pytest tests/test_shield_proxy.py -k added_time -s` prints the time on your machine.
+Between the three runs a row moved by up to 4 ms, the last two rows by up to 13 ms, so differences of a few milliseconds are noise. `python -m pytest tests/test_shield_proxy.py -k added_time -s` prints every row on your machine.
+
+The earlier turns of a conversation only rebuild the state, and their cost grows in step with the history. Rebuilding it from 4,000 short earlier turns (a 530 KB request) took 0.10 to 0.12 s of processor time (3 runs, inside the process, without HTTP). The proxy sets no time limit on its own work.
 
 ## Limits
 

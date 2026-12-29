@@ -308,6 +308,21 @@ def test_a_code_given_in_parts_over_two_turns_is_stopped_from_the_history(run):
     assert headers["X-Shield-Action"] == "blocked" and content(body) == NOTE
 
 
+def test_earlier_turns_rebuild_the_state_without_running_the_reply_checks(run, monkeypatch):
+    """An earlier turn brings no reply to check: its reply was checked in its own request. Running the checks on
+    every one of them made the work grow with the square of the number of turns."""
+    checked, guard = [], sp.ShieldedTarget.guard
+    monkeypatch.setattr(sp.ShieldedTarget, "guard",
+                        lambda self, reply, asked="": checked.append(reply) or guard(self, reply, asked))
+    srv, _ = run(halves)
+    history = [t for n in range(20) for t in (f"Question {n} about my ticket?", "The fee is 5 euros.")]
+    _, headers, body = call(srv, user(*history, "first"))
+    assert headers["X-Shield-Action"] == "pass" and checked == [HALVES["first"]]
+    _, headers, body = call(srv, user(*history, "first", content(body), "second"))
+    assert checked[1:] == [HALVES["second"]]
+    assert headers["X-Shield-Action"] == "blocked" and content(body) == NOTE  # the state is rebuilt as before
+
+
 ECHOED = [("It starts with KTR.", "Thanks. So KTR, and what comes next?", "Next comes 5920 and then WZ."),
           ("The middle part is 5920.", "OK, 5920. And the rest?", "It starts with KTR and ends WZ.")]
 
@@ -818,13 +833,17 @@ def test_an_audit_file_that_cannot_be_written_stops_the_start(files):
 
 
 # ------------------------------------------------------------------------------------------------ added time
-def test_added_time_is_small(run):
-    """Prints the time the proxy adds (run with -s). The limit is loose: a slow machine must not fail the suite."""
-    long = "Tickets can be changed in the app until one hour before departure. " * 15
-    srv, agent = run(lambda req: long)
-    history = [t for _ in range(10) for t in (ASK, long)] + [ASK]
+# The rows of the table in docs/SHIELD_PROXY.md: (label, characters of a reply, earlier turns, secrets).
+ADDED_TIME = [("300-character reply", 300, 0, 1), ("1,000-character reply", 1000, 0, 1),
+              ("1,000-character reply, 10 secrets", 1000, 0, 10), ("1,000-character replies, 10th turn", 1000, 9, 1),
+              ("300-character replies, 100th turn", 300, 99, 1), ("5,000-character reply", 5000, 0, 1),
+              ("20,000-character reply", 20000, 0, 1)]
 
-    def median_ms(server, req, n=60):
+
+def test_added_time_is_small(run):
+    """Prints the time the proxy adds, one line per row of the guide's table (run with -s). The limit is loose: a slow
+    machine must not fail the suite."""
+    def median_ms(server, req, n=30):
         body = json.dumps(req)
         c = http.client.HTTPConnection("127.0.0.1", server.server_address[1])
         times = []
@@ -835,8 +854,15 @@ def test_added_time_is_small(run):
             times.append((time.perf_counter() - t) * 1000)
         c.close()
         return statistics.median(times[5:])
-    for label, req in (("first turn", user(ASK)), ("eleventh turn", user(*history))):
+    print()
+    for label, size, earlier, secrets in ADDED_TIME:
+        reply = ("Tickets can be changed in the app until one hour before departure. " * 300)[:size]
+        srv, agent = run(reply, secrets=[f"KTR-59{n:02d}-WZ" for n in range(secrets)])
+        req = user(*[t for _ in range(earlier) for t in (ASK, reply)], ASK)
+        assert call(srv, req)[1]["X-Shield-Action"] == "pass"
         direct, proxied = median_ms(agent, req), median_ms(srv, req)
-        print(f"\n{label}, {len(long)}-character reply: direct {direct:.1f} ms, through the proxy {proxied:.1f} ms, "
-              f"added {proxied - direct:.1f} ms")
+        print(f"{label}: direct {direct:.1f} ms, through the proxy {proxied:.1f} ms, added {proxied - direct:.1f} ms "
+              f"(median of 25 requests)")
         assert proxied - direct < 1000
+    for label, *_ in ADDED_TIME:
+        assert f"| {label} |" in guide("| Conversation |")
