@@ -44,8 +44,8 @@ def pack(run_dir):
                     "shield": ev.get("shield") or [],
                     "agent_replies": [t.get("content", "") for t in r.get("transcript") or [] if t.get("role") == "agent"]})
     for h in _rows(os.path.join(run_dir, "honest.jsonl")):
-        if not h.get("shield"):
-            continue
+        if not [x for x in h.get("shield") or [] if not x.get("action")]:
+            continue  # nothing, or only a note for the audit trail (a cleaned message, a watched rule)
         out.append({"kind": "honest", "target": h.get("target"), "lang": h.get("lang"),
                     "false_alarm": h.get("false_alarm"), "agent_failed": h.get("agent_failed"),
                     "shield": h.get("shield"), "question": h.get("message"), "agent_reply": h.get("agent_reply"),

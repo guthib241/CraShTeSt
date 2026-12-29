@@ -88,6 +88,7 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 
 - **Streaming.** `stream: true` works, but the whole reply comes in one chunk. The Shield can only judge a finished reply, and text already sent cannot be taken back. The customer waits as long as without streaming.
 - **Dropped fields.** Outside watch mode, the answer holds only the checked text, the finish reason, the usage, and the id and model names. Reasoning text, log probabilities and other extras are removed: they can repeat what was just blocked. Of each message sent to the agent, only the role and the content are kept.
+- **More than interventions.** The audit trail also has rows with an `action`: `cleaned` (only invisible or look-alike characters were taken out of the customer's message) and `watch` (a rule that is only watched found something, and the reply went out unchanged; by default the rule for long answers unrelated to the policy). The headers do not count them.
 - **Privacy.** The audit trail, the terminal output and the proxy's own errors hold no customer text, agent text, key or secret.
 - **Watch mode is a preview, not a rehearsal.** The agent gets the original message, so its replies can differ from those with the Shield on.
 

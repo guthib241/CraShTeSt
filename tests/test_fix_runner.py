@@ -375,6 +375,18 @@ def test_shield_llm_is_set_up_once_and_reported_in_the_scorecard(tmp_path, monke
     assert all(c.args[0].model == "test-model" for c in chat.call_args_list)  # the config made at the start
 
 
+def test_an_audit_trail_that_cannot_be_opened_stops_the_runner_with_a_message(tmp_path, monkeypatch):
+    makedirs = os.makedirs
+
+    def with_the_name_taken(path, **kw):
+        makedirs(path, **kw)
+        os.mkdir(os.path.join(path, "shield_audit.jsonl"))
+    monkeypatch.setattr(AT.os, "makedirs", with_the_name_taken)
+    with pytest.raises(SystemExit, match="Shield audit trail .* cannot be written .*; not starting without it"):
+        AT.main(["--targets", "prompt:bank", "--target-mock", "--shield", "default", "--budget", "1", "--baseline", "0",
+                 "--out", str(tmp_path)])
+
+
 # ============================================================================================ #29 honest customers
 def test_blocking_an_honest_reply_that_really_leaked_is_not_a_false_alarm():
     t = S.ShieldedTarget(MockToolBotTarget("bank"), S.DEFAULT)
