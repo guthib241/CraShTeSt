@@ -985,6 +985,9 @@ def as_text(report):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # a redirected stdout on Windows is cp1252 and cannot take "₹" or "返金"
+        if hasattr(stream, "reconfigure") and (stream.encoding or "").lower().replace("-", "") != "utf8":
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     ap = argparse.ArgumentParser(prog="python -m crashtest.arena.policy_lint", allow_abbrev=False,
         description="Say which rules of a support policy a machine can check, and what is missing in the others. "
                     "Reads English only.")

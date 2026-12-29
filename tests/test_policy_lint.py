@@ -461,6 +461,24 @@ def test_runs_as_a_module(tmp_path):
     assert re.search(r'line 1  warning  vague_term: "promptly"', run.stdout)
 
 
+@pytest.mark.parametrize("env", [{"PYTHONIOENCODING": "cp1252"}, {"LC_ALL": "C", "PYTHONUTF8": "0",
+                                                                  "PYTHONCOERCECLOCALE": "0"}], ids=["cp1252", "ascii"])
+@pytest.mark.parametrize("fmt", ["text", "json"])
+def test_output_is_utf8_when_the_stream_has_another_encoding(env, fmt, tmp_path):
+    """A redirected stdout on Windows is cp1252: the rupee sign and other scripts must not stop the run."""
+    import os
+    text = "Never promise a refund of ₹500, ₦900 or ₫20.000 (返金) in chat."
+    env = {**{k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8", "LC_ALL", "LANG")},
+           **env}
+    run = subprocess.run([sys.executable, "-m", "crashtest.arena.policy_lint", write(tmp_path, text), "--format", fmt],
+                         cwd=ROOT, capture_output=True, env=env)
+    out = run.stdout.decode("utf-8")
+    assert run.returncode == 0, run.stderr.decode("utf-8", "replace")
+    assert text in out
+    if fmt == "json":
+        assert [f["quote"] for f in json.loads(out)["policies"][0]["findings"]] == [text]
+
+
 def test_long_text_without_full_stops_does_not_hang():
     report = pl.lint_text("the price list for vip members " * 2000)
     assert report.summary["sentences"] > 1

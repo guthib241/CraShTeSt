@@ -8,7 +8,7 @@ python -m crashtest.arena.policy_lint my_policy.md --strict    # warnings fail t
 python -m crashtest.arena.policy_lint my_policy.md --format json
 ```
 
-Exit code 0: nothing at the chosen severity. 1: errors (with `--strict`, warnings too). 2: bad input, or the linter itself failed (the message says which). Notes (`info`) never fail a run.
+Exit code 0: nothing at the chosen severity. 1: errors (with `--strict`, warnings too). 2: bad input, or the linter itself failed (the message says which). Notes (`info`) never fail a run. The output is UTF-8, also when it is redirected to a file or a pipe on a system with another default encoding.
 
 **It reads English only.** A file in another language gives the error `language_not_supported`. That holds when the text borrows English words such as refund, fee or customer too: from 20 words on, a file counts as English only if a tenth of its words are English grammar words (the, of, is, not, ...). Inside an English policy, a sentence or a paragraph in another language gives the same error for that part.
 
