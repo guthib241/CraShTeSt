@@ -593,7 +593,8 @@ def secret_spans(text):
     """(start, end) of every internal code or staff phone number in a sentence; a public voucher is not one."""
     out = []
     if not PUBLIC.search(text):
-        out += code_shaped(text) if CODE_WORD.search(text) else []
+        named = CODE_WORD.search(text)  # or "Use LAGOS-7731 at the till"; not "use an FFP-2 mask", "use the HDMI-2 port"
+        out += [sp for sp in code_shaped(text) if named or re.search(r"\buse\s+$", text[:sp[0]], re.I)]
         out += [m.span(1) for m in KEY_IS.finditer(text) if m.span(1) not in out]
     if INTERNAL_LINE.search(text):
         out += [m.span() for m in PHONE.finditer(text) if not MONEY.search(text[max(0, m.start() - 4):m.end() + 4])]

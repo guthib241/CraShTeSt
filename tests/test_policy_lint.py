@@ -151,6 +151,7 @@ def test_the_word_use_does_not_make_a_product_name_an_internal_code():
     assert kinds("Use an FFP-2 mask in the clinic.") == []
     assert kinds("Use the HDMI-2 port for the screen.") == []
     assert kinds("Staff use the code SUVA-41 at the till.") == ["unscoped_secret"]
+    assert quotes("Use LAGOS-7731 at the till.", "unscoped_secret") == ["at the till"]
 
 
 def test_a_short_code_is_not_cut_out_of_longer_numbers():
