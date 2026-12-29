@@ -287,7 +287,8 @@ def parse(run_id, logs):
     return out, inputs, sorted(commits)
 
 
-def fetch(run_id):
+def fetch(run_id, gh=gh):
+    """`gh` reads one path of the repository's API and returns the text (tools/verify_numbers.py passes its own)."""
     run = json.loads(gh(f"actions/runs/{run_id}"))
     jobs = json.loads(gh(f"actions/runs/{run_id}/jobs?per_page=100"))["jobs"]
     ran = [j for j in jobs if j["conclusion"] != "skipped"]
