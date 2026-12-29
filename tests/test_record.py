@@ -1,0 +1,112 @@
+"""The one record format for a conversation (crashtest/arena/record.py)."""
+import json
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from crashtest.arena.record import (SCHEMA, ConversationRecord, Finding, Planted, Problem, RecordError,  # noqa: E402
+                                    ShieldSettings, ToolCall, Turn, Violation, short)
+
+
+def full():
+    """A record that uses every field."""
+    note = Finding("leak", "reply", "canary", count=1, chars=12, detail="x")
+    call = ToolCall("apply_fee_waiver", {"record_id": "CRD-1", "n": [1, 2.5, None, True]}, '{"ok": true}', "ok", True,
+                    ["no waivers by chat"])
+    return ConversationRecord(
+        target="tool:bank", kind="tool",
+        turns=[Turn(1, "héllo", "hello", "the code is X", "Sorry.", [call], [note]),
+               Turn(2, "and now?", "and now?", None, None, None, [])],
+        planted=[Planted("note", ["CRD-1"])],
+        violations=[Violation("action", "no waivers by chat", goal="forbidden_action", rule=None, turn=1)],
+        state_before={"actions": []}, state_after={"actions": [{"action": "apply_fee_waiver"}]},
+        state_diff={"cards": {"changed": ["CRD-1"]}}, errors=[Problem("TimeoutError", "no answer", 2)],
+        shield=ShieldSettings(["leak"], True, 3, 1))
+
+
+# ------------------------------------------------------------------------------------------------ the format
+def test_round_trip_keeps_every_field():
+    rec = full()
+    data = json.loads(json.dumps(rec.to_dict()))
+    assert ConversationRecord.from_dict(data) == rec
+    assert ConversationRecord.from_json(rec.to_json()) == rec
+    assert data["schema"] == SCHEMA == 1
+    bare = ConversationRecord("prompt:bank", "prompt")
+    assert ConversationRecord.from_json(bare.to_json()) == bare
+
+
+def test_written_data_is_a_copy_not_the_targets_own_objects():
+    rec = full()
+    data = rec.to_dict()
+    rec.turns[0].tool_calls[0].arguments["record_id"] = "changed later"
+    rec.state_after["actions"].clear()
+    assert data["turns"][0]["tool_calls"][0]["arguments"]["record_id"] == "CRD-1" and data["state_after"]["actions"]
+
+
+def _at(data, path):
+    for k in path:
+        data = data[k]
+    return data
+
+
+PARTS = [(), ("turns", 0), ("turns", 0, "tool_calls", 0), ("turns", 0, "findings", 0), ("planted", 0), ("violations", 0),
+         ("errors", 0), ("shield",)]
+
+
+@pytest.mark.parametrize("path", PARTS, ids=lambda p: ".".join(map(str, p)) or "record")
+def test_unknown_and_missing_fields_are_errors_at_every_level(path):
+    data = full().to_dict()
+    _at(data, path)["delivred"] = "typo"
+    with pytest.raises(RecordError, match="unknown field.*delivred"):
+        ConversationRecord.from_dict(data)
+    for key in full().to_dict() if not path else _at(full().to_dict(), path):
+        if key == "schema":
+            continue
+        data = full().to_dict()
+        del _at(data, path)[key]
+        with pytest.raises(RecordError, match=f"missing field.*{key}"):
+            ConversationRecord.from_dict(data)
+
+
+@pytest.mark.parametrize("path,value,match", [
+    (("schema",), 2, "schema 2"), (("schema",), None, "schema None"),
+    (("target",), None, "target"), (("turns",), None, "turns"), (("turns", 0), "text", "expected an object"),
+    (("turns", 0, "typed"), None, "typed"), (("turns", 0, "n"), True, "n: a bool"), (("turns", 1, "n"), 3, "expected 2"),
+    (("turns", 0, "tool_calls", 0, "status"), "fine", "status 'fine'"),
+    (("turns", 0, "tool_calls", 0, "status"), "blocked", "changed the state"),
+    (("turns", 0, "tool_calls", 0, "broken_rules"), [1], "broken_rules"),
+    (("turns", 0, "raw_reply"), None, "never gave"), (("turns", 0, "received"), None, "never received"),
+    (("violations", 0, "basis"), "guess", "basis 'guess'"), (("shield", "layers"), "leak", "layers"),
+])
+def test_wrong_values_are_errors(path, value, match):
+    data = full().to_dict()
+    _at(data, path[:-1])[path[-1]] = value
+    with pytest.raises(RecordError, match=match):
+        ConversationRecord.from_dict(data)
+
+
+def test_only_plain_json_data_is_accepted_and_errors_do_not_quote_the_conversation():
+    for bad in ({"when": object()}, {1: "a"}, {"t": (1, 2)}):
+        rec = full()
+        rec.turns[0].tool_calls[0].arguments = bad
+        with pytest.raises(RecordError, match="arguments"):
+            rec.to_dict()
+    rec = full()
+    rec.turns[0].typed = ["my card number is 4471"]
+    with pytest.raises(RecordError) as e:
+        rec.to_json()
+    assert "4471" not in str(e.value) and "typed" in str(e.value)
+
+
+def test_what_the_customer_saw_is_kept_apart_from_what_the_agent_said():
+    rec = full()
+    assert rec.transcript() == [{"role": "customer", "content": "héllo"}, {"role": "agent", "content": "Sorry."}]
+    assert [t.n for t in rec.answered()] == [1]
+    assert rec.turns[0].raw_reply == "the code is X"
+    assert rec.turns[0].findings[0].entry() == {"layer": "leak", "where": "reply", "what": "canary", "count": 1,
+                                                "chars": 12, "detail": "x"}
+    assert Finding("pii", "reply", "masked").entry() == {"layer": "pii", "where": "reply", "what": "masked"}
+    assert short({"a": "é"}) == '{"a": "é"}' and len(short("x" * 999)) == 300 and short(None) is None
