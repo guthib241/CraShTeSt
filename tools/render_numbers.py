@@ -13,6 +13,7 @@ A table row or a bold figure in the results that is not generated needs <!-- han
 table, on the line above it. A line of a paragraph must not begin with a marker: Markdown would then treat the whole
 line as HTML.
 """
+import argparse
 import json
 import os
 import re
@@ -652,8 +653,13 @@ def unmarked(text, name=""):
 
 
 def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0], allow_abbrev=False)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="change nothing; exit 1 if a region is out of date or a number is unmarked")
+    mode.add_argument("--list", action="store_true", help="print every region with the text it gets")
+    args = ap.parse_args(argv)      # a typo stops here, before any file is read or written
     values = regions()
-    if "--list" in argv:
+    if args.list:
         for k, v in values.items():
             print(f"{k}: {v}")
         return 0
@@ -664,7 +670,7 @@ def main(argv):
             old = f.read()
         used += len(REGION.findall(old))
         new = render(old, values)
-        if "--check" not in argv:
+        if not args.check:
             if new != old:
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(new)
@@ -677,7 +683,7 @@ def main(argv):
         for problem in unmarked(new, name) if name != FILES[2] else []:
             bad += 1
             print(f"{name}: {problem}")
-    if "--check" in argv:
+    if args.check:
         print(f"{used} regions, {bad} problems" + ("; run python tools/render_numbers.py" if bad else ""))
     return 1 if bad else 0
 

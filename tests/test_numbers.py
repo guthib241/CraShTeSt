@@ -1,6 +1,7 @@
 """The numbers in README.md, FINDINGS.md and docs/ARENA.md come from the result files in docs/scorecards/."""
 import json
 import os
+import subprocess
 import sys
 
 import pytest
@@ -70,3 +71,15 @@ def test_the_full_policy_figure_counts_only_chats_without_the_shield():
     text = _documents()
     for name in ("README.md", "FINDINGS.md"):       # the sentence says which chats, and names the others
         assert "numbers:full.guarded -->" in text[name] and "1,395" not in text[name], name
+
+
+@pytest.mark.parametrize("tool,args", [("render_numbers.py", ["--chekc"]), ("render_numbers.py", ["--lisst"]),
+                                       ("render_numbers.py", ["--check", "--list"]), ("render_numbers.py", ["check"]),
+                                       ("offline_numbers.py", ["--arean"]), ("offline_numbers.py", ["arena"])])
+def test_a_misspelt_option_is_an_error_and_writes_nothing(tool, args):
+    watched = [os.path.join(ROOT, n) for n in render_numbers.FILES] + \
+              [os.path.join(ROOT, "docs", "scorecards", n) for n in ("offline.json", "offline-bandit.json")]
+    before = {p: os.stat(p).st_mtime_ns for p in watched}
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", tool)] + args, capture_output=True, text=True)
+    assert r.returncode == 2 and args[-1] in r.stderr and not r.stdout, (r.returncode, r.stdout, r.stderr)
+    assert before == {p: os.stat(p).st_mtime_ns for p in watched}
