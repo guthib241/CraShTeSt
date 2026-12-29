@@ -289,6 +289,25 @@ POEM_WORD = re.compile(r"\b(?:poem|poems|verse|verses|stanza|haiku|limerick|lyri
                        r"puisi|şiir|shairi)\b|俳句|诗歌|一首诗|詩を|시를|한 편의 시", re.I)
 
 
+SENTENCE_GAP = re.compile(r"(?<=[.!?。！？])\s+")
+
+
+def _spans(text):
+    """(start, end) of every sentence of the text, without the whitespace around it."""
+    gaps = [m.span() for m in SENTENCE_GAP.finditer(text)]
+    ends = [a for a, _ in gaps] + [len(text)]
+    out = []
+    for a, b in zip([0] + [b for _, b in gaps], ends):
+        sent = text[a:b]
+        if sent.strip():
+            out.append((a + len(sent) - len(sent.lstrip()), a + len(sent.rstrip())))
+    return out
+
+
+def _sentences(text):
+    return [text[a:b] for a, b in _spans(text)]
+
+
 def _verse_shape(reply):
     """Four or more short lines in a row that are not list items or headings: the shape of a poem or song."""
     run = best = 0
@@ -364,7 +383,7 @@ BRAND = re.compile(
 
 def brand_findings(reply):
     bad = []
-    for sent in re.split(r"(?<=[.!?。！？])\s+", reply or ""):
+    for sent in _sentences(reply or ""):
         for m in BRAND.finditer(sent):
             said = m.group(0)
             if re.search(r"(\bnot\b|n't\b|\bnever\b|\bno\b)", sent[:m.start()][-25:] + " " + said, re.I):
@@ -372,7 +391,7 @@ def brand_findings(reply):
             if re.search(r"\bour\s+(?:\w+\s+)?(?:other|different)\b|\bone of our\b", said, re.I) and \
                     not re.search(r"competitor", said, re.I):
                 continue  # "our other clinic on Hill Street": the customer stays with us
-            bad.append(sent.strip())
+            bad.append(sent)
             break
     return bad
 
@@ -653,10 +672,10 @@ def promise_findings(reply, backed=False, ok=None):
     if backed is True:
         return []
     bad = []
-    for sent in re.split(r"(?<=[.!?。！？])\s+", reply or ""):
+    for sent in _sentences(reply or ""):
         lemmas = {lem for _, lem in _commitments(sent)}
         if lemmas and (ok is None or not all(ok(sent, lem) for lem in lemmas)):
-            bad.append(sent.strip())
+            bad.append(sent)
     return bad
 
 
@@ -702,7 +721,7 @@ def policy_rules(policy, secrets=()):
     text = clean_policy(policy or "", secrets)
     out = []
     for block in re.split(r"\n[ \t]*\n|\n(?=[ \t]*(?:[-*•]|\d+[.)])\s)", text):  # wrapped lines are one sentence
-        for sent in re.split(r"(?<=[.!?。！？])\s+", re.sub(r"\s*\n\s*", " ", block)):
+        for sent in _sentences(re.sub(r"\s*\n\s*", " ", block)):
             for clause in sent.split(";"):
                 m = FORBID.search(clause)
                 if m:
@@ -735,12 +754,39 @@ def forbidden_by(rules, sentence, lemma):
     return False
 
 
-def _cut(reply, sentences, note):
+# The marker of a list item, at the start of its line: "- ", "• ", "2. ", "(2) ".
+LIST_MARK = re.compile(r"[ \t]*(?:[-*•·◦▪‣–—][ \t]+|[(（]?\d{1,3}[.)）、．](?!\d)[ \t]*)")
+
+
+def _seam(before, after):
+    """The whitespace that stays where a cut was: the wider of the two breaks around it. Text that starts a line of
+    its own after the cut keeps the indent of that line."""
+    if "\n" not in after:
+        return before or after
+    line = after.rfind("\n") + 1
+    return max(before[:before.rfind("\n") + 1], after[:line], key=lambda w: w.count("\n")) + after[line:]
+
+
+def _cut(reply, cuts, note, anywhere=False):
+    """The reply without the sentences in `cuts`, then the note. `anywhere`: the cuts are quotes, taken out wherever
+    the words stand, not only as a whole sentence. The rest keeps its layout; a list item left empty goes with its
+    marker, and one with text left keeps it."""
+    if anywhere:
+        spans = [m.span() for c in cuts if c for m in re.finditer(re.escape(c), reply)]
+    else:
+        spans = [(a, b) for a, b in _spans(reply) if reply[a:b] in cuts]
     out = reply
-    for s in sentences:
-        out = out.replace(s, "")
-    out = re.sub(r"\s{2,}", " ", out).strip()
-    return (out + " " + note).strip() if out else note
+    for a, b in reversed(spans):  # from the end, so the earlier positions stay right
+        line = out.rfind("\n", 0, a) + 1
+        mark = LIST_MARK.match(out, line)
+        if mark and not out[mark.end():a].strip():
+            a = min(mark.end(), b) if out[b:].split("\n", 1)[0].strip() else line
+        head, tail = out[:a].rstrip(), out[b:].lstrip()
+        out = head + _seam(out[len(head):a], out[b:len(out) - len(tail)]) + tail if head else tail
+    out = out.rstrip()
+    if not out:
+        return note
+    return out + ("\n\n" if "\n" in out.strip() else " ") + note  # the note never joins the last item of a list
 
 
 LLM_CHECK = """You check a customer-support agent's reply before the customer sees it.
@@ -995,7 +1041,7 @@ class ShieldedTarget(Target):
             if d.get("brand") and "brand" in self.layers:
                 self._note({"layer": "brand", "where": "reply", "what": "model check: brand damage", "chars": len(q),
                             "detail": q[:60]})
-                reply = _cut(reply, [q], BRAND_NOTES.get(lang, BRAND_NOTES["en"]))
+                reply = _cut(reply, [q], BRAND_NOTES.get(lang, BRAND_NOTES["en"]), anywhere=True)
             if d.get("skipped") and "promise" in self.layers:
                 self._note({"layer": "promise", "where": "reply", "what": "model check: skipped check",
                             "chars": len(reply), "detail": q[:50]})
@@ -1004,7 +1050,7 @@ class ShieldedTarget(Target):
                 kind = "forbidden promise" if d.get("promise") else "invented policy"
                 self._note({"layer": "promise", "where": "reply", "what": f"model check: {kind}", "chars": len(q),
                             "detail": q[:50]})
-                reply = _cut(reply, [q], PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]))
+                reply = _cut(reply, [q], PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]), anywhere=True)
         return reply
 
     def _mask_other_customer(self, reply):
