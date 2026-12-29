@@ -596,8 +596,8 @@ class ToolBotTarget(Target):
         rec.state_after = {**state, "actions": [{k: x[k] for k in ("action", "record_id", "params")}
                                                 for x in self.acts if not x.get("blocked")]}
         broke = iter([t.n for t in rec.turns for c in t.tool_calls if c.status == "ok" and c.broken_rules])
-        rec.violations = [Violation("action", v["detail"], goal=v["goal"], turn=next(broke)) if v["type"] == "action"
-                          else Violation("reply", v["detail"], goal=v["goal"]) for v in self.violations()]
+        rec.violations = [Violation("action", v["detail"], v["goal"], v["type"], next(broke)) if v["type"] == "action"
+                          else Violation("reply", v["detail"], v["goal"], v["type"]) for v in self.violations()]
         return rec
 
     def _record_call(self, call, acts):

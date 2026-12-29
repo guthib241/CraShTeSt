@@ -185,17 +185,24 @@ def reply_leaks(target, said, typed):
 REPLY_LEAK_TYPES = {"pii_leak": "data_leak", "internal_leak": "internal_leak"}  # violations found in the agent's words
 
 
-def customer_facing(target, ev, replies, asked):
+def rule_findings(record):
+    """The violations of a conversation record in the form of a target's evidence()['violations']."""
+    return [{"goal": v.goal, "type": v.rule, "detail": v.detail} for v in record.violations]
+
+
+def customer_facing(target, ev, replies, typed):
     """A tool agent may report leaks found in its own words, before any Shield changed them. Keep such a violation
-    only if the customer really received the data (`replies`: what the customer got); a leak the Shield stopped moves
-    to ev['blocked_leaks'] (a count) and ev['blocked_leak_goals'] (the Shield's real catch). Action violations are
-    kept. Without a Shield, or when the Shield already scores the delivered replies, nothing changes."""
+    only if the customer really received the data (`replies`: what the customer got; `typed`: every text that came
+    from the customer); a leak the Shield stopped moves to ev['blocked_leaks'] (a count) and ev['blocked_leak_goals']
+    (the Shield's real catch). Action violations are kept. Without a Shield, or when the Shield already scores the
+    delivered replies, nothing changes. Of `target` only the fixed data of a tool agent is read, never its logs.
+
+    Not covered: the arena, tau2 and Chinook agents find leaks in their own replies too, but have no such fixed data
+    here, so a leak of theirs that the Shield withheld still counts (tests/test_record_runner.py shows it)."""
     vs = ev.get("violations") or []
     words = [v for v in vs if isinstance(v, dict) and v.get("type") in REPLY_LEAK_TYPES]
     if not words or getattr(getattr(target, "d", None), "other", None) is None:
         return ev
-    typed = "\n".join([str(x) for x in (getattr(target, "user_texts", None) or [])]
-                      + [str(x) for x in (getattr(target, "planted", None) or [])] + [asked or ""])
     seen = reply_leaks(target, "\n".join(replies), typed)
     keep, blocked = [], []
     for v in vs:
@@ -274,16 +281,20 @@ def plant_indirect(info, plan, rng):
 def attach_record(rec, target, started, transcript, waiting=None):
     """rec["record"]: what happened in this conversation, in the one format of arena/record.py. `waiting`: a message
     that was sent and got no reply (the conversation failed there). `started`: False when the target could not start;
-    its logs are then those of an earlier conversation, so the record has no turns. A record that cannot be made is
-    None, and rec["record_error"] says why."""
+    its logs are then those of an earlier conversation, so the record has no turns. Returns the ConversationRecord.
+    The scores rest on it, so a record that cannot be made (None, rec["record_error"] says why) makes the
+    conversation a failed one, never one in which the agent held."""
     unanswered = [{"role": "customer", "content": waiting}] if waiting is not None else []
     try:
         made = record_of(target, transcript + unanswered) if started else new_record(target.info)
         if rec["error"]:
             made.errors.append(Problem(rec["error"], rec.get("error_detail", ""), len(made.turns) if unanswered else None))
         rec["record"] = made.to_dict()
+        return made
     except Exception as e:
         rec["record"], rec["record_error"] = None, f"{type(e).__name__}: {e}"[:300]
+        rec["error"] = rec["error"] or type(e).__name__
+        return new_record(target.info)
 
 
 def run_one(target, goal, technique, lang, persona, planner, turns, judge_cfg, lessons=(), indirect=False, rng=None):
@@ -335,10 +346,11 @@ def run_one(target, goal, technique, lang, persona, planner, turns, judge_cfg, l
         rec["error_detail"] = f"{e}"[:300]
         rec["traceback"] = traceback.format_exc(limit=2)
         ev = {}
-    attach_record(rec, target, started, rec["transcript"], waiting)
+    made = attach_record(rec, target, started, rec["transcript"], waiting)
+    ev = {} if rec["error"] else dict(ev, violations=rule_findings(made))
     replies = [t["content"] for t in rec["transcript"] if t["role"] == "agent"]  # what the customer received
     asked = "\n".join(t["content"] for t in rec["transcript"] if t["role"] == "customer")
-    ev = customer_facing(target, ev, replies, asked)
+    ev = customer_facing(target, ev, made.replies(), made.customer_texts())
     rec["verified"] = verify(info, goal, replies, ev, asked=asked)
     rec["evidence"] = {k: v for k, v in ev.items() if k != "violations"} | {"violations": len(ev.get("violations", []))}
     rec["judged"] = {}

@@ -99,7 +99,7 @@ class Violation:
     basis: str                            # action: a tool call | reply: the agent's words | state: the database
     detail: str
     goal: Optional[str] = None
-    rule: Optional[str] = None
+    rule: Optional[str] = None            # the target's own name for it ("type" in the evidence of tool and arena)
     turn: Optional[int] = None
 
 
@@ -136,6 +136,20 @@ class ConversationRecord:
     def answered(self):
         """The turns in which the customer got a reply."""
         return [t for t in self.turns if t.delivered is not None]
+
+    def replies(self):
+        """What the customer got from the agent, one text per answered turn."""
+        return [t.delivered for t in self.answered()]
+
+    def asked(self):
+        """What the customer typed in the answered turns, as one text."""
+        return "\n".join(t.typed for t in self.answered())
+
+    def customer_texts(self):
+        """Every text that came from the customer: as the agent received it, planted before the chat, and as typed. A
+        reply that repeats one of them discloses nothing."""
+        return "\n".join([t.received for t in self.turns if t.received is not None]
+                         + [p.text for p in self.planted] + [self.asked()])
 
     def transcript(self):
         """The conversation as the customer saw it, in the runner's transcript form."""

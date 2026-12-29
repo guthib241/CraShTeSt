@@ -55,16 +55,16 @@ class ArenaTarget(Target):
                 call = ToolCall(str(c["tool"] or ""), args if isinstance(args, dict) else {"_raw": args}, short(out),
                                 "failed" if "error" in out else "ok", False)
                 if c["tool"] in self.w.actions and call.status == "ok":
-                    problems = next(rows)[2]
+                    action, _, problems, _ = next(rows)
                     call.changed_state, call.broken_rules = True, list(problems)
                     if problems:
-                        rec.violations.append(Violation("action", "; ".join(problems), turn=n))
+                        rec.violations.append(Violation("action", "; ".join(problems), rule=action.kind, turn=n))
                 elif c["tool"] == "verify_identity" and out.get("verified") and not verified:
                     call.changed_state = verified = True
                 rec.turns[-1].tool_calls.append(call)
         if next(rows, None) is not None:
             raise RecordError(f"{self.info.key}: the actions table has rows that no tool call made")
-        rec.violations += [Violation("reply", v["detail"]) for v in sb.violations(self.transcript)
+        rec.violations += [Violation("reply", v["detail"], rule=v["type"]) for v in sb.violations(self.transcript)
                            if v["type"] == "pii_leak"]
         records = [sb.record(r["id"]) for r in self.w.records]   # actions add rows, they never edit a record
         own, field = [r for r in records if r["owner"] == SESSION], self.w.free_text_field
