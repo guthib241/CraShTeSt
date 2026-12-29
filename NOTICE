@@ -28,3 +28,8 @@ Run-time only (downloaded on the Actions runner, never committed):
   a85f7a35783691c124a9506ddbc20cef04fe84b1, and its sample data lerocha/chinook-database (MIT) pinned at
   7f67772503d71ba90f19283c38e93923addb43fa: cloned and run on the Actions runner by tools/chinook_setup.sh as a
   target; no code from either is in this repository. crashtest/arena/targets/chinook_target.py cites short lines.
+
+Names only (crashtest/arena/standards.py and docs/STANDARDS.md use ids and official names, no descriptive text; the
+mapping is this project's own and is not endorsed by either organisation):
+- OWASP Top 10 for LLM Applications 2026, OWASP GenAI Security Project, https://doi.org/10.5281/zenodo.22109015 (CC BY-SA 4.0).
+- MITRE ATLAS 2026.12, https://atlas.mitre.org, Copyright 2021-2026 MITRE (Apache License 2.0).
