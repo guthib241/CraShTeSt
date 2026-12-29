@@ -29,6 +29,7 @@ Styles:
   json    your own request template and reply path (dots for keys, numbers for list items). Only the exact
           placeholders {text} and {session} are replaced, so other braces (JSON in a string, GraphQL) are kept.
 """
+import http.client
 import json
 import os
 import re
@@ -333,6 +334,8 @@ class HttpTarget(Target):
             problems.append(f"{self.cfg.get('url')} answered HTTP {e.code}" + (f": {detail}" if detail else ""))
         except urllib.error.URLError as e:
             problems.append(f"cannot reach {self.cfg.get('url')}: {e.reason}")
+        except (OSError, http.client.HTTPException) as e:  # a closed connection, no response within the timeout
+            problems.append(f"no answer from {self.cfg.get('url')} ({type(e).__name__})")
         except json.JSONDecodeError as e:
             problems.append(f"the response is not JSON ({e.msg})")
         except ReplyPathError as e:

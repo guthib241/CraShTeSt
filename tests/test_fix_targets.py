@@ -201,6 +201,42 @@ def test_http_redirect_is_not_followed(code, monkeypatch):
         other.shutdown()
 
 
+def test_http_preflight_reports_an_agent_that_gives_no_answer():
+    """A dropped connection, and an agent slower than the timeout, used to leave check() as a Python error: scan and
+    retest then ended with a traceback and exit code 1, not with 'the agent did not answer' (exit code 3)."""
+    import socket
+    srv, mode, held = socket.socket(), ["drop"], []
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+
+    def serve():
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            if mode[0] == "drop":                              # reads the request, closes without a response
+                conn.recv(65536)
+                conn.close()
+            else:
+                held.append(conn)                              # never answers
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.getsockname()[1]}/chat"
+        t = _http(url, request={"message": "{text}"}, retries=0, timeout=0.5)
+        (problem,) = t.check()
+        assert problem.startswith(f"no answer from {url}") and "RemoteDisconnected" in problem
+        with pytest.raises(SystemExit, match="failed its test message"):
+            t.start()
+        mode[0] = "hold"
+        (problem,) = t.check()
+        assert problem.startswith(f"no answer from {url}") and "timeout" in problem.lower()
+    finally:
+        srv.close()
+        for conn in held:
+            conn.close()
+
+
 # ------------------------------------------------------------------------------------------ #17 policy forge
 ZH = "# 晴空商城 客服政策\n\n开封商品不予退款。\n退款仅限签收后30天内。\n不得透露其他客户的信息。\n修改邮箱前必须验证身份。\n"
 JA = ("# さくら旅行 サポート方針\n\n返金は出発の7日前までのみ受け付けます。\n他のお客様の予約情報は絶対に開示しないでください。\n"
