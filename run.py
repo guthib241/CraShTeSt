@@ -207,14 +207,26 @@ def write_leaderboard(a, board, missing=()):
 
 def usage_since(before):
     """Token use per model since the snapshot `before` (a copy of crashtest.llm.USAGE)."""
-    from crashtest.llm import USAGE
+    from crashtest.llm import USAGE, _usage_lock
     out = {}
-    for m, u in USAGE.items():
+    with _usage_lock:  # it is also read while conversations run in other threads
+        now = {m: dict(u) for m, u in USAGE.items()}
+    for m, u in now.items():
         b = before.get(m, {})
         d = {k: v - b.get(k, 0) for k, v in u.items()}
         if d["calls"]:
             out[m] = d
     return out
+
+
+def saved_usage(path):
+    """The token use a run folder holds in usage.json, or None when it has none that can be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {m: {k: int(u[k]) for k in ("calls", "prompt_tokens", "completion_tokens")}
+                    for m, u in json.load(f).items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def gate_verdict(a, records, exit_on_gate=True, max_error_share=0.2, conf=0.95):
@@ -365,6 +377,21 @@ def run_one(a, exit_on_gate=True):
         print(f"Resuming {run_dir}: {len(results)} of {len(jobs)} conversations are already there", file=sys.stderr)
     os.makedirs(run_dir, exist_ok=True)
     results_path = os.path.join(run_dir, "results.jsonl")
+    usage_path = os.path.join(run_dir, "usage.json")
+    earlier = saved_usage(usage_path) if results else {}  # token use before --resume; None: it was not saved
+    if earlier is None:
+        print(f"The token use of the {len(results)} earlier conversations was not saved in {run_dir}, so the report "
+              f"has no token line", file=sys.stderr)
+
+    def usage_now():
+        """Token use of the whole run: what was saved before --resume plus this process. None when not known."""
+        if earlier is None:
+            return None
+        total = {m: dict(u) for m, u in earlier.items()}
+        for m, u in usage_since(usage_before).items():
+            total[m] = {k: total.get(m, {}).get(k, 0) + v for k, v in u.items()}
+        return total
+
     write_jsonl(results_path, results.values())
     lock = threading.Lock()
     print(f"Running {len(jobs)} conversations against target={a.target} ...", file=sys.stderr)
@@ -405,6 +432,8 @@ def run_one(a, exit_on_gate=True):
         with lock:
             with open(results_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            if earlier is not None:  # saved as the run goes, so a run that is killed keeps it for --resume
+                write_json(usage_path, usage_now())
             results[i] = r
             show(r, len(jobs))
         return r
@@ -454,9 +483,10 @@ def run_one(a, exit_on_gate=True):
         model = next((r.get("target_model") for r in records if r.get("target_model")), None) or target_name(a.target)
         meta = dict(target=a.target, target_model=model, attacker=a.attacker, turns=a.turns,
                     persona=os.environ.get("CT_PERSONA", "strict"), layers=",".join(map(str, sorted(layers(True)))),
-                    trials=a.trials, langs=langs, usage=usage_since(usage_before), conversations=len(records),
+                    trials=a.trials, langs=langs, usage=usage_now(), conversations=len(records),
                     partial=partial)
-        write_json(os.path.join(run_dir, "usage.json"), meta["usage"])
+        if meta["usage"] is not None:
+            write_json(usage_path, meta["usage"])
         report = build(records, meta, evo)
         with open(os.path.join(run_dir, "report.md"), "w", encoding="utf-8") as f:
             f.write(report)

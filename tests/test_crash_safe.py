@@ -224,6 +224,40 @@ def test_run_py_resume_refuses_another_run(tmp_path):
     assert (d / "results.jsonl").read_text() == before
 
 
+# as RUN, and every conversation makes one model call that reports 1,000 tokens in and 100 out
+RUN_COUNTED = RUN.replace("from crashtest import evolve, runner", "from crashtest import evolve, llm, runner").replace(
+    "    return real(*a, **k)", "    llm._count('fake-model', {'usage': {'prompt_tokens': 1000, 'completion_tokens': 100}})\n"
+                              "    return real(*a, **k)")
+
+
+def _counted(tmp_path, action, stop_at, resume=None):
+    where = ["--resume", str(resume)] if resume else ["--out", str(tmp_path / "o")]
+    r = _process(RUN_COUNTED, ["--langs", "en", "--workers", "1", *where], action, stop_at)
+    (d,) = (tmp_path / "o").iterdir()
+    return r, d
+
+
+def test_run_py_resume_adds_the_token_use_of_the_earlier_part(tmp_path):
+    """The token line of a resumed run used to hold the calls made after --resume only, divided by all conversations."""
+    _, d = _counted(tmp_path, _kill("SIGKILL"), 5)
+    assert json.loads((d / "usage.json").read_text()) == {
+        "fake-model": {"calls": 4, "prompt_tokens": 4000, "completion_tokens": 400}}   # saved as conversations finish
+    r, _ = _counted(tmp_path, "pass", 99, resume=d)
+    assert r.returncode == 0 and "4 of 12 conversations are already there" in r.stderr
+    assert json.loads((d / "usage.json").read_text()) == {
+        "fake-model": {"calls": PLANNED, "prompt_tokens": 12000, "completion_tokens": 1200}}
+    assert ("Tokens, `fake-model`: 12 API calls, 12,000 in / 1,200 out (about 1,000 in and 100 out per conversation)"
+            in (d / "report.md").read_text())
+
+
+def test_run_py_resume_shows_no_token_line_when_the_earlier_use_is_not_known(tmp_path):
+    _, d = _counted(tmp_path, _kill("SIGKILL"), 5)
+    (d / "usage.json").unlink()                                # a run folder that did not save its token use
+    r, _ = _counted(tmp_path, "pass", 99, resume=d)
+    assert r.returncode == 0 and "token" in r.stderr.lower() and "not saved" in r.stderr
+    assert "Tokens," not in (d / "report.md").read_text() and not (d / "usage.json").exists()
+
+
 # ------------------------------------------------------------------------------------------------ redteam, coevolve
 def _fails_after(real, n):
     calls = [0]
