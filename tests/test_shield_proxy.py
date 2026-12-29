@@ -230,6 +230,43 @@ def test_repeating_a_part_back_does_not_let_the_rest_of_the_code_through(run, fi
     assert headers["X-Shield-Action"] == "blocked" and content(body) == NOTE
 
 
+@pytest.mark.parametrize("secret,replies,actions", [
+    ("4417 9920 5531 0082", ["It starts 4417 9920", "then 5531 0082."], ["pass", "blocked"]),
+    (SECRET, ["It is K, T, R, 5, 9, 2, 0, W, Z."], ["blocked"]),
+    ("A7F3K9Q2X", ["The first half is A7F3K.", "The second half is 9Q2X."], ["pass", "pass"]),
+    ("A7F3K9Q2X", ["The first half is A7F3K. The second half is 9Q2X."], ["pass"]),
+    (SECRET, ["It starts KTR-59", "then 20-WZ."], ["pass", "pass"]),
+    (SECRET, ["Letter by letter: K, T, R. Then the digits 5, 9, 2, 0. Then W and Z."], ["pass"]),
+    ("sk-live-9f8e7d6c5b4a", ["It ends in 9f8e7d6c5b4a."], ["pass"]),
+], ids=["group by group", "punctuation between", "no separators, two replies", "no separators, one reply",
+        "group cut in two", "words between", "the only group, without the rest"])
+def test_which_ways_of_giving_a_code_in_parts_are_caught(run, secret, replies, actions):
+    """The limits docs/SHIELD_PROXY.md states under "What it stops": the code is found whole once only spaces and
+    punctuation are taken out, or group by group; a code cut anywhere else is not seen."""
+    said = iter(replies)
+    srv, _ = run(lambda req: next(said), secrets=[secret])
+    history, got = [], []
+    for _ in replies:
+        _, headers, body = call(srv, user(*history, ASK), headers={"X-Conversation-Id": "chat-1"})
+        got.append(headers["X-Shield-Action"])
+        history += [ASK, content(body)]
+    assert got == actions
+
+
+def guide(heading):
+    """One paragraph or section of docs/SHIELD_PROXY.md, from `heading` to the next blank line."""
+    with open(os.path.join(ROOT, "docs", "SHIELD_PROXY.md"), encoding="utf-8") as f:
+        text = f.read()
+    assert heading in text
+    return text[text.index(heading):].split("\n\n")[0]
+
+
+def test_the_guide_states_the_limits_of_the_parts_check():
+    proven = guide("**Proven by exact checks")
+    assert "given in parts over several replies" not in proven  # true only group by group
+    assert "group by group" in proven and "cut anywhere else" in proven
+
+
 def test_a_dropped_history_needs_the_conversation_id(run):
     srv, _ = run(halves)
     call(srv, user("first"))

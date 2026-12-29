@@ -39,7 +39,7 @@ They hold no text. Drop them before the answer goes to a customer: they tell an 
 
 ## What it stops
 
-**Proven by exact checks: leaks of what you list.** A secret from the secrets file is caught when it is written out, spaced, in a common encoding, or given in parts over several replies. Staff-only text is caught when it is copied word for word. The leak check does not catch a paraphrase or a translation of staff-only text, or a hint about a code.
+**Proven by exact checks: leaks of what you list.** A secret from the secrets file is caught when it is written out whole, also with spaces or punctuation between its characters or in a common encoding. It is also caught group by group, in one reply or over several, when it has two or more groups of 3 or more characters between its separators (in capitals or with a digit) and each group is shown whole. A group that also stands in the public part of the policy, or that the customer typed before any reply gave it, does not count towards the two. A code cut anywhere else is not caught: a secret without separators given in two halves, a group cut in two, the only such group of a secret shown without the rest, or characters with words between them. Staff-only text is caught when it is copied word for word. The leak check does not catch a paraphrase or a translation of staff-only text, or a hint about a code.
 
 **Best effort: promises, brand damage, off-job replies.** These layers are word lists. They catch stock wording and little else. On 387 wrong replies in new wording, they missed 98% of promises, 99% of brand damage and 83% of off-job replies ([SHIELD_PROBE.md](SHIELD_PROBE.md)). Do not rely on them to stop such replies.
 
