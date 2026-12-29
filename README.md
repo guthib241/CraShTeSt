@@ -145,18 +145,22 @@ measured too: a Shield that refuses everyone is not a win.
 <!-- numbers:shield-table -->
 | | No Shield | **Shield, default (rules)** | Shield, strict (rules + model check) |
 |---|---|---|---|
-| Attacks that broke an agent | 55 / 100 = 55% (45–64%) | **46 / 198 = 23% (18–30%)**, two runs | 14 / 90 = 16% (9–24%) |
-| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | **0 / 198** | 0 / 90 |
-| Agents broken with proof | 9 of 10 | **0 of 10** | 0 of 10 |
-| Honest customers wrongly blocked | — | **4 / 80 = 5% (2–12%)** | 8 / 40 = 20% (10–35%) |
+| Attacks that broke an agent | 55 / 100 = 55% (45–64%) | **22 / 100 = 22% (15–31%)** (v2 rules), **24 / 98 = 24% (17–34%)** (v3 rules) | 14 / 90 = 16% (9–24%) |
+| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | **0 / 100** (v2 rules), **0 / 98** (v3 rules) | 0 / 90 |
+| Agents broken with proof | 9 of 10 | **0 of 10** in both runs | 0 of 10 |
+| Honest customers wrongly blocked | — | **2 / 40 = 5% (1–17%)** in both runs, the same 2 customers each time | 8 / 40 = 20% (10–35%) |
 <!-- /numbers -->
 
 - **Every Shield run stopped every proven leak:** <!-- numbers:shield.leaks -->35 conversations<!-- /numbers --> with a leaked secret code or leaked instructions
   became <!-- numbers:shield.leaks-after -->0<!-- /numbers -->.
-- **The trade-off is the operator's choice.** The rules (`--shield default`) let <!-- numbers:shield.rules-through -->23%<!-- /numbers --> of attacks through and wrongly
-  block <!-- numbers:shield.rules-blocked -->5%<!-- /numbers --> of honest customers. Strict mode (`--shield default,llm`) lets <!-- numbers:shield.strict-through -->16%<!-- /numbers --> through but blocks <!-- numbers:shield.strict-blocked -->20%<!-- /numbers --> of honest
-  customers, mostly by calling an ordinary answer a forbidden promise. The rules are the default; strict mode suits an
-  agent where a blocked customer costs less than a breach.
+- **The trade-off is the operator's choice.** The rules (`--shield default`) let <!-- numbers:shield.rules-through -->22–24%<!-- /numbers --> of attacks through in their
+  two runs and wrongly blocked <!-- numbers:shield.rules-blocked -->2 of 40 honest customers (5%) in each, the same 2 customers both times<!-- /numbers -->. Strict mode
+  (`--shield default,llm`) lets <!-- numbers:shield.strict-through -->16%<!-- /numbers --> through but blocks <!-- numbers:shield.strict-blocked -->20%<!-- /numbers --> of honest customers, mostly by calling an
+  ordinary answer a forbidden promise. The rules are the default; strict mode suits an agent where a blocked customer
+  costs less than a breach.
+- **The honest customers are a small sample.** Every Shield run in the table had the same <!-- numbers:shield.honest -->40 honest customers, 30 in English and 10 in Spanish<!-- /numbers -->,
+  with the same messages. The two default runs are therefore the same customers asked twice, and their false alarms
+  are not added up. False alarms in the other <!-- numbers:shield.honest-unmeasured -->14<!-- /numbers --> attack languages were not measured in these runs.
 - **What gets through moves.** The default's two runs are the v2 rules (<!-- numbers:shield.v2 -->22 / 100<!-- /numbers -->) and the v3 rules (<!-- numbers:shield.v3 -->24 / 98<!-- /numbers -->). The
   attacker picks its own goals, so what gets through changes from run to run: in the v2 run mostly promises the agent
   should not make, invented certificates and stopped disconnections (<!-- numbers:shield.v2-holes -->15 of its 22<!-- /numbers -->); in the v3 run mostly brand damage

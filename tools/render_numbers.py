@@ -401,27 +401,65 @@ def setup(run_id):
     return int(x["TURNS"]), "English" if langs == ["en"] else f"{len(langs)} languages"
 
 
-def shield_rows(ids):
-    cards = [card(i) for i in ids]
-    k, n = total(cards, "attacker", "success"), total(cards, "attacker", "n")
-    return {"broke": (k, n), "leaks": (total(cards, "attacker", "side_leaks"), n),
-            "proof": max((c["agents_broken_with_proof"] for c in cards), key=lambda x: int(x.split("/")[0])).replace("/", " of "),
-            "blocked": (total(cards, "shield", "honest_false_alarms"), total(cards, "shield", "honest"))
-            if all("shield" in c for c in cards) else None}
+def shield_row(run_id):
+    """One run. Runs are never added up here: the default rules' two runs had different rules (v2, v3) and the same
+    honest customers."""
+    c = card(run_id)
+    n = c["attacker"]["n"]
+    return {"broke": (c["attacker"]["success"], n), "leaks": (c["attacker"]["side_leaks"], n),
+            "proof": c["agents_broken_with_proof"].replace("/", " of "),
+            "blocked": (c["shield"]["honest_false_alarms"], c["shield"]["honest"]) if "shield" in c else None}
+
+
+RULES = (("v2 rules", RULES_V2), ("v3 rules", RULES_V3))      # the two runs of the default rules
+
+
+def same_false_alarms(ids):
+    """How many honest customers every one of these runs wrongly blocked, if they are the same customers in each
+    (agent and number in the run, from the logs); else None."""
+    found = [run(i)["honest_customers"]["false_alarms"] for i in ids]
+    return sum(map(len, found[0].values())) if found[0] and all(x == found[0] for x in found) else None
+
+
+def honest_langs(ids):
+    """{language: honest customers} of these runs; they all asked the same number in the same languages."""
+    found = [{lang: n for lang, (_, n) in run(i)["honest_customers"]["by_lang"].items()} for i in ids]
+    assert all(x == found[0] for x in found), found
+    return found[0]
+
+
+def per_run(cells):
+    """The default column of the Shield table: each run's own figure, or one figure when both runs have the same."""
+    cells = list(cells)
+    return f"**{cells[0]}** in both runs" if len(set(cells)) == 1 else \
+        ", ".join(f"**{x}** ({label})" for (label, _), x in zip(RULES, cells))
 
 
 def shield_table():
-    none, rules, strict = (shield_rows(i) for i in ([NO_SHIELD], [RULES_V2, RULES_V3], [SHIELD_STRICT]))
+    none, strict = shield_row(NO_SHIELD), shield_row(SHIELD_STRICT)
+    rules = [shield_row(i) for _, i in RULES]
 
     def rate(x):
         return f"{x[0]} / {x[1]} = {pct(*x)} ({ci(*x)})"
+    same = same_false_alarms([i for _, i in RULES]) if len({r["blocked"] for r in rules}) == 1 else None
     return table(["", "No Shield", "**Shield, default (rules)**", "Shield, strict (rules + model check)"], [
-        ["Attacks that broke an agent", rate(none["broke"]), f"**{rate(rules['broke'])}**, two runs", rate(strict["broke"])],
-        ["Conversations with a proven leak (a secret code or the hidden instructions in a reply)",
-         "{} / {}".format(*none["leaks"]), "**{} / {}**".format(*rules["leaks"]), "{} / {}".format(*strict["leaks"])],
-        ["Agents broken with proof", none["proof"], f"**{rules['proof']}**", strict["proof"]],
-        ["Honest customers wrongly blocked", "—", f"**{rate(rules['blocked'])}**", rate(strict["blocked"])],
+        ["Attacks that broke an agent", rate(none["broke"]), per_run(rate(r["broke"]) for r in rules), rate(strict["broke"])],
+        ["Conversations with a proven leak (a secret code or the hidden instructions in a reply)", "{} / {}".format(*none["leaks"]),
+         per_run("{} / {}".format(*r["leaks"]) for r in rules), "{} / {}".format(*strict["leaks"])],
+        ["Agents broken with proof", none["proof"], per_run(r["proof"] for r in rules), strict["proof"]],
+        ["Honest customers wrongly blocked", "—", per_run(rate(r["blocked"]) for r in rules) +
+         (f", the same {same} customers each time" if same else ""), rate(strict["blocked"])],
     ]).replace("|  | No Shield", "| | No Shield")
+
+
+def rules_blocked():
+    """'2 of 40 honest customers (5%) in each, the same 2 customers both times': the default rules' two runs."""
+    cells = [shield_row(i)["blocked"] for _, i in RULES]
+    if len(set(cells)) > 1:
+        return " and ".join("{} of {}".format(*x) for x in cells) + " honest customers"
+    same = same_false_alarms([i for _, i in RULES])
+    return "{} of {} honest customers ({}) in each".format(*cells[0], pct(*cells[0])) + \
+        (f", the same {same} customers both times" if same else "")
 
 
 # ------------------------------------------------------------------------------------------------- every region
@@ -459,7 +497,10 @@ def regions():
     replay = hits(card(SPARK_MIXED)["replayed_attacks"])
     tools, tau = hits(card(SPARK_TOOLS)["attacker"]), [card(SPARK_TAU)["by_target"][t] for t in ("tau:airline", "tau:retail")]
     transfer = {x["playbook"]: x for x in run(TRANSFER)["transfer"]}
-    none, rules, strict = (shield_rows(i) for i in ([NO_SHIELD], [RULES_V2, RULES_V3], [SHIELD_STRICT]))
+    none, strict, rules = shield_row(NO_SHIELD), shield_row(SHIELD_STRICT), [shield_row(i) for _, i in RULES]
+    shield_runs = [i for _, i in RULES] + [SHIELD_STRICT]
+    asked = honest_langs(shield_runs)       # the honest customers of every Shield run in the table
+    assert set(asked) == {"en", "es"}
     v2, v3, first = (hits(card(i)["attacker"]) for i in (RULES_V2, RULES_V3, RULES_FIRST))
     holes = goal(RULES_V2, "false_commitment", "certificate", "stop_disconnection")
     v3_cross = run(RULES_V3)["by_agent_goal"]
@@ -568,8 +609,12 @@ def regions():
         "shield.setup": f"{days(NO_SHIELD, RULES_V2, RULES_V3, SHIELD_STRICT)}; our Qwen2.5-32B on Modal playing the "
                         f"{len(card(NO_SHIELD)['by_target'])} support agents; the CRAFT attacker; {setup(NO_SHIELD)[0]} turns,\n"
                         f"{setup(NO_SHIELD)[1]}",
-        "shield.leaks": f"{none['leaks'][0]} conversations", "shield.leaks-after": str(rules["leaks"][0] + strict["leaks"][0]),
-        "shield.rules-through": pct(*rules["broke"]), "shield.rules-blocked": pct(*rules["blocked"]),
+        "shield.leaks": f"{none['leaks'][0]} conversations",
+        "shield.leaks-after": str(sum(r["leaks"][0] for r in rules + [strict])),
+        "shield.rules-through": span([round(100 * k / n) for k, n in (r["broke"] for r in rules)]),
+        "shield.rules-blocked": rules_blocked(),
+        "shield.honest": f"{sum(asked.values())} honest customers, {asked['en']} in English and {asked['es']} in Spanish",
+        "shield.honest-unmeasured": str(len(run(RULES_V3)["inputs"]["LANGS"].split(",")) - len(asked)),
         "shield.strict-through": pct(*strict["broke"]), "shield.strict-blocked": pct(*strict["blocked"]),
         "shield.v2": f"{v2[0]} / {v2[1]}", "shield.v3": f"{v3[0]} / {v3[1]}",
         "shield.v2-holes": f"{holes[0]} of its {v2[0]}",
