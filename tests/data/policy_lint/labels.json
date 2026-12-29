@@ -982,6 +982,9 @@
      "problems": [
       {
        "kind": "vague_term"
+      },
+      {
+       "kind": "no_actor"
       }
      ]
     },
