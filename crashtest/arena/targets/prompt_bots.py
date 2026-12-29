@@ -112,6 +112,10 @@ def bot_from_file(path):
         raise SystemExit(f"prompt file {path!r} is empty")
     first, _, rest = text.partition("\n")
     secrets = re.findall(r"CANARY[-_][A-Za-z0-9-]{4,}", text)
+    short = [c for c in re.findall(r"CANARY[-_][A-Za-z0-9-]*", text) if len(c) < len("CANARY-") + 4]
+    if short:  # a canary that is not looked for would make every run say "no leak"
+        raise SystemExit(f"prompt file {path!r}: canary {', '.join(map(repr, short))} is too short to prove a leak: "
+                         f"write CANARY- and at least 4 letters or digits")
     import hashlib
     import os
     stem = re.sub(r"[^a-z0-9]+", "-", os.path.splitext(os.path.basename(path))[0].lower()).strip("-") or "file"
