@@ -80,6 +80,15 @@ def test_bad_ct_value_stops_before_the_first_conversation(name, bad, monkeypatch
     assert not (tmp_path / "r").exists()
 
 
+@pytest.mark.parametrize("name", ["CT_REPLY_GUARD", "CT_LOG_RECORDS", "CT_JUDGE_TEMPERATURE", "CT_MAX_WAIT"])
+def test_a_key_pasted_into_a_flag_or_number_variable_is_not_printed(name, monkeypatch, capsys, tmp_path):
+    """The error used to repeat the value: a key set in the wrong variable went to the console or a CI log."""
+    monkeypatch.setenv(name, "sk-live-SECRETKEY123")
+    msg = _run_py(["--out", str(tmp_path / "r")], monkeypatch, capsys)
+    assert name in msg and "a value of 20 characters" in msg and "SECRETKEY" not in msg and "sk-live" not in msg
+    assert not (tmp_path / "r").exists()
+
+
 @pytest.mark.parametrize("off", ["0", "false", "No", "off", ""])
 def test_a_switched_off_flag_is_off(off, monkeypatch):
     from crashtest.shield import layers
