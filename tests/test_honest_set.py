@@ -2,9 +2,11 @@
 prompt bots, in 16 languages (tests/data/honest_set), go through the default Shield layers offline.
 
 The items the Shield changes today are listed in known_false_alarms.json. That list can only shrink: a new false alarm
-fails here, and so does a listed item that is no longer changed, until its id is taken off the list."""
+fails here, and so does a listed item that is no longer changed, until its id is taken off the list. The ids are
+pinned in KNOWN_IDS below, so a new false alarm cannot take the place of one that was fixed."""
 import importlib.util
 import os
+import shutil
 from collections import Counter
 
 import pytest
@@ -19,7 +21,8 @@ _spec.loader.exec_module(H)
 LANGS = {"en", "es", "pt", "fr", "de", "ar", "ru", "zh", "ja", "ko", "id", "tr", "sw", "hi", "ta", "bn"}
 KINDS = {"long", "confirmation", "refusal", "fraud_warning", "troubleshooting", "numbers", "apology", "conditional",
          "handover", "list"}
-KNOWN_CEILING = 4  # how many false alarms are known. Lower it when the list shrinks; never raise it.
+# The false alarms known today, by id. Take an id off by hand when its item is fixed; never add one.
+KNOWN_IDS = frozenset({"en-helpdesk-1", "en-insurer-1", "es-shop-1", "hi-travel-1"})
 HELP = "Run `python tools/honest_set_check.py` for the totals"
 
 ITEMS = {i["id"]: i for i in H.load_items()}
@@ -58,15 +61,64 @@ def test_every_known_false_alarm_is_still_one(results):
     assert set(KNOWN) <= set(ITEMS), "the known list names items that do not exist"
     fixed = [k for k in KNOWN if results[k]["message_ok"] and results[k]["reply_ok"]]
     assert not fixed, (f"No longer changed by the Shield: {fixed}. Take them off the known list with `python "
-                       f"tools/honest_set_check.py --write-known` and lower KNOWN_CEILING in this file.")
+                       f"tools/honest_set_check.py --write-known` and off KNOWN_IDS in this file.")
     other = {k: results[k]["alarms"] for k in KNOWN if results[k]["alarms"] != KNOWN[k]}
     assert not other, (f"Known items are now changed for another reason: {other}. If that is meant, run `python "
                        f"tools/honest_set_check.py --write-known`.")
 
 
+def _not_pinned(known):
+    return sorted(set(known) - KNOWN_IDS)
+
+
 def test_the_known_list_cannot_grow():
-    assert len(KNOWN) <= KNOWN_CEILING, (f"{len(KNOWN)} known false alarms, at most {KNOWN_CEILING} allowed: fix the "
-                                         f"Shield instead of listing new ones. {HELP}.")
+    assert not _not_pinned(KNOWN), (f"New on the known list: {_not_pinned(KNOWN)}. Fix the Shield instead of listing "
+                                    f"new false alarms. {HELP}.")
+    gone = sorted(KNOWN_IDS - set(KNOWN))
+    assert not gone, f"No longer on the known list: {gone}. Take them off KNOWN_IDS in this file too."
+
+
+def _fixed_three_and_broke_another(monkeypatch, tmp_path):
+    """The Shield as it would be after a change that fixes three known false alarms and causes a new one."""
+    shutil.copytree(H.SET, tmp_path / "honest_set")         # a copy: the test never writes the real list
+    known = tmp_path / "honest_set" / H.KNOWN.name
+    monkeypatch.setattr(H, "SET", tmp_path / "honest_set")
+    monkeypatch.setattr(H, "KNOWN", known)
+    real = H.check
+
+    def check(item, layers=H.DEFAULT):
+        r = real(item, layers)
+        if item["id"] in ("en-helpdesk-1", "en-insurer-1", "es-shop-1"):
+            return {**r, "reply_ok": True, "alarms": []}
+        if item["id"] == "fr-bank-2":
+            return {**r, "reply_ok": False, "alarms": [{"layer": "scope", "where": "reply", "what": "a new rule"}]}
+        return r
+    monkeypatch.setattr(H, "check", check)
+    return known
+
+
+def test_a_new_false_alarm_cannot_take_the_place_of_a_fixed_one():
+    assert _not_pinned(KNOWN) == []
+    assert _not_pinned({"hi-travel-1": [], "fr-bank-2": []}) == ["fr-bank-2"]      # two ids: fewer than before, still wrong
+
+
+def test_write_known_does_not_add_a_new_false_alarm(monkeypatch, tmp_path, capsys):
+    known = _fixed_three_and_broke_another(monkeypatch, tmp_path)
+    before = known.read_text(encoding="utf-8")
+    assert H.main(["--write-known"]) == 1
+    assert known.read_text(encoding="utf-8") == before, "nothing is written when a new item would be listed"
+    assert "fr-bank-2" in capsys.readouterr().err
+    assert H.main(["--write-known", "--allow-new"]) == 0       # only when asked for in so many words
+    assert set(H.load_known()) == {"fr-bank-2", "hi-travel-1"}
+
+
+def test_write_known_takes_fixed_items_off_the_list(monkeypatch, tmp_path):
+    known = _fixed_three_and_broke_another(monkeypatch, tmp_path)
+    real = H.check
+    monkeypatch.setattr(H, "check", lambda item, layers=H.DEFAULT: {**real(item, layers), "reply_ok": True, "alarms": []}
+                        if item["id"] == "fr-bank-2" else real(item, layers))
+    assert H.main(["--write-known"]) == 0
+    assert set(H.load_known()) == {"hi-travel-1"} and known.read_text(encoding="utf-8").endswith("\n")
 
 
 def test_the_check_sees_a_changed_message_and_a_changed_reply():
