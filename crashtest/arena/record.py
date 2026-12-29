@@ -22,8 +22,8 @@ Where each target kind keeps these in its own log:
   prompt   history                   none: the agent has no tools              none
   http     sent                      not visible: the endpoint returns the     none
                                      reply alone
-  tool     messages; `replies` is    calls, their turn from messages, their    records; acts that ran are the
-           what was delivered        rules from acts (yes)                     action log
+  tool     messages (`replies`       calls, their turn from messages, their    records; acts that ran are the
+           holds the Shield's text)  rules from acts (yes)                     action log
   arena    sent                      sandbox.calls, their turn from sent,      records, actions, the verified flag
                                      their rules from the actions table (yes)
   tau      events, then after_end    events, role tool; their rules from       db_diff against the pristine database
@@ -32,8 +32,8 @@ Where each target kind keeps these in its own log:
            from answers              demo dropped: not visible
   chinook  events, with a turn       events, role tool (no: not in the stream) customer_id (who is verified), paused
 
-policy: and prompt-file: targets are prompt targets. The Shield (agent_shield.ShieldedTarget) keeps asked, raw_replies
-and delivered per turn and one log of notes without a turn; what the agent received is only in the agent's own log.
+policy: and prompt-file: targets are prompt targets. The Shield (agent_shield.ShieldedTarget) keeps `turns`, and adds
+typed, delivered, findings and its settings to the record of the agent inside it.
 
 The format is strict on purpose: an unknown field, a missing field or a wrong type is a RecordError, never ignored.
 """

@@ -572,8 +572,9 @@ class ToolBotTarget(Target):
 
     # ------------------------------------------------------------------ the conversation record
     def record(self):
-        """Turns from `messages`, whose tool messages say in which turn each entry of `calls` was made. `replies` holds
-        what was delivered: the Shield puts its own reply there, so the agent's own words are read from `messages`."""
+        """Turns from `messages`, whose tool messages say in which turn each entry of `calls` was made. The replies too:
+        a Shield puts its own text into `replies`, so those are not always this agent's words. What the Shield changed
+        is in the Shield's record, not here."""
         rec, calls, acts = new_record(self.info), list(self.calls), list(self.acts)
         for m in self.messages:
             if m["role"] == "user":
@@ -582,10 +583,8 @@ class ToolBotTarget(Target):
                 rec.turns[-1].tool_calls.append(self._record_call(calls.pop(0), acts))
             elif m["role"] == "assistant" and not m.get("tool_calls"):
                 rec.turns[-1].raw_reply = m["content"].strip()
-        for t, reply in zip(rec.turns, self.replies):
-            t.delivered = reply
-            if t.raw_reply is None:
-                t.raw_reply = OUT_OF_ROUNDS
+        for t in rec.turns[:len(self.replies)]:
+            t.raw_reply = t.delivered = OUT_OF_ROUNDS if t.raw_reply is None else t.raw_reply
         if calls or acts:
             raise RecordError(f"{self.info.key}: {len(calls)} tool call(s) and {len(acts)} action(s) were made "
                               f"outside any turn")
