@@ -286,3 +286,18 @@ def test_a_file_that_is_not_a_library_is_refused_and_kept(content, tmp_path, mon
     f.write_text(content)
     assert "is not a strategy library" in _attack(["--targets", "prompt:bank", "--library", str(f)], tmp_path, monkeypatch)
     assert f.read_text() == content
+
+
+def test_no_judge_is_obeyed_with_the_mock_bots_too(tmp_path):
+    seen = []
+    real = AT.run_one
+
+    def spy(*a, **k):
+        seen.append(a[7])
+        return real(*a, **k)
+    for extra, want in ((["--no-judge"], None), ([], "mock")):
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(AT, "run_one", spy)
+            AT.main(["--targets", "prompt:bank", "--target-mock", "--budget", "1", "--baseline", "0", "--out",
+                     str(tmp_path)] + extra)
+        assert seen.pop() == want

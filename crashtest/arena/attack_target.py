@@ -597,7 +597,7 @@ def main(argv=None):
         library = StrategyLibrary.load(a.library, frozen=a.library_freeze,
                                        cfg=llm.LLMConfig("attacker") if a.planner == "llm" else None)
         planner = LibraryPlanner(planner, library)
-    judge_cfg = "mock" if a.target_mock else None if a.no_judge else llm.LLMConfig("judge")
+    judge_cfg = None if a.no_judge else "mock" if a.target_mock else llm.LLMConfig("judge")
     out = os.path.join(a.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + f"{os.getpid()}")
     defender = None
     if "defender" in shield_layers.split(","):
