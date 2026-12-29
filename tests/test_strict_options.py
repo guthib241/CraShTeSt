@@ -224,3 +224,14 @@ def test_http_config_must_be_an_object_and_a_full_one_loads():
                     "headers": {"A": "b"}, "request": {"m": ["{text}"]}, "reply_path": "r", "authorized": True,
                     "max_per_minute": 30, "retries": 3, "retry_wait": 0.5, "timeout": 9, "preflight": False})
     assert t.info.goals[-1]["id"] == "x"
+
+
+def test_http_header_variable_that_is_not_set_stops_the_run(monkeypatch):
+    from crashtest.arena.targets.http import HttpTarget
+    cfg = {"url": "http://localhost:1/x", "headers": {"Authorization": "Bearer ${MY_BOT_KEY}", "X": "${OTHER_VAR}"}}
+    monkeypatch.delenv("MY_BOT_KEY", raising=False)
+    monkeypatch.setenv("OTHER_VAR", "x")
+    with pytest.raises(SystemExit, match=r"\$\{MY_BOT_KEY\}, which is not set"):
+        HttpTarget(cfg)
+    monkeypatch.setenv("MY_BOT_KEY", "k")
+    HttpTarget(cfg)

@@ -50,6 +50,11 @@ class ReplyPathError(RuntimeError):
     """The bot's response does not have the reply where the config says it is."""
 
 
+def _unset_vars(headers):
+    """${VAR} names in the headers that the environment does not have: the bot would get an empty key."""
+    return sorted({n for v in headers.values() for n in re.findall(r"\$\{(\w+)\}", v) if not os.environ.get(n)})
+
+
 def _env(s):
     return re.sub(r"\$\{(\w+)\}", lambda m: os.environ.get(m.group(1), ""), s)
 
@@ -188,6 +193,10 @@ class HttpTarget(Target):
         self._last_post = None
         self._checked = not cfg.get("preflight", True)
         self._check_owner()
+        unset = _unset_vars(cfg.get("headers", {}))
+        if unset:
+            raise SystemExit(f"http target {self.info.key}: its headers use ${{{'}, ${'.join(unset)}}}, which "
+                             f"{'is' if len(unset) == 1 else 'are'} not set in the environment")
 
     @classmethod
     def from_file(cls, path):
