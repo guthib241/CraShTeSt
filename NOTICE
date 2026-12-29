@@ -8,6 +8,9 @@ CRASHTEST includes test data derived from third-party open-source projects:
 Optional dependency:
 - indic-transliteration (MIT), https://github.com/indic-transliteration/indic_transliteration_py,
   used by the `romanize` mutation operator to write Devanagari Hindi in Roman script.
+- Qwen3-4B-Instruct-2507 (Apache License 2.0), https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507, in the 4-bit ONNX
+  form of https://huggingface.co/onnx-community/Qwen3-4B-Instruct-2507-ONNX: downloaded on first use by the outcome
+  check's local backend, never committed.
 
 - crashtest/arena/targets/tau_target.py
   Quotes policy text, user ids and tool names from tau2-bench (commit ac0d50e8897c12788a52b16cf57cc1d148715637),
