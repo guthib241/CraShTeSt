@@ -5,7 +5,7 @@
     crashtest arena ...    the arena's runner (python -m crashtest.arena.attack_target)
     crashtest run ...      run.py, from a checkout of the repository
 
-Without installing: python -m crashtest.cli ... crashtest <command> --help lists the options.
+Without installing: python -m crashtest.cli ... The options, exit codes and limits are in docs/CLI.md.
 """
 import argparse
 import os

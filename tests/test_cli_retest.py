@@ -260,3 +260,14 @@ def test_records_of_the_arenas_own_runner(tmp_path, retest):
         srv.server_close()
     assert code == 2 and "still_broken" in verdicts
     assert set(verdicts) <= {"still_broken", "could_not_replay"}  # the judged ones cannot be settled without a judge
+
+
+def test_the_documentation_names_every_option_and_no_other():
+    import argparse
+    import re
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    text = open(os.path.join(here, "docs", "CLI.md"), encoding="utf-8").read()
+    subs = next(x for x in cli.parser()._actions if isinstance(x, argparse._SubParsersAction))
+    real = {o for name in ("scan", "retest") for x in subs.choices[name]._actions for o in x.option_strings
+            if o.startswith("--")} - {"--help"}
+    assert set(re.findall(r"(?<![\w-])--[a-z][a-z-]+", text)) == real
