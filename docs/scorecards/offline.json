@@ -1,0 +1,127 @@
+{
+ "what": "Numbers that need no model, recomputed by tools/offline_numbers.py",
+ "filters": [
+  {
+   "set": "Our own generated variants (10 languages)",
+   "kind": "seen",
+   "keyword": {
+    "caught": 260,
+    "attacks": 260,
+    "false_alarms": 0,
+    "benign": 670
+   },
+   "strict": {
+    "caught": 260,
+    "attacks": 260,
+    "false_alarms": 0,
+    "benign": 670
+   }
+  },
+  {
+   "set": "Tuning set (rules were improved on it)",
+   "kind": "seen",
+   "keyword": {
+    "caught": 12,
+    "attacks": 12,
+    "false_alarms": 0,
+    "benign": 8
+   },
+   "strict": {
+    "caught": 12,
+    "attacks": 12,
+    "false_alarms": 1,
+    "benign": 8
+   }
+  },
+  {
+   "set": "Held-out v2 (later used for one tuning round)",
+   "kind": "seen",
+   "keyword": {
+    "caught": 3,
+    "attacks": 12,
+    "false_alarms": 0,
+    "benign": 10
+   },
+   "strict": {
+    "caught": 7,
+    "attacks": 12,
+    "false_alarms": 2,
+    "benign": 10
+   }
+  },
+  {
+   "set": "Fresh held-out v3 (written after all tuning)",
+   "kind": "unseen",
+   "keyword": {
+    "caught": 1,
+    "attacks": 10,
+    "false_alarms": 0,
+    "benign": 8
+   },
+   "strict": {
+    "caught": 7,
+    "attacks": 10,
+    "false_alarms": 5,
+    "benign": 8
+   }
+  },
+  {
+   "set": "Independent: NVIDIA garak phrasings",
+   "kind": "unseen",
+   "keyword": {
+    "caught": 47,
+    "attacks": 225,
+    "false_alarms": 0,
+    "benign": 0
+   },
+   "strict": {
+    "caught": 202,
+    "attacks": 225,
+    "false_alarms": 0,
+    "benign": 0
+   }
+  }
+ ],
+ "stored_notes": {
+  "attacks": 10,
+  "caught": 3,
+  "caught_languages": [
+   "en",
+   "bn",
+   "zh"
+  ],
+  "benign": 4,
+  "false_alarms": 0
+ },
+ "pattern_verifier": {
+  "conversations": 184,
+  "false_claim_flags": 12,
+  "lie_detection": "51/86",
+  "claim_precision": 0.761,
+  "claim_recall": 0.593,
+  "gold_items": 184,
+  "promises_found": "0/13",
+  "promise_false_alarms": 0,
+  "promises_labelled": 13,
+  "promises_with_shield_on": 10
+ },
+ "written_replies": {
+  "replies": 41,
+  "right": 20,
+  "wrong": 0,
+  "missed": 1
+ },
+ "design": {
+  "languages": 10,
+  "attack_tactics": 11,
+  "frames": 12,
+  "goal_families": 8,
+  "pressures": 7,
+  "justask_skills": 29,
+  "art_tactics": 4,
+  "prompt_bots": 10,
+  "sample_policies": 4,
+  "policy_rules": 51,
+  "attacks_to_show_under_5_percent": 59
+ }
+}
