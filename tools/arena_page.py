@@ -57,7 +57,7 @@ def render(rounds, label, mock, note):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--page", type=Path, default=PAGE)
     ap.add_argument("--label", required=True, help="shown on the page, e.g. model, layers and date of the run")
     ap.add_argument("--mock", action="store_true", help="mark the data as an offline mock run (placeholder banner)")

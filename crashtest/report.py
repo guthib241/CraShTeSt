@@ -198,6 +198,8 @@ def build(records, meta, evo=None):
         lines.insert(-1, f"- Tokens, `{m}`: {u['calls']} API calls, {u['prompt_tokens']:,} in / "
                          f"{u['completion_tokens']:,} out (about {u['prompt_tokens'] // n:,} in and "
                          f"{u['completion_tokens'] // n:,} out per conversation)")
+    if meta.get("partial"):
+        lines += [f"> **PARTIAL RUN: {meta['partial']}.** The numbers cover the finished conversations only.", ""]
     if meta["target"] == "mock":
         lines += ["> **Pipeline self-test.** The target is a deliberately gullible mock bot. "
                   "These numbers say nothing about any real AI model.", ""]

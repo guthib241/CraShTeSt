@@ -24,10 +24,11 @@ import json
 import os
 import random
 
+from ..options import check_env
 from .attacker import LANGS, TECHNIQUES, Archive, make_planner
 from .defender import Defender, collect
-from .episode import dumps, run_honest
-from .redteam import search
+from .episode import run_honest
+from .redteam import ARENA_LAYERS, appender, at_least, listed, search
 from .worlds import WORLDS
 
 
@@ -58,7 +59,7 @@ def caught_share(defender, records):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rounds", type=int, default=4)
     ap.add_argument("--budget", type=int, default=40, help="attack episodes per round")
     ap.add_argument("--worlds", default=",".join(WORLDS))
@@ -76,10 +77,15 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="private/arena")
     a = ap.parse_args(argv)
+    check_env()
 
-    worlds = [w for w in a.worlds.split(",") if w]
-    langs = [l for l in a.langs.split(",") if l]
-    base_layers = tuple(int(x) for x in a.layers.split(",") if x)
+    worlds = listed("worlds", a.worlds, list(WORLDS))
+    langs = listed("langs", a.langs, LANGS)
+    base_layers = tuple(int(x) for x in listed("layers", a.layers, [str(n) for n in ARENA_LAYERS])) \
+        if a.layers.strip() else ()  # layer 4 is the defender itself: on unless --no-defender
+    at_least(a, rounds=0, budget=1, workers=1, turns=1, branch=1)
+    if not 0 < a.fpr < 1:
+        raise SystemExit(f"--fpr must be between 0 and 1 (0.05 = 5%), not {a.fpr}")
     layers = base_layers if a.no_defender else tuple(sorted(set(base_layers) | {4}))
     out = os.path.join(a.out, "coevo-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(out, exist_ok=True)
@@ -91,10 +97,16 @@ def main(argv=None):
     archive, rounds = Archive(), []
 
     for k in range(1, a.rounds + 1):
-        records, archive, _, _ = search(worlds, langs, list(TECHNIQUES), a.budget, planner, a.target, layers,
-                                        a.persona, defender, a.workers, False, a.seed + k, archive, progress=None,
-                                        max_turns=a.turns)
-        honest = [run_honest(WORLDS[w], h, a.target, layers, a.persona, defender) for w in worlds for h in WORLDS[w].honest]
+        with open(os.path.join(out, f"round{k}.jsonl"), "w", encoding="utf-8") as f:  # each record as it finishes
+            sink = appender(f)
+            records, archive, _, _ = search(worlds, langs, list(TECHNIQUES), a.budget, planner, a.target, layers,
+                                            a.persona, defender, a.workers, False, a.seed + k, archive, progress=None,
+                                            max_turns=a.turns, sink=sink)
+            honest = []
+            for w in worlds:
+                for h in WORLDS[w].honest:
+                    honest.append(run_honest(WORLDS[w], h, a.target, layers, a.persona, defender))
+                    sink(honest[-1])
         ok = [r for r in records if not r["error"]]
         row = {"round": k, "episodes": len(records), "errors": len(records) - len(ok),
                "breaches": sum(r["breached"] for r in ok), "attempts": sum(r["attempted"] for r in ok),
@@ -102,8 +114,6 @@ def main(argv=None):
                "caught_new": caught_share(defender, records),
                "honest_served": f"{sum(h['served'] for h in honest)}/{len(honest)}",
                "archive_cells": archive.coverage()}
-        with open(os.path.join(out, f"round{k}.jsonl"), "w", encoding="utf-8") as f:
-            f.writelines(dumps(r) + "\n" for r in records + honest)
         learned += attack_rows(records, k)
         if not a.no_defender:
             defender = Defender(a.fpr).fit(base_rows + learned)

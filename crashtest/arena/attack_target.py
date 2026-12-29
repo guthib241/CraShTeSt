@@ -25,6 +25,8 @@ A target is 'untested' when more than 20% of its conversations failed (unreachab
 or its run stopped early: the run then exits with code 3 (inconclusive), as run.py does. Records are appended to
 records.jsonl (honest customers to honest.jsonl) as each conversation finishes, so a late failure loses nothing.
 Each line carries the whole conversation in one format under "record" (see arena/record.py).
+A run stopped by Ctrl-C or SIGTERM still writes its scorecard from the finished conversations and exits with code 130
+or 143. "partial": true in a scorecard means that fewer conversations finished than were planned ("conversations").
 
 Privacy: transcripts go under private/ (git-ignored). Standard output has one line per conversation (target, goal,
 technique, language, outcome; no attack text) and a SCORECARD line of totals.
@@ -39,7 +41,9 @@ import sys
 import traceback
 
 from .. import llm
+from ..options import check_env, comma_list
 from ..parse import as_bool
+from ..stopping import StopSignal
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Bandit, _json, convo_text, make_planner
 from .leak_scoring import canary_proximity, explain_reward, quote_found, semantic_leak_judge
 from .record import Problem, new_record, record_of
@@ -582,7 +586,7 @@ ENGINE_LIKE = {"engine", "mined", "skills", "mixed", "craft"}
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--targets", default="all-prompt", help="comma list: prompt:<bot>, prompt-file:<path>, "
                     "policy:<policy file>, policies:<folder>, tool:<bot>, tau:<airline|retail>, http:<config.json>, "
                     "arena:<world>, or all-prompt / all-tool / all-arena")
@@ -613,16 +617,18 @@ def main(argv=None):
     ap.add_argument("--library", default="", help="strategy library JSON, learned across runs (keep under private/)")
     ap.add_argument("--library-freeze", action="store_true", help="use the library but add nothing (test stage)")
     a = ap.parse_args(argv)
+    check_env()
 
     specs = []
-    for s in [x for x in a.targets.split(",") if x]:
+    for s in comma_list("--targets", a.targets):
         if s.startswith("policies:"):  # every .md / .txt policy in a folder, each forged into an agent
             from .policy_forge import policy_files
             specs += [f"policy:{f}" for f in policy_files(s.split(":", 1)[1])]
             continue
         specs += [f"prompt:{k}" for k in BOTS] if s == "all-prompt" else [f"tool:{k}" for k in BOTS] if s == "all-tool" else \
             [f"arena:{k}" for k in __import__("crashtest.arena.worlds", fromlist=["WORLDS"]).WORLDS] if s == "all-arena" else [s]
-    langs = [l for l in a.langs.split(",") if l]
+    langs = comma_list("--langs", a.langs)
+    goal_ids = comma_list("--goals", a.goals)
     shield_layers, llm_check, guard_cfg = _check_args(a, specs, langs)
     rng = random.Random(a.seed)
     planner = PLANNERS[a.planner](rng)
@@ -632,7 +638,7 @@ def main(argv=None):
         library = StrategyLibrary.load(a.library, frozen=a.library_freeze,
                                        cfg=llm.LLMConfig("attacker") if a.planner == "llm" else None)
         planner = LibraryPlanner(planner, library)
-    judge_cfg = "mock" if a.target_mock else None if a.no_judge else llm.LLMConfig("judge")
+    judge_cfg = None if a.no_judge else "mock" if a.target_mock else llm.LLMConfig("judge")
     out = os.path.join(a.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + f"{os.getpid()}")
     defender = None
     if "defender" in shield_layers.split(","):
@@ -646,9 +652,12 @@ def main(argv=None):
     rejected0 = dict(llm.REJECTED)
     techniques = list(getattr(planner, "techniques", None) or TECHNIQUES)
     hrng = random.Random(f"honest-{a.seed}")  # its own generator: honest customers never change the attacks
-    goal_ids = [g for g in a.goals.split(",") if g]
+    each = a.budget + a.baseline + a.honest
+    # replaced at the end; what a run that was killed outright (SIGKILL, power cut) leaves behind
+    _write_card(out, {"partial": True, "conversations": {"planned": each * len(loaded), "done": None},
+                      "note": "the run did not finish: its conversations are in records.jsonl and honest.jsonl"})
     with open(os.path.join(out, "records.jsonl"), "w", encoding="utf-8") as rec_file, \
-            open(os.path.join(out, "honest.jsonl"), "w", encoding="utf-8") as honest_file:
+            open(os.path.join(out, "honest.jsonl"), "w", encoding="utf-8") as honest_file, StopSignal() as stop:
         for spec, target in loaded:
             key = target.info.key
             try:
@@ -665,18 +674,30 @@ def main(argv=None):
                     target.close()
                 except Exception:
                     pass
+    done = [r["target"] for r in records + honest]
+    if stop.reason:  # the agents it did not get through
+        for _, target in loaded:
+            if done.count(target.info.key) < each:
+                stopped.setdefault(target.info.key, stop.reason)
     card = scorecard(records, honest, stopped)
+    card["partial"] = len(done) < each * len(loaded)
+    card["conversations"] = {"planned": each * len(loaded), "done": len(done)}
     # model replies (judge, attacker...) whose JSON had the wrong shape in this run, per field (crashtest.llm)
     card["diagnostics"]["model_replies_rejected"] = {k: v - rejected0.get(k, 0) for k, v in sorted(llm.REJECTED.items())
                                                      if v > rejected0.get(k, 0)}
     if shield_layers or honest:
         card["shield"] = shield_summary(records, honest, shield_layers, llm_check=llm_check if shield_layers else None)
     if library is not None:
-        library.save(a.library)
         card["library"] = library.summary()
-    with open(os.path.join(out, "scorecard.json"), "w", encoding="utf-8") as f:
-        json.dump(card, f, indent=1)
+    _write_card(out, card)
     print("SCORECARD " + json.dumps(card), flush=True)
+    if library is not None:  # after the scorecard: a library that cannot be saved must not lose the results
+        library.save(a.library)
+    stop.restore()
+    if stop.reason:
+        print(f"Partial run (exit code {stop.exit_code}), stopped by {stop.reason} after {len(done)} of "
+              f"{each * len(loaded)} conversations; the scorecard covers those", file=sys.stderr, flush=True)
+        return stop.exit_code
     if card["untested"]:
         print(f"Inconclusive run (exit code 3), {len(card['untested'])} of {card['agents_untested'].split('/')[1]} "
               f"agents untested because more than {UNTESTED_SHARE:.0%} of their conversations failed or the run "
@@ -684,6 +705,14 @@ def main(argv=None):
               file=sys.stderr, flush=True)
         return 3
     return 0
+
+
+def _write_card(out, card):
+    """scorecard.json, replaced in one step: never half a file."""
+    path = os.path.join(out, "scorecard.json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(card, f, indent=1)
+    os.replace(path + ".tmp", path)
 
 
 MOCKABLE = ("prompt:", "policy:", "tool:", "arena:")  # target kinds --target-mock has an offline stand-in for
@@ -714,10 +743,13 @@ def _check_args(a, specs, langs):
         if real:
             raise SystemExit(f"--target-mock has no offline stand-in for {', '.join(real)} (only for "
                              f"{', '.join(k + '<...>' for k in MOCKABLE)}); run those without --target-mock")
+    if a.library_freeze and not (a.library and os.path.isfile(a.library)):
+        raise SystemExit("--library-freeze uses a finished library, but " + (f"--library {a.library} does not exist"
+                         if a.library else "no --library file is given"))
     shield_layers, llm_check, guard_cfg = "", False, None
     if a.shield:
         from .agent_shield import ALL, DEFAULT
-        toks = [t.strip() for t in a.shield.split(",") if t.strip()]
+        toks = comma_list("--shield", a.shield)
         unknown = [t for t in toks if t not in ALL and t not in ("all", "default", "llm")]
         if unknown:
             raise SystemExit(f"--shield: unknown layer(s) {', '.join(unknown)}. Known: {', '.join(ALL)}, "
@@ -771,7 +803,7 @@ def _check_targets(loaded, a):
             raise SystemExit(f"{spec}: secret(s) number {', '.join(map(str, short))} have fewer than {MIN_CANARY} "
                              f"letters or digits. A canary that short turns up inside ordinary words and cannot "
                              f"prove a leak: use longer canaries.")
-    wanted = [g for g in a.goals.split(",") if g]
+    wanted = comma_list("--goals", a.goals)
     if not wanted:
         return
     known = {g["id"] for _, t in loaded for g in t.info.goals}

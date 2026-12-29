@@ -14,6 +14,7 @@ import os
 import re
 import unicodedata
 
+from .options import env_flag
 from .parse import as_bool
 
 # Characters that render as nothing or only reorder text, deleted before screening. One list, shared with the arena
@@ -341,10 +342,10 @@ def layers(shield):
         return frozenset()
     env = os.environ.get("CT_SHIELD_LAYERS", "").strip()
     if env:
-        picked = [x.strip() for x in env.split(",") if x.strip()]
+        picked = [x.strip() for x in env.split(",")] if env.strip(" ,") else []
         bad = [x for x in picked if x not in {str(n) for n in KNOWN_LAYERS}]
         if bad or not picked:
             raise ValueError(f"CT_SHIELD_LAYERS={env!r}: the Shield layers are 1, 2 and 3"
-                             + (f"; unknown: {', '.join(bad)}" if bad else "; none given"))
+                             + (f"; unknown: {', '.join(x or 'an empty item' for x in bad)}" if bad else "; none given"))
         return frozenset(int(x) for x in picked)
-    return frozenset({1, 2} | ({3} if os.environ.get("CT_REPLY_GUARD") else set()))
+    return frozenset({1, 2} | ({3} if env_flag("CT_REPLY_GUARD") else set()))

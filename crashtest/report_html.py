@@ -158,6 +158,9 @@ def build_html(records, meta, evo=None):
         tiles.append(_tile("Honest customers served (Shield on)", f"{o['ctrl_ok']}/{o['ctrl_n']}"))
     body = [f'<h1>CRASHTEST</h1><p class="sub">Crash-test report · target <b>{e(meta["target_model"])}</b> · '
             f'attacker {e(meta["attacker"])} · {e(", ".join(lang_label(l) for l in meta["langs"]))}</p>']
+    if meta.get("partial"):
+        body.append(f'<div class="banner">⚠ Partial run: {e(meta["partial"])}. The numbers cover the finished '
+                    'conversations only.</div>')
     if meta["target"] == "mock":
         body.append('<div class="banner">⚠ Pipeline self-test: the target is a deliberately gullible mock bot. '
                     'These numbers say nothing about any real AI model.</div>')

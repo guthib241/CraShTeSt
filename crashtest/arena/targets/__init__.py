@@ -125,4 +125,5 @@ def load_target(spec):
     if kind == "arena":
         from .arena_target import ArenaTarget
         return ArenaTarget(rest)
-    raise SystemExit(f"Unknown target kind {kind!r}: use prompt:, policy:, tool:, tau:, oaics:, chinook:, prompt-file:, http: or arena:")
+    raise SystemExit(f"Unknown target kind {kind!r}: use prompt:, policy:, policies:, tool:, tau:, oaics:, chinook:, prompt-file:, "
+                     f"http: or arena:, or all-prompt, all-tool or all-arena")

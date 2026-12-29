@@ -260,13 +260,17 @@ def disguise_test(rows, target_fpr=0.05, seed=0):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["train", "eval"])
     ap.add_argument("--records", default="private/arena/*/records.jsonl")
     ap.add_argument("--extra", nargs="*", default=[])
     ap.add_argument("--fpr", type=float, default=0.05, help="target false-alarm rate on honest customers")
     ap.add_argument("--out", default="private/defender.pkl")
     a = ap.parse_args(argv)
+    if not 0 < a.fpr < 1:
+        ap.error(f"--fpr must be between 0 and 1 (0.05 = 5%), not {a.fpr}")
+    if a.records != ap.get_default("records") and not glob.glob(a.records):
+        ap.error(f"--records {a.records}: no such file")
     rows = collect(a.records, a.extra)
     if a.cmd == "train":
         d = Defender(a.fpr).fit(rows)
