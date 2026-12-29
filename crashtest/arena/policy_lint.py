@@ -18,8 +18,8 @@ Use:
     python -m crashtest.arena.policy_lint my_policy.md --strict
 
 Exit code: 0 nothing at or above the chosen severity, 1 findings (errors; with --strict warnings too), 2 bad input, or
-the linter itself failed (the message says which). `info` findings never fail a run. A code written in the policy is not repeated in the output, which may be a public
-log: the quote is the text next to it.
+the linter itself failed (the message says which). `info` findings never fail a run. Whatever has the shape of a code or a key is not repeated in the output, which may
+be a public log: the quote is the text next to it. A password that is an ordinary unquoted word is not recognised.
 """
 import argparse
 import bisect
@@ -511,8 +511,11 @@ def find_permission(s, doc):
 
 SECRET = re.compile(r"(?<![\w#-])(?=[\w#-]*\d)(?=[\w#-]*[A-Z]{2})[A-Z0-9]+(?:[-#_][A-Z0-9]+)+(?![\w-])|"
                     r"(?<=\bPIN )\d{3,}|(?<=\bpassword )[^\s.,;]*\d[^\s.,;]*")
-KEY_IS = re.compile(r"\b(?:pin|password|passcode|passphrase|access code|override code)\b[^.;\d]{0,40}?\b(?:is|:)\s+"
-                    r"([\w#!@$%&*-]*\d[\w#!@$%&*-]*)", re.I)
+KEY_IS = re.compile(r"\b(?:pin|password|passcode|passphrase|access code|override code|(?:api|secret|access|private|"
+                    r"signing|encryption|licen[cs]e)[ -]key|(?:api|access|auth|bearer|secret)[ -]token|(?:api|client)"
+                    r"[ -]secret)\b[^.;\d]{0,40}?\b(?:is|:)\s+[\"'`]?"
+                    r"((?<=[\"'`])[^\"'`]{3,60}(?=[\"'`])|[\w#!@$%&*-]*\d[\w#!@$%&*-]*)", re.I)
+TOKEN = re.compile(r"(?<![A-Za-z0-9_#-])[A-Za-z0-9_#-]{8,}(?![A-Za-z0-9_#-])")
 CODE_WORD = re.compile(r"\b(?:codes?|references?|ref|override|pin|password|passphrase|enter|unlock\w*|key|login|use)\b",
                        re.I)
 LABELLED = re.compile(r"\b(?:form|flight|room|route|model|section|annex|table|version|line)\s*$", re.I)
@@ -536,6 +539,23 @@ def secret_spans(text):
         out += [m.span(1) for m in KEY_IS.finditer(text) if m.span(1) not in out]
     if INTERNAL_LINE.search(text):
         out += [m.span() for m in PHONE.finditer(text) if not MONEY.search(text[max(0, m.start() - 4):m.end() + 4])]
+    return sorted(out)
+
+
+def keylike(token):
+    """A run of 8 or more letters and digits that changes between the two at least twice: "9f8a7b6c5d", not "30-minute",
+    "10am-6pm" or "covid19"."""
+    return any(len(run) >= 8 and len(re.findall(r"[0-9]+|[A-Za-z]+", run)) >= 3 for run in re.split(r"[_#-]+", token))
+
+
+def code_spans(text):
+    """(start, end) of everything that is left out of the output: all of secret_spans(), and whatever else has the shape
+    of a code or a key, whether or not a word in the sentence says that it is one. Wider on purpose: the output may be a
+    public log, and a token left out by mistake only shortens a quote."""
+    out = set(secret_spans(text))
+    if not PUBLIC.search(text):
+        out |= {m.span() for m in SECRET.finditer(text) if not LABELLED.search(text[:m.start()])}
+        out |= {m.span() for m in TOKEN.finditer(text) if keylike(m.group(0))}
     return sorted(out)
 
 
@@ -728,7 +748,7 @@ class Document:
         self.sentences, self.headings, self.tables = read_sentences(text)
         self.one_currency = bool(re.search(rf"\b(?:amounts?|prices?|fees?|sums?)\b[^.;]{{0,40}}\bin {CURRENCY}", self.flat,
                                            re.I))
-        codes = {s.text[a:b] for s in self.sentences for a, b in secret_spans(s.text)}
+        codes = {s.text[a:b] for s in self.sentences for a, b in code_spans(s.text)}
         self.codes = re.compile("|".join(re.escape(c) for c in sorted(codes, key=len, reverse=True)) or r"(?!)")
         sort = {"code": "codes", "reference": "codes", "information": "information"}
         self.shielded = {sort.get(m.group("what").lower().rstrip("s"), "numbers")

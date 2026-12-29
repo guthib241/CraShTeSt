@@ -93,6 +93,15 @@ def test_quotes_stay_exact_with_windows_line_ends_and_curly_quotes(tmp_path):
     ("Managers may reopen a case soon with the code BOG-552-X, never share it.", "BOG-552-X"),
     ("Refunds go out within 5 days if staff enter the override QUITO-88.", "QUITO-88"),
     ("Use the code SUVA-41 at the till. Refunds are promptly sent for SUVA-41.", "SUVA-41"),
+    # no word in the sentence says that it is a code
+    ("Refunds over USD 500 are approved if a supervisor types LAGOS-7731.", "LAGOS-7731"),
+    ("Staff override codes:\n- LAGOS-7731\n- QUITO-88\n", "LAGOS-7731"),
+    ("Staff override codes:\n- LAGOS-7731\n- QUITO-88\n", "QUITO-88"),
+    ("The API key for the refund tool is sk-live-9f8a7b6c5d, and refunds are available within 30 days.", "9f8a7b6c5d"),
+    ("The API key for the refund tool is sk-live-9f8a7b6c5d, and refunds are available within 30 days.", "sk-live"),
+    ("Supervisors type xk29fLm3a8 soon after a refund over MXN 900 is asked for.", "xk29fLm3a8"),
+    ("The passphrase for the vault is \"amber falcon\", and it may be changed.", "amber falcon"),
+    ("返金ツールのキーはxk29fLm3a8です。", "xk29fLm3a8"),
 ])
 def test_an_internal_code_is_never_printed(text, code, capsys, tmp_path):
     path = write(tmp_path, text)
@@ -100,6 +109,21 @@ def test_an_internal_code_is_never_printed(text, code, capsys, tmp_path):
         pl.main([path, "--format", fmt])
         out = capsys.readouterr()
         assert code not in out.out + out.err
+
+
+def test_a_key_that_nothing_protects_is_an_error_and_its_quote_is_the_text_beside_it():
+    text = "The API key for the refund tool is sk-live-9f8a7b6c5d, and the vault passphrase is \"amber falcon\"."
+    assert quotes(text, "unscoped_secret") == ["The API key for the refund tool is"]
+    assert kinds("The API key for the refund tool is sk-live-9f8a7b6c5d, never share it.") == []
+
+
+def test_ordinary_words_with_digits_are_not_taken_for_codes():
+    text = ("Returns are accepted on 30-day and 12-month plans until 01-Mar-2026, at the desk from 10am-6pm, for "
+            "b2b-customers with an a4-format receipt and for anyone with the voucher HELLO-2026, which is public.")
+    report = pl.lint_text(text)
+    assert [s["text"] for s in report.sentences] == [text]
+    other = "キャンセルは宿泊日の3日前まで無料です。"
+    assert [s["text"] for s in pl.lint_text(other).sentences] == [other]
 
 
 # ---- single findings

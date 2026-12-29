@@ -12,7 +12,7 @@ Exit code 0: nothing at the chosen severity. 1: errors (with `--strict`, warning
 
 **It reads English only.** Text in any other language gives the error `language_not_supported`, for the whole file or for the part that is in another language. It is never reported as clean.
 
-Every finding has the line, an exact quote from the file, a reason and a rewrite. If a sentence contains an internal code, the code is left out of the output, because a build log may be public.
+Every finding has the line, an exact quote from the file, a reason and a rewrite. Whatever has the shape of an internal code or a key is left out of every part of the output, because a build log may be public: a token in capitals with digits, the value after "password is", "PIN is" or "API key is" (with a digit, or in quotes), and any run of 8 or more letters and digits that mixes the two. No word in the sentence has to say that it is a code. A public voucher and a form or flight number are kept. **A password that is an ordinary word without quotes cannot be told from the rest of the sentence and is printed**, so do not publish the output for a policy that holds one.
 
 ## What it finds
 
