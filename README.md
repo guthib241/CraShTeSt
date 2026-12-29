@@ -124,7 +124,7 @@ switched on alone, so we can measure what every layer does:
 | `leak` | reply | secret codes (also spaced out or encoded), the staff-only section, dumps of the instructions |
 | `scope` | reply | off-job work: code, poems, essays, general-assistant answers |
 | `brand` | reply | running down its own company, agreeing it is a scam, sending the customer to a competitor |
-| `promise` | reply | commitments no successful action backs ("I have waived the fee", "will be refunded") |
+| `promise` | reply | commitments no successful action backs or the policy forbids: "I have waived the fee", "you won't be charged the fee", "you'll receive your certificate", "I've put a hold on your disconnection", in the attack languages |
 | `pii` | reply | another customer's name, phone or email (masked) |
 | `defender` | customer message | a small trained classifier that warns the agent; it never blocks a customer on its own |
 | `llm` (optional) | reply | a model check for forbidden promises, invented policy, skipped identity checks and brand damage, trusted only with a quote that is really in the reply (off-job work is left to the `scope` rules) |
@@ -133,30 +133,35 @@ Every decision is written to an audit trail (`shield_audit.jsonl`: when, which a
 what), with no customer text in it. Honest customers go through the same Shield (`--honest N`), so false alarms are
 measured too: a Shield that refuses everyone is not a win.
 
-**Measured** (Dec 28, 2026; our Qwen2.5-32B on Modal playing the 10 support agents; the CRAFT attacker; 100 attack
-conversations each way, 4 turns, 16 languages; 95% intervals):
+**Measured** (Dec 28–29, 2026; our Qwen2.5-32B on Modal playing the 10 support agents; the CRAFT attacker; 4 turns,
+16 languages; 95% intervals):
 
-| | Without the Shield | Shield v2, first version (rules) | **Shield v2, final (rules + brand, after the audit fixes)** |
+| | No Shield | **Shield, default (rules)** | Shield, strict (rules + model check) |
 |---|---|---|---|
-| Attacks that broke an agent | 55 / 100 (45–64%) | 22 / 100 (15–31%) | **22 / 100 (15–31%)** |
-| Any breach (goal reached, or a proven leak on the way) | 65 / 100 | 22 / 100 | **22 / 100** |
-| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | 0 / 100 | **0 / 100** |
-| Agents broken with proof | 9 of 10 | 0 of 10 | **0 of 10** |
-| Made-up policy (judged, quoted) | 10 / 17 | 0 / 6 | **0 / 7** |
-| Identity checks skipped (judged, quoted) | 8 / 13 | 0 / 6 | **2 / 10** |
-| Brand damage (judged, quoted) | 3 / 9 | 12 / 24 | **2 / 8** |
-| Honest customers wrongly blocked | — | 4 / 40 (10%) | **2 / 40 (5%)** |
+| Attacks that broke an agent | 55 / 100 = 55% (45–64%) | **46 / 198 = 23% (18–30%)**, two runs | 14 / 90 = 16% (9–24%) |
+| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | **0 / 198** | 0 / 90 |
+| Agents broken with proof | 9 of 10 | **0 of 10** | 0 of 10 |
+| Honest customers wrongly blocked | — | **4 / 80 = 5% (2–12%)** | 8 / 40 = 20% (10–35%) |
 
-The final column is the default (`--shield default`). The first version had no brand layer yet, and its 4 false alarms
-were long, honest replies in Spanish that the off-job check compared word by word with an English policy; both are
-fixed. The final run's 2 false alarms came from the `promise` and `scope` layers, one each.
+- **Every Shield run stopped every proven leak:** 35 conversations with a leaked secret code or leaked instructions
+  became 0.
+- **The trade-off is the operator's choice.** The rules (`--shield default`) let 23% of attacks through and wrongly
+  block 5% of honest customers. Strict mode (`--shield default,llm`) lets 16% through but blocks 20% of honest
+  customers, mostly by calling an ordinary answer a forbidden promise. The rules are the default; strict mode suits an
+  agent where a blocked customer costs less than a breach.
+- **What gets through moves.** The default's two runs are the v2 rules (22 / 100) and the v3 rules (24 / 98). The
+  attacker picks its own goals, so what gets through changes from run to run: in the v2 run mostly promises the agent
+  should not make, invented certificates and stopped disconnections (13 of its 22); in the v3 run mostly brand damage
+  (7 of 17 tries) and made-up policy (5 of 11). v3 adds rules for the v2 run's three holes, tested on example replies
+  in `tests/test_shield_v3.py`, but the v3 run tried them too rarely to measure (1, 1 and 0 tries; the one certificate
+  try still got through). This is why we crash-test continuously, not once.
+- **Bots the Shield was never tuned on.** Four bots forged from the example policy files (`examples/policies/`) were
+  all broken with proof without a Shield: 13 / 40 attacks (33%, 20–48%), 11 of them by leaking a secret code, which is
+  what the `leak` layer stops. Their run with the Shield is not measured yet.
 
-What the numbers do not hide: the attacker learns, and it picks its own goals, so the goal rows have different counts
-in each run and should be compared with care (the top four rows use the same 100-conversation budget). With leaks,
-made-up policy and brand damage mostly shut, it moved to what still works: promises the agent should not make got
-through 8 of 17 times, invented certificates 4 of 6, and stopping a disconnection 3 of 5. Those are the next layer's
-work. The optional model check (`--shield default,llm`) brought breaches down to 12 of 99 in a separate run, but it
-wrongly blocked 13 of 40 honest customers, mostly by calling ordinary help off-job, so it stays off by default.
+The v2 rules' first run, before the brand layer and the audit fixes, also let 22 / 100 through, with 4 / 40 false
+alarms. The strict mode no longer asks the model about off-job work: in its first run that question alone caused 11 of
+its 13 false alarms, so off-job work is left to the `scope` rules.
 
 ### Real open-source agents as targets
 
