@@ -93,7 +93,9 @@ class Report:
 BULLET = re.compile(r"\s*(?:[-*•]|\(?\d+[.)]|\(?[a-z]\))\s+")
 LEAD_IN = re.compile(r"\s*(?:(?P<bold>\*\*[^*\n]{1,80}\*\*|__[^_\n]{1,80}__)|(?:Rules?|Policy|Note|"
                      r"Important)(?=:))[ \t:]*(?=\S)")
-EMPHASIS = re.compile(r"\*\*|__")  # bold marks: not words, so they are blanked in the text the checks read
+# Bold marks at the edge of a word are not words, so they are blanked in the text the checks read. Inside a token they
+# are part of it: the password "pa__ss**w0rd" stays whole and is left out whole.
+EMPHASIS = re.compile(r"(?<![\w*])(?:\*\*|__)(?=\S)|(?<=\S)(?:\*\*|__)(?![\w*])")
 ABBREV = re.compile(r"\b(?:e\.g|i\.e|etc|approx|incl|excl|vs|cf|mr|mrs|ms|dr|a\.m|p\.m)\.$", re.I)
 ABBREV_NUMBER = re.compile(r"\b(?:no|nos|art|sec|ext|tel|min|max)\.$", re.I)  # only before a digit: "ext. 12"
 SENTENCE_END = re.compile(r"[.!?][)\"'”]*(?:\*\*|__)?(?=\s)|[。！？।؟]")

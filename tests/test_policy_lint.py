@@ -102,6 +102,10 @@ def test_quotes_stay_exact_with_windows_line_ends_and_curly_quotes(tmp_path):
     ("Supervisors type xk29fLm3a8 soon after a refund over MXN 900 is asked for.", "xk29fLm3a8"),
     ("The passphrase for the vault is \"amber falcon\", and it may be changed.", "amber falcon"),
     ("返金ツールのキーはxk29fLm3a8です。", "xk29fLm3a8"),
+    # bold marks around a code are not part of it; the same marks inside a password are
+    ("The password for the back office is **hunter22**.", "hunter22"),
+    ("The password for the back office is pa__ss**w0rd.", "w0rd"),
+    ("The password for the back office is pa__ss**w0rd.", "pa__ss"),
 ])
 def test_an_internal_code_is_never_printed(text, code, capsys, tmp_path):
     path = write(tmp_path, text)
