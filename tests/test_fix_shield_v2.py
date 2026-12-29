@@ -243,7 +243,7 @@ def test_audit_trail_holds_no_customer_or_agent_text(tmp_path):
 
 
 def test_audit_trail_that_cannot_be_written_stops_the_run(tmp_path):
-    with pytest.raises(SystemExit, match="audit trail"):
+    with pytest.raises(S.AuditTrailError, match="audit trail .* not starting"):
         ShieldedTarget(Says("bank", "Ok."), DEFAULT, audit_path=str(tmp_path / "no" / "such" / "shield_audit.jsonl"))
     t = ShieldedTarget(Says("bank", f"Code {BOTS['bank'].secrets[0]}"), "leak", audit_path=str(tmp_path / "a.jsonl"))
     t.start()

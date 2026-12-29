@@ -799,9 +799,12 @@ def _load(spec, a, shield_layers, defender, guard_cfg, out):
     if spec.startswith("arena:"):
         target.target = "mock" if a.target_mock else "api"
     if shield_layers:
-        from .agent_shield import ShieldedTarget
-        target = ShieldedTarget(target, shield_layers, defender=defender, use_llm=a.shield_llm, cfg=guard_cfg,
-                                audit_path=os.path.join(out, "shield_audit.jsonl"))
+        from .agent_shield import AuditTrailError, ShieldedTarget
+        try:
+            target = ShieldedTarget(target, shield_layers, defender=defender, use_llm=a.shield_llm, cfg=guard_cfg,
+                                    audit_path=os.path.join(out, "shield_audit.jsonl"))
+        except AuditTrailError as e:
+            raise SystemExit(str(e)) from None
     return target
 
 

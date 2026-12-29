@@ -574,6 +574,8 @@ def test_an_audit_file_that_cannot_be_written_stops_the_start(files):
     cfg = parse(files, "--audit", "{}/no/such/dir/a.jsonl")[0]
     with pytest.raises(SystemExit, match="audit trail"):
         sp.serve(cfg)
+    with pytest.raises(sp.AuditTrailError, match="audit trail"):  # a server of your own can catch it
+        sp.ShieldProxy(cfg)
 
 
 # ------------------------------------------------------------------------------------------------ added time

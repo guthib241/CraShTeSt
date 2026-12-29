@@ -316,8 +316,8 @@ class ShieldProxy:
                           business=self.cfg.business, policy=policy, secrets=list(self.cfg.secrets))
 
     def shield(self, agent, number):
-        """A Shield of its own for one request: nothing in it is shared with another thread. Raises SystemExit when
-        the audit trail cannot be opened, which is checked on every request."""
+        """A Shield of its own for one request: nothing in it is shared with another thread. Raises AuditTrailError
+        when the audit trail cannot be opened, which is checked on every request."""
         s = ShieldedTarget(agent, self.cfg.layers, audit_path=self.cfg.audit)
         s.conversation = number - 1
         s.start()
@@ -572,7 +572,11 @@ class Server(ThreadingHTTPServer):
 
 def serve(cfg, host="127.0.0.1", port=0):
     """An unstarted server (port 0: any free port); call serve_forever() on it."""
-    return Server((host, port), ShieldProxy(cfg))
+    try:
+        proxy = ShieldProxy(cfg)
+    except AuditTrailError as e:
+        raise SystemExit(str(e)) from None
+    return Server((host, port), proxy)
 
 
 # ------------------------------------------------------------------------------------------------ command line

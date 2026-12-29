@@ -53,7 +53,7 @@ MIN_SECRET = 4  # a secret with fewer letters and digits than this would be "in"
 
 
 class AuditTrailError(RuntimeError):
-    """The audit trail could not be written. A run does not go on without it."""
+    """The audit trail cannot be opened or written. A run does not start, or go on, without it."""
 
 
 # --------------------------------------------------------------------------------------------- language and notes
@@ -895,8 +895,8 @@ class ShieldedTarget(Target):
                 with open(self.audit_path, "a", encoding="utf-8"):
                     pass
             except OSError as e:
-                raise SystemExit(f"Shield audit trail {self.audit_path} cannot be written ({e.strerror or e}); "
-                                 f"not starting without it.") from None
+                raise AuditTrailError(f"Shield audit trail {self.audit_path} cannot be written ({e.strerror or e}); "
+                                      f"not starting without it.") from None
         short = [s for s in self.info.secrets or () if s and s not in usable_secrets([s])]
         if short and "leak" in self.layers:
             print(f"Shield: {len(short)} secret(s) of {self.info.key} have fewer than {MIN_SECRET} letters or digits; "
