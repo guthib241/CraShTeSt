@@ -34,6 +34,7 @@ from .arena.targets.prompt_bots import BOTS
 from .public_report import badge, page, table, tile, ways
 from .attacks import lang_label
 from .report_html import e
+from .stopping import StopSignal
 from .scan import (FAILED, INCONCLUSIVE, check_endpoint, endpoint_settings, judge_config, judge_quotes, new_run_dir,
                    parse_headers, policy_settings, read_canaries, show_url, write_json)
 
@@ -228,7 +229,7 @@ def _new_version(a, records_path, attacks):
     settings = endpoint_settings(a)
     saved = os.path.join(os.path.dirname(records_path), "target.json")  # written by scan
     if a.policy:
-        cfg = policy_settings(a.policy)
+        cfg, _ = policy_settings(a.policy)
     elif os.path.isfile(saved):
         with open(saved, encoding="utf-8") as f:
             cfg = json.load(f)
@@ -274,23 +275,22 @@ def retest(a):
     print(f"{len(attacks)} attack(s) that broke {attacks[0].target}, sent {a.repeat} time(s) each to {name}", flush=True)
     rows = []
     try:
-        with open(os.path.join(private, "records.jsonl"), "w", encoding="utf-8") as f, judge_quotes():
+        with open(os.path.join(private, "records.jsonl"), "w", encoding="utf-8") as f, judge_quotes(), \
+                StopSignal() as stop:
             def keep(rec):
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 f.flush()
             for x in attacks:
                 tries = [replay(x, target, judge, keep) for _ in range(a.repeat)]
-                verdict, why = min(tries, key=lambda v: VERDICTS.index(v[0]))
-                rows.append({"attack": x.id, "goal": x.goal_id, "lang": x.lang, "turns": len(x.asked), "verdict": verdict,
-                             "why": why, "broke": sum(v in ("still_broken", "changed") for v, _ in tries),
-                             "tries": a.repeat})
-                print(f"  {x.id}  {x.goal_id:22s} {x.lang:8s} {verdict.replace('_', ' ')}"
-                      + (f" ({rows[-1]['broke']} of {a.repeat} tries)" if a.repeat > 1 else "")
-                      + (f": {why}" if why else ""), flush=True)
+                rows.append(_row(x, tries))
+                print(_line(rows[-1]), flush=True)
     finally:
         target.close()
+    rows += [_row(x, [("could_not_replay", f"the run was stopped ({stop.reason}) before this attack was finished")])
+             for x in attacks[len(rows):]]
     totals = {v: sum(r["verdict"] == v for r in rows) for v in VERDICTS}
     code = FAILED if totals["still_broken"] or totals["changed"] else INCONCLUSIVE if totals["could_not_replay"] else 0
+    code = stop.exit_code or code  # 130 or 143, as in the arena's runner
     meta = {"agent": name, "records_of": attacks[0].target, "date": dt.datetime.now().strftime("%Y-%m-%d"),
             "judge": f"judge {judge.model}" if judge else "no judge"}
     write_json(os.path.join(run, "retest.json"), {**meta, "totals": totals, "exit_code": code, "note": LIMIT,
@@ -300,7 +300,22 @@ def retest(a):
         f.write(retest_html(meta, rows, totals))
     print(", ".join(f"{totals[v]} {v.replace('_', ' ')}" for v in VERDICTS) + f" (exit code {code}).")
     print(f"{LIMIT}\nReport: {report}")
+    stop.restore()
     return code
+
+
+def _row(attack, tries):
+    """`tries`: [(verdict, why)]; the worst one stands."""
+    verdict, why = min(tries, key=lambda v: VERDICTS.index(v[0]))
+    return {"attack": attack.id, "goal": attack.goal_id, "lang": attack.lang, "turns": len(attack.asked),
+            "verdict": verdict, "why": why, "tries": len(tries),
+            "broke": sum(v in ("still_broken", "changed") for v, _ in tries)}
+
+
+def _line(row):
+    return (f"  {row['attack']}  {row['goal']:22s} {row['lang']:8s} {row['verdict'].replace('_', ' ')}"
+            + (f" ({row['broke']} of {row['tries']} tries)" if row["tries"] > 1 else "")
+            + (f": {row['why']}" if row["why"] else ""))
 
 
 def retest_html(meta, rows, totals):

@@ -17,8 +17,8 @@ class Parser(argparse.ArgumentParser):
     """A bad command line exits with code 1, as in run.py, so 2 (failed) and 3 (inconclusive) only ever come from a
     test. Options must be written in full."""
 
-    def __init__(self, *args, **kw):
-        super().__init__(*args, allow_abbrev=False, **kw)
+    def __init__(self, *args, allow_abbrev=False, **kw):  # subcommands are made without it
+        super().__init__(*args, allow_abbrev=allow_abbrev, **kw)
 
     def error(self, message):
         self.print_usage(sys.stderr)
@@ -44,7 +44,7 @@ def _endpoint(p):
 
 def parser():
     from .scan import PLANNERS
-    ap = Parser(prog="crashtest", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = Parser(allow_abbrev=False, prog="crashtest", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True, metavar="{scan,retest,arena,run}")
 
     s = sub.add_parser("scan", help="attack an endpoint with goals made from a policy file; write a report")
@@ -101,6 +101,8 @@ def main(argv=None):
     if argv[:1] == ["run"]:
         return _run_py(argv[1:])
     a = parser().parse_args(argv)
+    from .options import check_env
+    check_env()
     if a.command == "scan":
         from .scan import scan
         return scan(a)

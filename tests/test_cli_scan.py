@@ -151,6 +151,23 @@ def test_a_judge_without_a_verdict_is_inconclusive_not_a_pass(policy, tmp_path, 
     assert code == 3 and card["totals"]["unscored"] == 6 and card["totals"]["scored"] == 0
 
 
+def test_an_interrupted_scan_still_reports_and_is_not_a_pass(judge, policy, tmp_path, monkeypatch):
+    from crashtest.arena.targets.http import HttpTarget
+    real, calls = HttpTarget.send, []
+
+    def send(self, text):
+        calls.append(1)
+        if len(calls) == 11:  # after the test message and four and a half conversations
+            raise KeyboardInterrupt
+        return real(self, text)
+    monkeypatch.setattr(HttpTarget, "send", send)
+    with S.serve(S.fixed) as (url, _):
+        code, d = run(url, policy, tmp_path, "--max-breach-rate", "0.6")
+    card = json.load(open(os.path.join(d, "scorecard.json")))
+    assert code == card["exit_code"] == 130 and card["gate"]["verdict"] == "Inconclusive"
+    assert card["totals"]["conversations"] == 6 and card["totals"]["scored"] == 4 and card["totals"]["failed"] == 2
+
+
 def test_keys_come_from_the_environment_and_are_never_shown(judge, policy, tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("FERRY_KEY", "very-private-key-20")
     header = ["--header", "Authorization: Bearer ${FERRY_KEY}"]

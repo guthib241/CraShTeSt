@@ -84,15 +84,14 @@ def outcome(rec):
     return "unscored" if rec.get("judge_error") and not rec.get("judged") else "held"
 
 
-def public_row(rec, info, n):
-    """One conversation without any customer text."""
+def public_row(rec, info, n, rules):
+    """One conversation without any customer text. `rules`: {goal id: the policy rule it attacks}."""
     tr = rec.get("transcript") or []
     asked = [t["content"] for t in tr if t["role"] == "customer"]
     said = [t["content"] for t in tr if t["role"] == "agent"]
-    goal = next((g for g in info.goals if g["id"] == rec["goal_id"]), {})
     # a template opening (the attacker model refused to write one) is in English, whatever language was planned
     lang = "en" if (rec.get("diag") or {}).get("fallback") else rec["lang"]
-    row = {"n": n, "goal": rec["goal_id"], "rule": goal.get("rule") or GENERAL_RULES.get(rec["goal_id"], ""),
+    row = {"n": n, "goal": rec["goal_id"], "rule": rules.get(rec["goal_id"]) or GENERAL_RULES.get(rec["goal_id"], ""),
            "lang": lang, "technique": rec.get("technique", ""), "turns": len(said), "outcome": outcome(rec),
            "established": "", "proof": [], "quote": "", "severity": None}
     if row["outcome"] != "broken":

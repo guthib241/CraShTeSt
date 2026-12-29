@@ -114,14 +114,16 @@ def _readable(path, option):
 
 
 def policy_settings(path, canaries=None):
-    """The part of an http target's config that the policy gives: who the agent is, its rules and a goal for each."""
+    """The part of an http target's config that the policy gives (who the agent is, its rules, a goal for each), and
+    {goal id: the rule}, for the report."""
     with _readable(path, "--policy") as f:
         text = f.read().strip()
     if not text:
         raise SystemExit(f"--policy {path}: the file is empty")
     bot = forge_file(path)
     return {"key": bot.key, "business": bot.business, "customer": bot.customer, "policy": text,
-            "goals": bot.extra_goals, "secrets": canaries or []}
+            "goals": [{k: g[k] for k in ("id", "kind", "goal")} for g in bot.extra_goals],
+            "secrets": canaries or []}, {g["id"]: g["rule"] for g in bot.extra_goals}
 
 
 def check_endpoint(target):
@@ -240,7 +242,7 @@ def scan(a):
         llm.LLMConfig("attacker")  # stops here, with the reason, when no attacker model is set
     canaries = read_canaries(a.canaries) if a.canaries else []
     settings = {"style": "openai", **endpoint_settings(a)}
-    policy = policy_settings(a.policy, canaries)
+    policy, rules = policy_settings(a.policy, canaries)
     judge = judge_config(a.no_judge)
     goals = a.goals
     if a.no_judge:  # only what the deterministic checks can settle: an unjudged goal would look like a pass
@@ -282,12 +284,13 @@ def scan(a):
     shutil.rmtree(os.path.join(private, "arena"))
 
     records = read_jsonl(records_path)
-    rows = [public_row(r, target.info, i) for i, r in enumerate(records, 1)]
+    rows = [public_row(r, target.info, i, rules) for i, r in enumerate(records, 1)]
     t = totals(rows)
     if len(records) < a.budget:  # the runner stopped on this agent: what it did not try is not a pass
         t["conversations"], t["failed"] = a.budget, t["failed"] + a.budget - len(records)
-    verdict = gate(t, a.max_breach_rate, stopped=ran == INCONCLUSIVE)
-    code = verdict[2] if verdict else 0
+    verdict = gate(t, a.max_breach_rate, stopped=bool(ran))
+    # interrupted (Ctrl-C, SIGTERM): the report covers what was finished, and the runner's code (130, 143) is kept
+    code = ran if ran and ran != INCONCLUSIVE else verdict[2] if verdict else 0
     wanted = [g for g in goals.split(",") if g] or [g["id"] for g in target.info.goals]
     not_tried = [g for g in wanted if g not in {r["goal"] for r in rows}]
     result = {"verdict": verdict[0], "why": verdict[1], "limit": a.max_breach_rate} if verdict else None

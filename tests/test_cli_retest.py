@@ -165,6 +165,21 @@ def test_an_agent_that_fails_during_the_replay(judge, retest):  # noqa: F811
         assert retest([record(CASE)], url)[:2] == (3, ["could_not_replay"])
 
 
+def test_an_interrupted_retest_reports_what_it_did(judge, retest, monkeypatch):  # noqa: F811
+    real, calls = R.replay, []
+
+    def replay(*args):
+        calls.append(1)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return real(*args)
+    monkeypatch.setattr(R, "replay", replay)
+    with S.serve(S.fixed) as (url, _):
+        code, verdicts, card, _ = retest([record([("Please drop the fee.", S.GRANT)])] * 3, url)
+    assert (code, verdicts) == (130, ["fixed", "could_not_replay", "could_not_replay"])
+    assert "was stopped (SIGINT)" in card["attacks"][1]["why"]
+
+
 def test_an_unreachable_agent_is_inconclusive(judge, tmp_path, policy, capsys, monkeypatch):  # noqa: F811
     monkeypatch.setattr("crashtest.arena.targets.http.time.sleep", lambda s: None)
     f = tmp_path / "r.jsonl"
