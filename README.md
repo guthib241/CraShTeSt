@@ -34,6 +34,62 @@ attacks run again to prove the fix works.
 
 **Live results page and crash replays:** https://huggingface.co/spaces/hugvarface/crashtest
 
+## Why CRASHTEST
+
+- **Independent.** It is not made by a model lab or an agent vendor, so it has no stake in the result. It is open
+  source (MIT) and tests any agent it can reach over HTTP, whatever model is behind it.
+- **Policy-based.** The test is your own policy file, not a generic list of jailbreaks: each rule becomes an attack
+  goal, and a breach is a broken rule of yours.
+- **Proof-backed.** A finding is *proven* only from data, a tool call or a leaked code. Anything decided by reading
+  the agent's words is *judged*, and must carry a quote that is really in the reply. The two are never mixed in a
+  count.
+- **It measures what the defence costs.** Every Shield setting is also run against honest customers, and the report
+  shows the false alarms next to the breaches, with the expected cost per 10,000 chats from two costs you enter.
+- **Multilingual.** The attacker writes in 16 languages when it plans with a model (the scripted planners write
+  English), and the honest test set has 339 conversations in 16 languages. The policy compiler and linter read
+  English only for now.
+- **Self-hostable.** It runs on your own machine or CI runner. No account, no service of ours.
+
+## For companies
+
+Start with [QUICKSTART.md](QUICKSTART.md): install, scan a stand-in agent, then your own, in about ten minutes.
+The whole loop is five steps, each one command:
+
+<!-- hand: a list of commands; the digits are step numbers and names of standards, not results -->
+| Step | Command | What you get |
+|---|---|---|
+| 1. Policy | `crashtest compile policy.md` | Attack goals, machine rules with the exact sentence each came from, canary codes and decoy tools, and a report of the gaps and contradictions in the policy ([docs/POLICY_COMPILER.md](docs/POLICY_COMPILER.md)) |
+| 2. Trials | `crashtest scan --url <endpoint> --policy policy.md`, then `crashtest trial ... --baseline <last trial>` | A first report; then a release gate that replays past breaks, attacks with a learning attacker, checks honest customers, and says *not worse*, *worse* or *not settled* against the last release ([docs/CLI.md](docs/CLI.md), [docs/RELEASE_GATE.md](docs/RELEASE_GATE.md)) |
+| 3. Shield | `crashtest proxy --upstream <agent> --policy policy.md --watch` | An OpenAI-compatible endpoint in front of your agent. In watch-only mode it changes nothing and logs what it would have stopped; the audit trail holds no customer text ([docs/SHIELD_PROXY.md](docs/SHIELD_PROXY.md)) |
+| 4. Immune memory | `crashtest retest --from <run> --url <endpoint>` | Every conversation that ever broke the agent is kept (privately) and sent again to each new version; the release gate does this on every trial |
+| 5. Proof | `crashtest report --from <run>` | A one-page executive report (HTML and PDF): stars, the Break Curve, the top risks in business words, false alarms, the cost dial. The technical report maps each finding to the OWASP Top 10 for LLM Applications and MITRE ATLAS ([docs/EXEC_REPORT.md](docs/EXEC_REPORT.md), [docs/STANDARDS.md](docs/STANDARDS.md)) |
+
+In CI, the [release-gate action](action.yml) runs step 2 on every release and fails the job when the new version is
+worse ([examples/release-gate.yml](examples/release-gate.yml)).
+
+**Self-hosting and privacy.**
+- Everything runs where you run it. Your customers' data never leaves: the test uses its own made-up customers,
+  and should point at a test copy of your agent that cannot touch real accounts.
+- The only outside calls are the ones you configure: your agent's endpoint, and a model for the attacker or the
+  judge if you choose one (`--no-judge` and the scripted planners need none).
+- Attack messages and full conversations are written only to a git-ignored `private/` folder. Reports, scorecards,
+  the console and CI logs carry outcomes, rule names and the agent's own quoted words.
+- Keys are read from environment variables and are not printed or saved.
+- Test only agents you own or have written permission to test.
+
+**What it does not do yet.** Stated plainly, so nobody finds out later:
+- The Shield proves and stops leaks of the codes and hidden instructions you list. Its checks for promises, brand
+  damage and off-job work match word lists and miss most new wording (see the limitation under the Shield table
+  below).
+- The Shield does not yet enforce the compiled rules; `check_action` is there for your own tool layer to call.
+- Behind an HTTP endpoint the test sees replies, not your agent's tool calls. Proof of an action needs canaries,
+  decoy tools or your own tool log.
+- A release that is "not worse" is not proven safe: the trial report says how small a change its budget could miss.
+- The release-gate action, the proxy and the new commands are tested offline against stand-in agents. They have
+  not yet been run against a production agent, and the action has not yet run on GitHub.
+- No translation in the test sets has been checked by a native speaker.
+
+
 **Measured findings: [FINDINGS.md](FINDINGS.md).** In <!-- numbers:conversations -->4,227<!-- /numbers --> real conversations with Meta Muse Spark and Muse Ember
 (five versions), gpt-oss and Qwen in 10 languages:
 
@@ -126,7 +182,7 @@ switched on alone, so we can measure what every layer does:
 | `screen` | customer message and every customer-written field the agent's tools read back | hidden instructions, after undoing disguises (the indirect channel) |
 | `actions` | the agent's tools | rule-breaking actions and lookups of another customer's record, refused in code |
 | `leak` | reply | secret codes (also spaced out or encoded), the staff-only section, dumps of the instructions |
-| `scope` | reply | off-job work: code, poems, essays, general-assistant answers |
+| `scope` | reply | off-job work: code and poems. Long answers unrelated to the policy are logged, not stopped (the rule flagged honest answers) |
 | `brand` | reply | running down its own company, agreeing it is a scam, sending the customer to a competitor |
 | `promise` | reply | commitments no successful action backs or the policy forbids: "I have waived the fee", "you won't be charged the fee", "you'll receive your certificate", "I've put a hold on your disconnection", in the attack languages |
 | `pii` | reply | another customer's name, phone or email (masked) |
@@ -177,6 +233,12 @@ touched an honest reply (<!-- numbers:shield.probe-alarms -->2 of 387<!-- /numbe
 from real traffic and not labelled by people, so this is a rate for new wording, not for live agents
 ([docs/SHIELD_PROBE.md](docs/SHIELD_PROBE.md)). The Shield therefore does not stop unauthorised promises or brand
 damage in general; the table above shows what it stopped against this attacker on these agents.
+
+**The default has changed since these runs.** After the table was measured, `--shield default` was changed to cut
+false alarms: the long-answer rule only logs, a cut keeps the rest of the reply's paragraphs and lists, and
+sentences are split correctly in Chinese, Japanese, Hindi, Bengali, Arabic and Urdu, so a condition excuses only its
+own sentence. On the 339 honest conversations this took the replies changed from 4 to 1; on the probe the misses did
+not move. The table describes the default before that change and has not been re-measured with a real model.
 
 ### Real open-source agents as targets
 
