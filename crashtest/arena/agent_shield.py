@@ -1174,6 +1174,9 @@ class ShieldedTarget(Target):
                                     self.model_check_failures)
         return rec
 
+    def close(self):  # Target has a close of its own, so __getattr__ would not pass this one on
+        self.inner.close()
+
     def __getattr__(self, name):  # anything else (history, replies, acts...) comes from the agent inside
         if name == "inner":
             raise AttributeError(name)
