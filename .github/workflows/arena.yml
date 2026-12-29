@@ -248,6 +248,27 @@ jobs:
         env:
           MODAL_CRASH: ${{ secrets.MODAL_CRASH }}
         run: pip install -q modal && { . tools/modal_token.sh 2>/dev/null || . crashtest/tools/modal_token.sh; } && modal app stop -y crashtest-llm || true
+      - name: Private evidence, encrypted (the agent's own words only; opens only with the key that is not in this repo)
+        if: always()
+        run: |
+          [ -d private/targets ] || { echo "no run to pack"; exit 0; }
+          umask 077
+          python tools/evidence_pack.py private/targets evidence.jsonl
+          mkdir -p evidence_out
+          EVKEY=$(openssl rand -hex 32)
+          export EVKEY
+          printf '%s' "$EVKEY" | openssl pkeyutl -encrypt -pubin -inkey tools/evidence_key.pub.pem \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out evidence_out/key.bin
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:EVKEY -in evidence.jsonl -out evidence_out/evidence.enc
+          rm -f evidence.jsonl
+      - name: Keep the encrypted evidence for one day
+        if: always() && hashFiles('evidence_out/evidence.enc') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-encrypted
+          path: evidence_out/
+          retention-days: 1
+          if-no-files-found: ignore
 
   skillopt:
     name: Train the attacker playbook (SkillOpt)
