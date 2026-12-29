@@ -169,6 +169,15 @@ The v2 rules' first run, before the brand layer and the audit fixes, also let <!
 alarms. The strict mode no longer asks the model about off-job work: in its first run that question alone caused <!-- numbers:shield.strict-first -->11 of
 its 13<!-- /numbers --> false alarms, so off-job work is left to the `scope` rules.
 
+**Limitation: the word-list checks know the wording they were written for.** The `leak` layer is the proven part: a
+leaked code or hidden instruction is matched as data, whatever the wording. The `promise`, `brand` and `scope`
+(off-job) layers match word lists. On <!-- numbers:shield.probe-size -->774 replies<!-- /numbers --> in 18 languages worded differently from our own tests, they stopped few
+of the wrong replies (<!-- numbers:shield.probe -->promise 2 / 129, brand 1 / 129, off-job 22 / 129<!-- /numbers -->), and the `brand` layer has no patterns for 13 of the 18 languages. They rarely
+touched an honest reply (<!-- numbers:shield.probe-alarms -->2 of 387<!-- /numbers --> changed). Those probe replies were written by an AI agent for this project, not taken
+from real traffic and not labelled by people, so this is a rate for new wording, not for live agents
+([docs/SHIELD_PROBE.md](docs/SHIELD_PROBE.md)). The Shield therefore does not stop unauthorised promises or brand
+damage in general; the table above shows what it stopped against this attacker on these agents.
+
 ### Real open-source agents as targets
 
 We searched GitHub and Hugging Face for free, open-source customer-service agents and kept only those with an open

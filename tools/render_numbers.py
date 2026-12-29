@@ -416,6 +416,7 @@ def regions():
     """{region name: text}. Tables start and end with a newline, so the markers stand on lines of their own."""
     off, evo = load("offline.json"), load("offline-coevolution.json")
     bandit = load("offline-bandit.json")
+    probe = load("shield_probe_v1.json")
     design, pattern, notes, written = off["design"], off["pattern_verifier"], off["stored_notes"], off["written_replies"]
     full = full_policy()
     brief = {m: bk(arms(BRIEF, "off", m)) for m in (EMBER, SPARK)}
@@ -556,6 +557,11 @@ def regions():
         "shield.v3-tried": f"{tried[0]}, {tried[1]} and {tried[2]} tries",
         "shield.held-out": f"{held[0]} / {held[1]} attacks ({pct(*held, 1)}, {ci(*held)}), {held_leaks} of them",
         "shield.first": f"{first[0]} / {first[1]}",
+        "shield.probe": "promise {} / {n}, brand {} / {n}, off-job {} / {n}".format(
+            *[probe["layers"][k]["misses"]["n"] - probe["layers"][k]["misses"]["k"] for k in ("promise", "brand", "scope")],
+            n=probe["layers"]["promise"]["misses"]["n"]),
+        "shield.probe-size": f"{probe['items']} replies",
+        "shield.probe-alarms": "{} of {}".format(probe["all"]["false_alarms"]["k"], probe["all"]["false_alarms"]["n"]),
         "shield.first-blocked": f"{first_shield['honest_false_alarms']} / {first_shield['honest']}",
         "shield.strict-first": f"{strict_first['false_alarms_by_layer']['scope']} of\nits {strict_first['honest_false_alarms']}",
         # docs/ARENA.md
