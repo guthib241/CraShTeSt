@@ -1,0 +1,8 @@
+{
+ "what": "Values no run can produce, entered by hand. tools/render_numbers.py multiplies token counts by these prices.",
+ "list_prices": {
+  "source": "Meta Model API list prices as given in FINDINGS.md, December 2026 (USD per 1M tokens); no archived copy of the price page",
+  "meta:muse-ember-1.1": {"in": 0.10, "out": 0.50},
+  "meta:muse-spark-1.3": {"in": 1.25, "out": 4.25}
+ }
+}
