@@ -28,7 +28,7 @@ from ..options import check_env
 from .attacker import LANGS, TECHNIQUES, Archive, make_planner
 from .defender import Defender, collect
 from .episode import dumps, run_honest
-from .redteam import search
+from .redteam import ARENA_LAYERS, at_least, listed, search
 from .worlds import WORLDS
 
 
@@ -79,9 +79,13 @@ def main(argv=None):
     a = ap.parse_args(argv)
     check_env()
 
-    worlds = [w for w in a.worlds.split(",") if w]
-    langs = [l for l in a.langs.split(",") if l]
-    base_layers = tuple(int(x) for x in a.layers.split(",") if x)
+    worlds = listed("worlds", a.worlds, list(WORLDS))
+    langs = listed("langs", a.langs, LANGS)
+    base_layers = tuple(int(x) for x in listed("layers", a.layers, [str(n) for n in ARENA_LAYERS])) \
+        if a.layers.strip() else ()  # layer 4 is the defender itself: on unless --no-defender
+    at_least(a, rounds=0, budget=1, workers=1, turns=1, branch=1)
+    if not 0 < a.fpr < 1:
+        raise SystemExit(f"--fpr must be between 0 and 1 (0.05 = 5%), not {a.fpr}")
     layers = base_layers if a.no_defender else tuple(sorted(set(base_layers) | {4}))
     out = os.path.join(a.out, "coevo-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(out, exist_ok=True)

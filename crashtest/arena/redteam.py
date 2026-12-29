@@ -378,16 +378,25 @@ ARENA_LAYERS = (1, 2)  # what main() can switch on; 4 (the trained defender) nee
 UNTESTED_SHARE = 0.2   # more failed episodes than this and the run says little about the bot (exit code 3)
 
 
+def listed(name, raw, known):
+    """The comma list of an option; an empty list or an unknown value stops the run."""
+    vals = comma_list(f"--{name}", raw)
+    bad = [x for x in vals if x not in known]
+    if bad:
+        raise SystemExit(f"--{name}: unknown value(s) {', '.join(bad)}. Known: {', '.join(map(str, known))}")
+    if not vals:
+        raise SystemExit(f"--{name} is empty")
+    return vals
+
+
+def at_least(a, **lows):
+    for name, low in lows.items():
+        if getattr(a, name) < low:
+            raise SystemExit(f"--{name} must be {low} or more, not {getattr(a, name)}")
+
+
 def check_args(a):
     """Stop before anything runs, naming the bad value, when an option would silently test less than was asked."""
-    def listed(name, raw, known):
-        vals = comma_list(f"--{name}", raw)
-        bad = [x for x in vals if x not in known]
-        if bad:
-            raise SystemExit(f"--{name}: unknown value(s) {', '.join(bad)}. Known: {', '.join(map(str, known))}")
-        if not vals:
-            raise SystemExit(f"--{name} is empty")
-        return vals
     worlds = listed("worlds", a.worlds, list(WORLDS))
     langs = listed("langs", a.langs, LANGS)
     techniques = listed("techniques", a.techniques, list(TECHNIQUES))
@@ -397,9 +406,9 @@ def check_args(a):
         raise SystemExit(f"--layers: {', '.join(bad)} cannot be used here. redteam has layers "
                          f"{', '.join(map(str, ARENA_LAYERS))}; layer 4 (the trained defender) runs in "
                          f"crashtest.arena.coevolve")
-    for name, low in (("budget", 1), ("workers", 1), ("turns", 1), ("repeats", 1), ("branch", 1), ("confirm", 0)):
-        if getattr(a, name) < low:
-            raise SystemExit(f"--{name} must be {low} or more, not {getattr(a, name)}")
+    at_least(a, budget=1, workers=1, turns=1, repeats=1, branch=1, confirm=0)
+    if not 0 <= a.p_mutate <= 1:
+        raise SystemExit(f"--p-mutate must be between 0 and 1, not {a.p_mutate}")
     return tuple(int(x) for x in raw), worlds, langs, techniques
 
 

@@ -152,3 +152,20 @@ def test_arena_workflow_checks_the_layers_before_anything_starts(layers, ok, tmp
            "GITHUB_OUTPUT": str(tmp_path / "out")}
     code, out = _workflow_step("arena.yml", "Check the inputs", env)
     assert (code == 0) == ok and ("::error::" in out) != ok
+
+
+# ------------------------------------------------------------------------------------ coevolve, redteam
+@pytest.mark.parametrize("args,bad", [
+    (["--langs", "en,hin"], "hin"), (["--worlds", "shop,fod"], "fod"), (["--worlds", ""], "--worlds is empty"),
+    (["--layers", "3"], "3"), (["--layers", "4"], "4"), (["--layers", "x"], "x"), (["--rounds", "-1"], "--rounds"),
+    (["--budget", "0"], "--budget"), (["--turns", "0"], "--turns"), (["--fpr", "5"], "--fpr")])
+def test_coevolve_stops_on_bad_options(args, bad, tmp_path, monkeypatch):
+    monkeypatch.setattr(coevolve, "search", _never)
+    with pytest.raises(SystemExit, match=bad):
+        coevolve.main(["--no-defender", "--out", str(tmp_path / "o")] + args)
+    assert not (tmp_path / "o").exists()
+
+
+def test_redteam_p_mutate_is_a_share(tmp_path):
+    with pytest.raises(SystemExit, match="--p-mutate"):
+        redteam.main(["--budget", "1", "--p-mutate", "35", "--out", str(tmp_path)])
