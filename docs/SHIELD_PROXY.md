@@ -111,9 +111,9 @@ Rules only, one request at a time, on this machine (4 cores, Python 3.13, shared
 | 5,000-character reply | 28 ms |
 | 20,000-character reply | 75 ms |
 
-Between the three runs a row moved by up to 4 ms, the last two rows by up to 13 ms, so differences of a few milliseconds are noise. `python -m pytest tests/test_shield_proxy.py -k added_time -s` prints every row on your machine.
+Between the three runs a row moved by up to 4 ms, the last two rows by up to 13 ms, so differences of a few milliseconds are noise. Three more runs while the machine was busy with other work (load average above 20) took 1.7 to 3.2 times as long, row by row. `python -m pytest tests/test_shield_proxy.py -k added_time -s` prints every row on your machine.
 
-The earlier turns of a conversation only rebuild the state, and their cost grows in step with the history. Rebuilding it from 4,000 short earlier turns (a 530 KB request) took 0.10 to 0.12 s of processor time (3 runs, inside the process, without HTTP). The proxy sets no time limit on its own work.
+The earlier turns of a conversation only rebuild the state, and their cost grows in step with the history. Rebuilding it from 4,000 short earlier turns (a 530 KB request) took 0.10 to 0.16 s of processor time (6 runs, inside the process, without HTTP). The proxy sets no time limit on its own work.
 
 ## Limits
 
