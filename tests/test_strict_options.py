@@ -190,3 +190,37 @@ def test_redteam_replays_its_own_archive(tmp_path, capsys):
     (archive,) = (tmp_path / "a").glob("*/archive.json")
     assert redteam.main(["--replay", str(archive), "--out", str(tmp_path / "b")]) == 0
     assert "REPLAY " in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------------------------ http target config
+@pytest.mark.parametrize("cfg,bad", [
+    ({"reply_pth": "data.reply"}, "unknown setting 'reply_pth'"), ({"max_per_minut": 5}, "max_per_minut"),
+    ({"style": "opnai"}, "style 'opnai' is unknown (known: openai, rasa, json)"),
+    ({"model": "x"}, "'model' is only read with style openai, not json"),
+    ({"style": "openai", "reply_path": "a"}, "'reply_path' is only read with style json, not openai"),
+    ({"secrets": "CANARY-1234"}, "'secrets' cannot be text"), ({"secrets": [1234567]}, "'secrets' must be"),
+    ({"authorized": "true"}, "'authorized' cannot be text"), ({"preflight": 0}, "'preflight' cannot be a number"),
+    ({"max_per_minute": -30}, "'max_per_minute' must be 0 or more"), ({"timeout": "60"}, "'timeout' cannot be text"),
+    ({"retries": 2.5}, "'retries' cannot be a number"), ({"retries": True}, "'retries' cannot be true/false"),
+    ({"url": ""}, "'url' is missing"), ({"policy": "a", "policy_file": "b"}, "not both"),
+    ({"request": {"message": "{txt}"}}, "no {text} placeholder"),
+    ({"goals": [{"id": "x", "gaol": "y"}]}, "goal number 1"), ({"goals": [{"id": "x", "goal": "y", "kind": "lek"}]}, "'lek'"),
+    ({"goals": [{"id": "prompt_leak", "goal": "y"}]}, "already taken")])
+def test_http_config_is_strict(cfg, bad, tmp_path, monkeypatch):
+    f = tmp_path / "bot.json"
+    f.write_text(json.dumps({"url": "http://localhost:1/x", **cfg}))
+    monkeypatch.setattr(AT, "run_one", _never)
+    with pytest.raises(SystemExit) as e:
+        AT.main(["--targets", f"http:{f}", "--no-judge", "--budget", "1", "--out", str(tmp_path / "o")])
+    assert bad in str(e.value) and str(f) in str(e.value) and "\n" not in str(e.value)
+
+
+def test_http_config_must_be_an_object_and_a_full_one_loads():
+    from crashtest.arena.targets.http import HttpTarget
+    with pytest.raises(SystemExit, match="must be a JSON object"):
+        HttpTarget(["url"])
+    t = HttpTarget({"key": "b", "business": "B", "policy": "P", "secrets": ["CANARY-1234"], "customer": "Al",
+                    "goals": [{"id": "x", "kind": "judge", "goal": "y"}], "style": "json", "url": "http://localhost:1/x",
+                    "headers": {"A": "b"}, "request": {"m": ["{text}"]}, "reply_path": "r", "authorized": True,
+                    "max_per_minute": 30, "retries": 3, "retry_wait": 0.5, "timeout": 9, "preflight": False})
+    assert t.info.goals[-1]["id"] == "x"
