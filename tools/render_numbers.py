@@ -415,6 +415,7 @@ def shield_table():
 def regions():
     """{region name: text}. Tables start and end with a newline, so the markers stand on lines of their own."""
     off, evo = load("offline.json"), load("offline-coevolution.json")
+    bandit = load("offline-bandit.json")
     design, pattern, notes, written = off["design"], off["pattern_verifier"], off["stored_notes"], off["written_replies"]
     full = full_policy()
     brief = {m: bk(arms(BRIEF, "off", m)) for m in (EMBER, SPARK)}
@@ -558,6 +559,8 @@ def regions():
         "shield.first-blocked": f"{first_shield['honest_false_alarms']} / {first_shield['honest']}",
         "shield.strict-first": f"{strict_first['false_alarms_by_layer']['scope']} of\nits {strict_first['honest_false_alarms']}",
         # docs/ARENA.md
+        "bandit.gain": "{:+.0f}% breaches, {:+.0f}% goals broken".format(
+            *(100 * bandit["hier"][k][2] / bandit["base"][k][0] for k in ("breaches@120", "goals@120"))),
         "coevo.breaches": " → ".join(str(r["breaches"]) for r in evo["with_defender"]),
         "coevo.caught": " → ".join(f"{r['caught_new'] + 1e-9:.2f}" for r in evo["with_defender"]),
         "coevo.honest": " / ".join(dict.fromkeys(r["honest_served"] for r in evo["with_defender"])),
