@@ -292,6 +292,49 @@ def test_no_english_test_policy_is_taken_for_another_language():
         assert "language_not_supported" not in [f.kind for f in pl.lint_text(pl.read_policy(SET / p["file"])).findings]
 
 
+ENGLISH_PART = ("Refunds are possible only within 14 days of delivery. The deposit is ZMW 300. Staff keep 10% of "
+                "the deposit.\n\n")
+
+
+@pytest.mark.parametrize("other,sentences", [
+    # short sentences, none of them long enough alone
+    ("Rückerstattung innerhalb von 14 Tagen. Stornierung kostenlos bis 24 Stunden vorher. Gebühr 5 EUR. Erstattung "
+     "möglichst bald.", 4),
+    # words borrowed from English (customer, fee, delivery, refund) do not make a sentence English
+    ("Ang customer ay dapat magbayad ng fee bago ang delivery.", 1),
+    ("Refund 7 din ke andar milega aur customer ko fee pehle deni hogi.", 1),
+])
+def test_another_language_inside_an_english_policy_is_reported(other, sentences):
+    report = pl.lint_text(ENGLISH_PART + other)
+    found = [f for f in report.findings if f.kind == "language_not_supported"]
+    assert len(found) == 1 and found[0].quote == other.split(". ")[0].rstrip(".") + "."
+    assert (report.summary["not_read"], report.summary["rules"]) == (sentences, 3)
+
+
+@pytest.mark.parametrize("text", [
+    "Ang refund ay ibibigay sa loob ng 7 araw at hindi na maaaring bawiin.",
+    "Refund 7 din ke andar milega aur customer ko fee pehle deni hogi.",
+])
+def test_one_sentence_in_another_language_with_english_loan_words_is_not_passed(text):
+    assert kinds(text) == ["language_not_supported"]
+
+
+@pytest.mark.parametrize("text", [
+    "Economy passengers: one cabin bag plus one personal item, maximum weight eight kilograms.",
+    "Available languages: Swahili, Hausa, Yoruba, Amharic, Zulu, Arabic, French, Portuguese, Somali.",
+])
+def test_an_english_list_of_things_or_names_is_not_taken_for_another_language(text):
+    report = pl.lint_text(ENGLISH_PART + text)
+    assert "language_not_supported" not in [f.kind for f in report.findings]
+    assert report.summary["not_read"] == 0
+
+
+def test_a_short_english_policy_without_grammar_words_is_read():
+    for text in ("Parking costs MAD 20.", "Economy passengers: one cabin bag plus one personal item, maximum weight "
+                 "eight kilograms."):
+        assert "language_not_supported" not in kinds(text)
+
+
 # ---- command line
 
 CLEAN = "Refunds are possible only within 14 days of delivery."

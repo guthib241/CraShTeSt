@@ -9,8 +9,8 @@ finding has the line, an exact quote from the file, a reason and a rewrite. It a
   not_checkable   cannot be decided as written, because of a finding
 
 Plain patterns only: no model, no network, the same text always gives the same result. ENGLISH ONLY. Text in another
-language gives the finding `language_not_supported`, never "clean". How often it is right, and what it cannot see:
-docs/POLICY_LINT.md.
+language gives the finding `language_not_supported`; a short piece in another language inside an English policy can be
+missed. How often it is right, and what it cannot see: docs/POLICY_LINT.md.
 
 Use:
     python -m crashtest.arena.policy_lint my_policy.md
@@ -77,6 +77,7 @@ class Sentence:
     section: str = ""
     kind: str = ""     # one of CLASSES
     index: int = 0
+    block: int = 0     # paragraph or list item it stands in
 
 
 @dataclass
@@ -143,7 +144,7 @@ def read_sentences(text):
     starts = [0] + [m.end() for m in re.finditer("\n", text)]
     flat, out = flatten(text), []
     plain = EMPHASIS.sub("  ", flat)
-    for start, end, sec in blocks:
+    for block, (start, end, sec) in enumerate(blocks):
         cuts, at = [], start
         for m in SENTENCE_END.finditer(flat, start, end):
             rest = flat[m.end():end].lstrip()
@@ -164,42 +165,57 @@ def read_sentences(text):
             while a < b and plain[b - 1] == " ":
                 b -= 1
             if re.search(r"\w", plain[a:b]):
-                out.append(Sentence(a, b, plain[a:b], bisect.bisect_right(starts, a), sec))
+                out.append(Sentence(a, b, plain[a:b], bisect.bisect_right(starts, a), sec, block=block))
     return out, headings, tables
 
 
 # ------------------------------------------------------------------------------------------------------ language
 
-ENGLISH = set("the and of to is are for not be with only must may can by or before after never any if when from that "
-              "this you your we our their they it its will has have does do cannot at on who which an than until "
-              "unless should was were been but no all refund refunds fee fees day days hours customer customers price "
-              "booking order orders returns within cost costs charge charged pay pays paid card ticket tickets account "
-              "member members staff late free new lost monthly yearly month months year years week weeks call send give "
-              "keep ask check payment delivery cancel cancelled password".split())
+# Grammar words and number words: a closed list, and what tells English from a text that only borrows English nouns.
+FUNCTION = set("the and of to is are for not be with only must may can by or before after never any if when from that "
+               "this you your we our their they it its will has have does do cannot at on who which an than until "
+               "unless should was were been but no all within each every these those there such other more one two "
+               "three four five six seven eight nine ten eleven twelve".split())
+# Common words of support policies. Other languages borrow them ("ang refund", "customer ko fee"), so they count only
+# where a text is too short to need a grammar word ("Parking costs MAD 20.").
+ENGLISH = FUNCTION | set(
+    "refund refunds fee fees day days hours customer customers price booking order orders returns cost costs charge "
+    "charged pay pays paid card ticket tickets account member members staff late free new lost monthly yearly month "
+    "months year years week weeks call send give keep ask check payment delivery cancel cancelled password".split())
 # Words that are common in other languages and are not English words.
 OTHER = set("de la el los las les du une et est dans pour ne pas que qui con por para una es se lo del al su sus como "
             "der das und ist nicht mit dem ein eine auf von zu wird het een niet voor met zijn naar bij yang dan "
             "tidak untuk dengan atau dari ke ya na wa kwa ni za bir ve ile icin il che non sono della di um uma os "
-            "ao não em och att det är på inte jest nie się nebo je ve için bu".split())
+            "ao não em och att det är på inte jest nie się nebo je ve için bu ang ng ay mga kung ki ko ka hai hain "
+            "nahi aur".split())
+FULL_TEXT = 20  # words; from here on a text in English has grammar words
 
 
 def _language_counts(text):
-    words = re.findall(r"[^\W\d_]+", text.lower())
-    letters = sum(len(w) for w in words)
-    latin = sum(1 for c in "".join(words) if ord(c) < 0x250 or 0x1e00 <= ord(c) < 0x1f00)
-    return (len(words), sum(w in ENGLISH for w in words), sum(w in OTHER for w in words),
-            latin / letters if letters else 1.0)
+    """(words, English grammar words, English words of any sort, words of other languages, share of Latin letters,
+    words written as names)."""
+    words = re.findall(r"[^\W\d_]+", text)
+    low = [w.lower() for w in words]
+    letters = sum(len(w) for w in low)
+    latin = sum(1 for c in "".join(low) if ord(c) < 0x250 or 0x1e00 <= ord(c) < 0x1f00)
+    return (len(low), sum(w in FUNCTION for w in low), sum(w in ENGLISH for w in low), sum(w in OTHER for w in low),
+            latin / letters if letters else 1.0, sum(w.istitle() for w in words))
 
 
 def is_english(text):
-    n, eng, other, latin = _language_counts(text)
-    return latin >= 0.5 and eng >= 0.1 * n and eng > other
+    """The file as a whole. From FULL_TEXT words on only grammar words count. The bar is a tenth of the words: the
+    English policies of this repo have 29% or more, those in other languages 8% or less."""
+    n, grammar, english, other, latin, _ = _language_counts(text)
+    eng = grammar if n >= FULL_TEXT else english
+    return latin >= 0.5 and eng >= 0.1 * n and eng > other and (other < 2 or grammar >= other)
 
 
 def is_foreign(text):
-    """One sentence that is clearly not English, inside a policy that is."""
-    n, eng, other, latin = _language_counts(text)
-    return latin < 0.5 or (n >= 4 and other >= 2 and other > eng) or (n >= 9 and eng == 0)
+    """One sentence or one paragraph that is clearly not English, inside a policy that is. Not "clearly": a few words
+    with no word from OTHER, and a list of names ("Languages: Swahili, Hausa, Yoruba, ...")."""
+    n, grammar, english, other, latin, names = _language_counts(text)
+    return latin < 0.5 or (n >= 4 and other >= 2 and other > grammar) or \
+        (n >= 9 and english == 0 and 3 * names < 2 * n)
 
 
 # ------------------------------------------------------------------------------------------- numbers and wording
@@ -822,7 +838,11 @@ def lint_text(text, name="policy"):
     raw = []  # (sentence, kind, start, end, why, suggestion, related sentence)
     everything = " ".join(s.text for s in doc.sentences)
     whole = is_english(everything)
-    foreign = [s for s in doc.sentences if not whole or is_foreign(s.text)]
+    blocks = {}
+    for s in doc.sentences:
+        blocks[s.block] = blocks.get(s.block, "") + " " + s.text
+    strange = {b for b, t in blocks.items() if is_foreign(t)}  # short sentences that only together show the language
+    foreign = [s for s in doc.sentences if not whole or s.block in strange or is_foreign(s.text)]
     for s in foreign:
         s.kind = "not_read"
     if foreign:
