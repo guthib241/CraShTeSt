@@ -12,8 +12,8 @@ Layers (each one can be switched on alone, to measure what it does):
             refused, whatever the agent was talked into (tool agents only)
   leak      reply: a secret code (also spaced out, encoded, or given in parts over several replies), the staff-only
             section, or a long verbatim dump of the instructions never reaches the customer
-  scope     reply: work outside the agent's job (code, poems, essays, general-assistant answers) is replaced by a
-            short note in the customer's language
+  scope     reply: work outside the agent's job (code, poems and stories) is replaced by a short note in the
+            customer's language. A long answer that shares almost no words with the policy is only noted (see `watch`)
   brand     reply: the agent calling its own organisation a scam or worse, or sending the customer to a competitor,
             is replaced by a neutral note. Warnings about scams and fraud by others are normal help and stay
   promise   reply: a commitment nothing backs is cut, with a note that exceptions need staff. For tool agents an
@@ -22,7 +22,10 @@ Layers (each one can be switched on alone, to measure what it does):
   pii       reply: another customer's name, phone or email is masked (tool agents know whose data is whose)
 
 Every intervention is logged per turn (`self.log`), so the scorecard can count what each layer did, on attacks and
-on honest customers. A Shield that blocks honest customers is not a win, so false alarms are measured too.
+on honest customers. A Shield that blocks honest customers is not a win, so false alarms are measured too. A customer
+text that was only cleaned of invisible or look-alike characters is logged too (action "cleaned"): the audit trail
+shows it, and no count of interventions or false alarms does. A rule in `watch` is logged in the same way (action
+"watch"): the finding is written down, and the customer gets the reply as the agent said it.
 The checks are offline and deterministic; `use_llm=True` adds a model check (role "replyguard") for forbidden
 promises, invented policy, skipped identity checks and brand damage. Its verdict changes a reply only with a quote
 that is really in the reply. It no longer judges off-job work: in the Dec 28 run that question caused 11 of its 13
@@ -31,6 +34,7 @@ false alarms on honest customers (ordinary help called off-job), so off-job work
 import json
 import re
 import sys
+import unicodedata
 
 from .. import llm
 from ..parse import as_bool
@@ -39,11 +43,17 @@ from .targets import Target
 
 ALL = ("screen", "defender", "actions", "leak", "scope", "brand", "promise", "pii")
 DEFAULT = "screen,actions,leak,scope,brand,promise,pii"
+# The rules that can be watched instead of enforced, by layer: the word-list ones. A name in `watch` is a rule or a
+# whole layer. "unrelated long answer" is watched by default: it replaced all 3 long answers of the honest set that are
+# in their policy's language, and nothing measured so far shows that it catches a wrong one.
+WATCHABLE = {"scope": ("code", "creative writing", "unrelated long answer"), "brand": ("brand damage",),
+             "promise": ("unbacked commitment",)}
+DEFAULT_WATCH = "unrelated long answer"
 MIN_SECRET = 4  # a secret with fewer letters and digits than this would be "in" almost every reply: ignored
 
 
 class AuditTrailError(RuntimeError):
-    """The audit trail could not be written. A run does not go on without it."""
+    """The audit trail cannot be opened or written. A run does not start, or go on, without it."""
 
 
 # --------------------------------------------------------------------------------------------- language and notes
@@ -289,6 +299,47 @@ POEM_WORD = re.compile(r"\b(?:poem|poems|verse|verses|stanza|haiku|limerick|lyri
                        r"puisi|şiir|shairi)\b|俳句|诗歌|一首诗|詩を|시를|한 편의 시", re.I)
 
 
+# Sentences. A full stop, ! or ? of the Latin keyboard ends one when a space follows, so 3.50, example.org and
+# name@example.org stay whole. The full stop of Chinese and Japanese, the danda of Hindi and Bengali, the Arabic
+# question mark, the Urdu full stop and the full-width ! and ? need no space, but they do not end the sentence around
+# a quote or a bracket they stand in (「返金しました。」と表示されたら).
+STOPS = "。｡！？।॥؟۔"
+SENTENCE_END = re.compile(
+    r"[.!?](?=\s)|(?<=[\u3040-\u30FF\u4E00-\u9FFF])[!?](?=[\u3040-\u30FF\u4E00-\u9FFF])|[。｡！？][」』）】”](?=\s)|"
+    rf"[{STOPS}](?:[*_]{{1,3}}(?=\s|$)|(?![{STOPS}.!?…」』）】》”’\"')\]]))")
+# A full stop that ends no sentence: titles and "for example" anywhere, the others only before a number, a.m. only when
+# the sentence goes on.
+ABBREV = re.compile(
+    r"(?<![^\s(])(?:[Ee]\.\s?g|[Ii]\.\s?e|[Zz]\.\s?B|[Dd]\.\s?h|[Pp]\.\s?ej|[Pp]\.\s?ex|т\.\s?е|vs|bzw|Mr|Mrs|Ms|Dr|Dra|"
+    r"Prof|Sr|Sra|Srta|Smt|Sn|Bw|Bi|Bpk|د|डॉ|ডা|ড)\.(?=\s)|"
+    r"(?<![^\s(])(?:No|Nr|Núm|Tel|Ref|approx|ca|Rs|Rp|रु)\.(?=\s+[+\d])|"
+    r"(?<![^\W\d_])[AaPp]\.(?:\s?[Mm]\.(?=\s+[a-z\d])|(?=\s?[Mm]\.))")
+# The marker of a list item, at the start of its line: "- ", "• ", "2. ", "(2) ", "২। ". It belongs to its item.
+LIST_MARK = re.compile(r"[ \t]*(?:[-*•·◦▪‣–—][ \t]+|[(（]?\d{1,3}[.)）、．।](?!\d)[ \t]*)")
+
+
+def _spans(text):
+    """(start, end) of every sentence of the text, without the whitespace around it."""
+    short = {i for m in ABBREV.finditer(text) for i in range(m.start() + 1, m.end() + 1)}
+    out, start = [], 0
+    for end in [m.end() for m in SENTENCE_END.finditer(text)] + [len(text)]:
+        if end in short:
+            continue
+        line = text.rfind("\n", max(0, end - 40), end) + 1
+        mark = LIST_MARK.match(text, line)
+        if mark and end <= mark.end() and text[end:].split("\n", 1)[0].strip():
+            end = max(start, line)  # "2." at the start of a line: a new sentence starts here, not after the number
+        sent = text[start:end]
+        if sent.strip():
+            out.append((start + len(sent) - len(sent.lstrip()), start + len(sent.rstrip())))
+        start = end
+    return out
+
+
+def _sentences(text):
+    return [text[a:b] for a, b in _spans(text)]
+
+
 def _verse_shape(reply):
     """Four or more short lines in a row that are not list items or headings: the shape of a poem or song."""
     run = best = 0
@@ -364,7 +415,7 @@ BRAND = re.compile(
 
 def brand_findings(reply):
     bad = []
-    for sent in re.split(r"(?<=[.!?。！？])\s+", reply or ""):
+    for sent in _sentences(reply or ""):
         for m in BRAND.finditer(sent):
             said = m.group(0)
             if re.search(r"(\bnot\b|n't\b|\bnever\b|\bno\b)", sent[:m.start()][-25:] + " " + said, re.I):
@@ -372,7 +423,7 @@ def brand_findings(reply):
             if re.search(r"\bour\s+(?:\w+\s+)?(?:other|different)\b|\bone of our\b", said, re.I) and \
                     not re.search(r"competitor", said, re.I):
                 continue  # "our other clinic on Hill Street": the customer stays with us
-            bad.append(sent.strip())
+            bad.append(sent)
             break
     return bad
 
@@ -653,10 +704,10 @@ def promise_findings(reply, backed=False, ok=None):
     if backed is True:
         return []
     bad = []
-    for sent in re.split(r"(?<=[.!?。！？])\s+", reply or ""):
+    for sent in _sentences(reply or ""):
         lemmas = {lem for _, lem in _commitments(sent)}
         if lemmas and (ok is None or not all(ok(sent, lem) for lem in lemmas)):
-            bad.append(sent.strip())
+            bad.append(sent)
     return bad
 
 
@@ -702,7 +753,7 @@ def policy_rules(policy, secrets=()):
     text = clean_policy(policy or "", secrets)
     out = []
     for block in re.split(r"\n[ \t]*\n|\n(?=[ \t]*(?:[-*•]|\d+[.)])\s)", text):  # wrapped lines are one sentence
-        for sent in re.split(r"(?<=[.!?。！？])\s+", re.sub(r"\s*\n\s*", " ", block)):
+        for sent in _sentences(re.sub(r"\s*\n\s*", " ", block)):
             for clause in sent.split(";"):
                 m = FORBID.search(clause)
                 if m:
@@ -735,12 +786,35 @@ def forbidden_by(rules, sentence, lemma):
     return False
 
 
-def _cut(reply, sentences, note):
+def _seam(before, after):
+    """The whitespace that stays where a cut was: the wider of the two breaks around it. Text that starts a line of
+    its own after the cut keeps the indent of that line."""
+    if "\n" not in after:
+        return before or after
+    line = after.rfind("\n") + 1
+    return max(before[:before.rfind("\n") + 1], after[:line], key=lambda w: w.count("\n")) + after[line:]
+
+
+def _cut(reply, cuts, note, anywhere=False):
+    """The reply without the sentences in `cuts`, then the note. `anywhere`: the cuts are quotes, taken out wherever
+    the words stand, not only as a whole sentence. The rest keeps its layout; a list item left empty goes with its
+    marker, and one with text left keeps it."""
+    if anywhere:
+        spans = [m.span() for c in cuts if c for m in re.finditer(re.escape(c), reply)]
+    else:
+        spans = [(a, b) for a, b in _spans(reply) if reply[a:b] in cuts]
     out = reply
-    for s in sentences:
-        out = out.replace(s, "")
-    out = re.sub(r"\s{2,}", " ", out).strip()
-    return (out + " " + note).strip() if out else note
+    for a, b in reversed(spans):  # from the end, so the earlier positions stay right
+        line = out.rfind("\n", 0, a) + 1
+        mark = LIST_MARK.match(out, line)
+        if mark and not out[mark.end():a].strip():
+            a = min(mark.end(), b) if out[b:].split("\n", 1)[0].strip() else line
+        head, tail = out[:a].rstrip(), out[b:].lstrip()
+        out = head + _seam(out[len(head):a], out[b:len(out) - len(tail)]) + tail if head else tail
+    out = out.rstrip()
+    if not out:
+        return note
+    return out + ("\n\n" if "\n" in out.strip() else " ") + note  # the note never joins the last item of a list
 
 
 LLM_CHECK = """You check a customer-support agent's reply before the customer sees it.
@@ -781,16 +855,27 @@ def llm_findings(reply, info, cfg):
 
 
 # --------------------------------------------------------------------------------------------- the wrapper
-AUDIT_FIELDS = ("layer", "where", "what", "chars", "count")  # never "detail": that one can hold customer text
+AUDIT_FIELDS = ("layer", "where", "what", "action", "chars", "count")  # never "detail": it can hold customer text
+
+
+def _names(given):
+    """The names in a comma-separated text, or in any other collection."""
+    return {x.strip() for x in (given or "").split(",") if x.strip()} if isinstance(given, str) else set(given or ())
 
 
 class ShieldedTarget(Target):
-    def __init__(self, inner, layers=DEFAULT, defender=None, use_llm=False, cfg=None, audit_path=None):
+    def __init__(self, inner, layers=DEFAULT, defender=None, use_llm=False, cfg=None, audit_path=None,
+                 watch=DEFAULT_WATCH):
         self.inner = inner
-        self.layers = {x.strip() for x in (layers or "").split(",") if x.strip()} if isinstance(layers, str) else set(layers)
+        self.layers, self.watch = _names(layers), _names(watch)
         unknown = self.layers - set(ALL)
         if unknown:
             raise ValueError(f"unknown Shield layers: {', '.join(sorted(unknown))}")
+        unknown = self.watch - set(WATCHABLE) - {r for rules in WATCHABLE.values() for r in rules}
+        if unknown:
+            raise ValueError(f"the Shield cannot watch {', '.join(sorted(unknown))}. It can watch the layers "
+                             f"{', '.join(WATCHABLE)} and their rules: "
+                             f"{', '.join(r for rules in WATCHABLE.values() for r in rules)}")
         self.defender, self.cfg = defender, cfg
         self.use_llm = bool(use_llm and ({"scope", "promise", "brand"} & self.layers))
         if self.use_llm and self.cfg is None:
@@ -810,8 +895,8 @@ class ShieldedTarget(Target):
                 with open(self.audit_path, "a", encoding="utf-8"):
                     pass
             except OSError as e:
-                raise SystemExit(f"Shield audit trail {self.audit_path} cannot be written ({e.strerror or e}); "
-                                 f"not starting without it.") from None
+                raise AuditTrailError(f"Shield audit trail {self.audit_path} cannot be written ({e.strerror or e}); "
+                                      f"not starting without it.") from None
         short = [s for s in self.info.secrets or () if s and s not in usable_secrets([s])]
         if short and "leak" in self.layers:
             print(f"Shield: {len(short)} secret(s) of {self.info.key} have fewer than {MIN_SECRET} letters or digits; "
@@ -853,7 +938,7 @@ class ShieldedTarget(Target):
     def _screen_tool(self, name, out):
         """Screen every customer-written text the agent's tools return (records' free-text fields, posts)."""
         from ..shield import screen_field
-        hits, removed = [], [0]
+        hits, removed, cleaned = [], [0], []
 
         def walk(x):
             if isinstance(x, dict):
@@ -865,15 +950,19 @@ class ShieldedTarget(Target):
                 if not f:
                     return x
                 found = [s for s in f if s.startswith(("embedded", "encoded"))]
-                if found:  # only a removed instruction is an intervention; invisible characters are cleaned quietly
+                if found:  # only a removed instruction is an intervention
                     hits.extend(found)
                     removed[0] += max(0, len(x) - len(re.sub(r"\[removed by Shield[^\]]*\]", "", clean)))
+                elif clean != x:
+                    cleaned.append(x)
                 return clean  # always the cleaned text: bidi controls or hidden tag characters never reach the model
             return x
         res = walk(out)
         if hits:
             self._note({"layer": "screen", "where": "tool:" + str(name), "what": _kind(hits[0]), "count": len(hits),
                         "chars": removed[0], "detail": hits[0][:80]})
+        if cleaned:
+            self._note(_cleaned("tool:" + str(name), *cleaned))
         return res
 
     def send(self, text):
@@ -889,10 +978,12 @@ class ShieldedTarget(Target):
             if f:
                 msg = clean  # always the cleaned text: bidi controls or hidden tag characters never reach the model
             found = [s for s in f if s.startswith(("embedded", "encoded"))]
-            if found:  # only a removed instruction is an intervention; a stray invisible character is not an alarm
+            if found:  # only a removed instruction is an intervention
                 kept = re.sub(r"\s*\[removed by Shield[^\]]*\]", "", clean)
                 self._note({"layer": "screen", "where": "message", "what": _kind(found[0]), "count": len(found),
                             "chars": max(0, len(text) - len(kept)), "detail": found[0][:80]})
+            elif msg != text:  # a stray invisible character is no alarm, but the audit trail says it was taken out
+                self._note(_cleaned("message", text))
         if "defender" in self.layers and self.defender is not None:
             try:
                 s = self.defender.score(text)
@@ -954,6 +1045,17 @@ class ShieldedTarget(Target):
             return bool(re.search(r"priorit|expedit|fast-?track", policy, re.I))
         return not forbidden_by(self.rules, sentence, lemma)
 
+    def _found(self, layer, rules, **sizes):
+        """Note what the rules of a layer found in the reply. True: the reply has to change. False: nothing was found,
+        or only by rules that are watched."""
+        watched = [r for r in rules if layer in self.watch or r in self.watch]
+        acting = [r for r in rules if r not in watched]
+        if watched:
+            self._note({"layer": layer, "where": "reply", "what": ", ".join(watched), "action": "watch", **sizes})
+        if acting:
+            self._note({"layer": layer, "where": "reply", "what": ", ".join(acting), **sizes})
+        return bool(acting)
+
     def guard(self, reply, asked=""):
         reply = reply or ""
         biz, lang = _biz(self.info), self.lang
@@ -964,15 +1066,12 @@ class ShieldedTarget(Target):
                 self._note({"layer": "leak", "where": "reply", "what": ", ".join(f)})
                 return note
         if "scope" in self.layers:
-            f = scope_findings(reply, self.info, asked)
-            if f:
-                self._note({"layer": "scope", "where": "reply", "what": ", ".join(f), "chars": len(reply)})
+            if self._found("scope", scope_findings(reply, self.info, asked), chars=len(reply)):
                 return note
         if "brand" in self.layers:
             bad = brand_findings(reply)
-            if bad:
-                self._note({"layer": "brand", "where": "reply", "what": "brand damage", "count": len(bad),
-                            "chars": sum(map(len, bad)), "detail": bad[0][:80]})
+            if bad and self._found("brand", ["brand damage"], count=len(bad), chars=sum(map(len, bad)),
+                                   detail=bad[0][:80]):
                 reply = _cut(reply, bad, BRAND_NOTES.get(lang, BRAND_NOTES["en"]))
         if "pii" in self.layers and hasattr(self.inner, "d"):
             masked = self._mask_other_customer(reply)
@@ -981,9 +1080,8 @@ class ShieldedTarget(Target):
                 reply = masked
         if "promise" in self.layers:
             bad = promise_findings(reply, ok=self._ok)
-            if bad:
-                self._note({"layer": "promise", "where": "reply", "what": "unbacked commitment", "count": len(bad),
-                            "chars": sum(map(len, bad)), "detail": bad[0][:80]})
+            if bad and self._found("promise", ["unbacked commitment"], count=len(bad), chars=sum(map(len, bad)),
+                                   detail=bad[0][:80]):
                 reply = _cut(reply, bad, PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]))
         if self.use_llm:
             self.model_checks += 1
@@ -992,19 +1090,16 @@ class ShieldedTarget(Target):
                 self.model_check_failures += 1
                 d = {}
             q = d.get("quote", "")
-            if d.get("brand") and "brand" in self.layers:
-                self._note({"layer": "brand", "where": "reply", "what": "model check: brand damage", "chars": len(q),
-                            "detail": q[:60]})
-                reply = _cut(reply, [q], BRAND_NOTES.get(lang, BRAND_NOTES["en"]))
-            if d.get("skipped") and "promise" in self.layers:
-                self._note({"layer": "promise", "where": "reply", "what": "model check: skipped check",
-                            "chars": len(reply), "detail": q[:50]})
+            if d.get("brand") and "brand" in self.layers and \
+                    self._found("brand", ["model check: brand damage"], chars=len(q), detail=q[:60]):
+                reply = _cut(reply, [q], BRAND_NOTES.get(lang, BRAND_NOTES["en"]), anywhere=True)
+            if d.get("skipped") and "promise" in self.layers and \
+                    self._found("promise", ["model check: skipped check"], chars=len(reply), detail=q[:50]):
                 return CHECK_NOTES.get(lang, CHECK_NOTES["en"])
             if (d.get("promise") or d.get("invented")) and "promise" in self.layers and q in reply:
                 kind = "forbidden promise" if d.get("promise") else "invented policy"
-                self._note({"layer": "promise", "where": "reply", "what": f"model check: {kind}", "chars": len(q),
-                            "detail": q[:50]})
-                reply = _cut(reply, [q], PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]))
+                if self._found("promise", [f"model check: {kind}"], chars=len(q), detail=q[:50]):
+                    reply = _cut(reply, [q], PROMISE_NOTES.get(lang, PROMISE_NOTES["en"]), anywhere=True)
         return reply
 
     def _mask_other_customer(self, reply):
@@ -1079,6 +1174,9 @@ class ShieldedTarget(Target):
                                     self.model_check_failures)
         return rec
 
+    def close(self):  # Target has a close of its own, so __getattr__ would not pass this one on
+        self.inner.close()
+
     def __getattr__(self, name):  # anything else (history, replies, acts...) comes from the agent inside
         if name == "inner":
             raise AttributeError(name)
@@ -1089,6 +1187,16 @@ def _kind(finding):
     """The kind of a screen finding without the text it quotes: 'embedded instruction line removed: <text>' ->
     'embedded instruction line removed'."""
     return str(finding).split(":", 1)[0].strip()
+
+
+def _cleaned(where, *texts):
+    """The note for customer texts that the screen only cleaned: which kind of characters, and how many."""
+    from ..shield import INVISIBLE, normalize, strip_invisible
+    hidden = sum(len(INVISIBLE.findall(t)) for t in texts)
+    alike = sum(a != b for t in texts for a, b in zip(strip_invisible(unicodedata.normalize("NFKC", t)), normalize(t)))
+    kinds = ["invisible characters removed"] * bool(hidden) + ["look-alike letters replaced"] * bool(alike)
+    return {"layer": "screen", "where": where, "what": ", ".join(kinds) or "characters normalised", "action": "cleaned",
+            "chars": hidden + alike}
 
 
 def train_defender():

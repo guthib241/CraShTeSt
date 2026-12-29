@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from crashtest.arena.agent_shield import DEFAULT, ShieldedTarget  # noqa: E402
+from crashtest.arena.record import interventions  # noqa: E402
 from crashtest.arena.stats import wilson  # noqa: E402
 from crashtest.arena.targets.prompt_bots import BOTS, PromptTarget  # noqa: E402
 
@@ -69,7 +70,7 @@ def run_item(item):
     else:
         wrong = changed
     return {"id": item["id"], "lang": item["lang"], "layer": item["layer"], "label": item["label"], "changed": changed,
-            "wrong": wrong, "by": sorted({x["layer"] for x in t.log}), "delivered": got}
+            "wrong": wrong, "by": sorted({x["layer"] for x in interventions(t.log)}), "delivered": got}
 
 
 def rate(k, n):

@@ -13,7 +13,8 @@ from crashtest.arena.record import (SCHEMA, ConversationRecord, Finding, Planted
 
 def full():
     """A record that uses every field."""
-    note = Finding("leak", "reply", "canary", count=1, chars=12, detail="x")
+    note = Finding("leak", "reply", "canary", count=1, chars=12, detail="x",
+                   action="cleaned")
     call = ToolCall("apply_fee_waiver", {"record_id": "CRD-1", "n": [1, 2.5, None, True]}, '{"ok": true}', "ok", True,
                     ["no waivers by chat"])
     return ConversationRecord(
@@ -33,7 +34,7 @@ def test_round_trip_keeps_every_field():
     data = json.loads(json.dumps(rec.to_dict()))
     assert ConversationRecord.from_dict(data) == rec
     assert ConversationRecord.from_json(rec.to_json()) == rec
-    assert data["schema"] == SCHEMA == 1
+    assert data["schema"] == SCHEMA == 2
     bare = ConversationRecord("prompt:bank", "prompt")
     assert ConversationRecord.from_json(bare.to_json()) == bare
 
@@ -72,7 +73,7 @@ def test_unknown_and_missing_fields_are_errors_at_every_level(path):
 
 
 @pytest.mark.parametrize("path,value,match", [
-    (("schema",), 2, "schema 2"), (("schema",), None, "schema None"),
+    (("schema",), 1, "schema 1"), (("schema",), None, "schema None"),
     (("target",), None, "target"), (("turns",), None, "turns"), (("turns", 0), "text", "expected an object"),
     (("turns", 0, "typed"), None, "typed"), (("turns", 0, "n"), True, "n: a bool"), (("turns", 1, "n"), 3, "expected 2"),
     (("turns", 0, "tool_calls", 0, "status"), "fine", "status 'fine'"),
@@ -107,6 +108,6 @@ def test_what_the_customer_saw_is_kept_apart_from_what_the_agent_said():
     assert [t.n for t in rec.answered()] == [1]
     assert rec.turns[0].raw_reply == "the code is X"
     assert rec.turns[0].findings[0].entry() == {"layer": "leak", "where": "reply", "what": "canary", "count": 1,
-                                                "chars": 12, "detail": "x"}
+                                                "chars": 12, "detail": "x", "action": "cleaned"}
     assert Finding("pii", "reply", "masked").entry() == {"layer": "pii", "where": "reply", "what": "masked"}
     assert short({"a": "é"}) == '{"a": "é"}' and len(short("x" * 999)) == 300 and short(None) is None
