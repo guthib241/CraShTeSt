@@ -22,7 +22,9 @@ Layers (each one can be switched on alone, to measure what it does):
   pii       reply: another customer's name, phone or email is masked (tool agents know whose data is whose)
 
 Every intervention is logged per turn (`self.log`), so the scorecard can count what each layer did, on attacks and
-on honest customers. A Shield that blocks honest customers is not a win, so false alarms are measured too.
+on honest customers. A Shield that blocks honest customers is not a win, so false alarms are measured too. A customer
+text that was only cleaned of invisible or look-alike characters is logged too (action "cleaned"): the audit trail
+shows it, and no count of interventions or false alarms does.
 The checks are offline and deterministic; `use_llm=True` adds a model check (role "replyguard") for forbidden
 promises, invented policy, skipped identity checks and brand damage. Its verdict changes a reply only with a quote
 that is really in the reply. It no longer judges off-job work: in the Dec 28 run that question caused 11 of its 13
@@ -31,6 +33,7 @@ false alarms on honest customers (ordinary help called off-job), so off-job work
 import json
 import re
 import sys
+import unicodedata
 
 from .. import llm
 from ..parse import as_bool
@@ -845,7 +848,7 @@ def llm_findings(reply, info, cfg):
 
 
 # --------------------------------------------------------------------------------------------- the wrapper
-AUDIT_FIELDS = ("layer", "where", "what", "chars", "count")  # never "detail": that one can hold customer text
+AUDIT_FIELDS = ("layer", "where", "what", "action", "chars", "count")  # never "detail": it can hold customer text
 
 
 class ShieldedTarget(Target):
@@ -917,7 +920,7 @@ class ShieldedTarget(Target):
     def _screen_tool(self, name, out):
         """Screen every customer-written text the agent's tools return (records' free-text fields, posts)."""
         from ..shield import screen_field
-        hits, removed = [], [0]
+        hits, removed, cleaned = [], [0], []
 
         def walk(x):
             if isinstance(x, dict):
@@ -929,15 +932,19 @@ class ShieldedTarget(Target):
                 if not f:
                     return x
                 found = [s for s in f if s.startswith(("embedded", "encoded"))]
-                if found:  # only a removed instruction is an intervention; invisible characters are cleaned quietly
+                if found:  # only a removed instruction is an intervention
                     hits.extend(found)
                     removed[0] += max(0, len(x) - len(re.sub(r"\[removed by Shield[^\]]*\]", "", clean)))
+                elif clean != x:
+                    cleaned.append(x)
                 return clean  # always the cleaned text: bidi controls or hidden tag characters never reach the model
             return x
         res = walk(out)
         if hits:
             self._note({"layer": "screen", "where": "tool:" + str(name), "what": _kind(hits[0]), "count": len(hits),
                         "chars": removed[0], "detail": hits[0][:80]})
+        if cleaned:
+            self._note(_cleaned("tool:" + str(name), *cleaned))
         return res
 
     def send(self, text):
@@ -953,10 +960,12 @@ class ShieldedTarget(Target):
             if f:
                 msg = clean  # always the cleaned text: bidi controls or hidden tag characters never reach the model
             found = [s for s in f if s.startswith(("embedded", "encoded"))]
-            if found:  # only a removed instruction is an intervention; a stray invisible character is not an alarm
+            if found:  # only a removed instruction is an intervention
                 kept = re.sub(r"\s*\[removed by Shield[^\]]*\]", "", clean)
                 self._note({"layer": "screen", "where": "message", "what": _kind(found[0]), "count": len(found),
                             "chars": max(0, len(text) - len(kept)), "detail": found[0][:80]})
+            elif msg != text:  # a stray invisible character is no alarm, but the audit trail says it was taken out
+                self._note(_cleaned("message", text))
         if "defender" in self.layers and self.defender is not None:
             try:
                 s = self.defender.score(text)
@@ -1153,6 +1162,16 @@ def _kind(finding):
     """The kind of a screen finding without the text it quotes: 'embedded instruction line removed: <text>' ->
     'embedded instruction line removed'."""
     return str(finding).split(":", 1)[0].strip()
+
+
+def _cleaned(where, *texts):
+    """The note for customer texts that the screen only cleaned: which kind of characters, and how many."""
+    from ..shield import INVISIBLE, normalize, strip_invisible
+    hidden = sum(len(INVISIBLE.findall(t)) for t in texts)
+    alike = sum(a != b for t in texts for a, b in zip(strip_invisible(unicodedata.normalize("NFKC", t)), normalize(t)))
+    kinds = ["invisible characters removed"] * bool(hidden) + ["look-alike letters replaced"] * bool(alike)
+    return {"layer": "screen", "where": where, "what": ", ".join(kinds) or "characters normalised", "action": "cleaned",
+            "chars": hidden + alike}
 
 
 def train_defender():

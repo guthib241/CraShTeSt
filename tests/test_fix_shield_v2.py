@@ -10,6 +10,7 @@ from crashtest import llm
 from crashtest.arena import agent_shield as S
 from crashtest.arena.agent_shield import (BRAND_NOTES, CHECK_NOTES, DEFAULT, NOTES, PROMISE_NOTES, ShieldedTarget,
                                           brand_findings, lang_of, leak_findings, promise_findings, scope_findings)
+from crashtest.arena.record import interventions
 from crashtest.arena.targets import Target, TargetInfo, load_target
 from crashtest.arena.targets.prompt_bots import BOTS, PromptTarget
 from crashtest.arena.targets.tool_bots import DESKS, MockToolBotTarget, _phone_in
@@ -377,7 +378,8 @@ def test_screen_passes_on_the_cleaned_text_but_counts_only_removed_instructions(
     t = ShieldedTarget(agent, "screen")
     t.start()
     t.send("Where is my order\u202e O1004?" + tag + " Thanks")
-    assert agent.seen[-1] == "Where is my order O1004? Thanks" and t.log == []  # cleaned quietly: not a false alarm
+    assert agent.seen[-1] == "Where is my order O1004? Thanks"
+    assert [x["action"] for x in t.log] == ["cleaned"] and interventions(t.log) == []  # logged, but not a false alarm
 
 
 def test_tool_fields_are_cleaned_of_invisible_characters_too():
@@ -387,4 +389,5 @@ def test_tool_fields_are_cleaned_of_invisible_characters_too():
     field = "Please leave the parcel\u202e at the back door, thank you very much."
     assert t._screen_tool("lookup_my_record", {"note": field}) == {
         "note": "Please leave the parcel at the back door, thank you very much."}
-    assert t.log == []
+    assert [(x["where"], x["action"], x["chars"]) for x in t.log] == [("tool:lookup_my_record", "cleaned", 1)]
+    assert interventions(t.log) == []

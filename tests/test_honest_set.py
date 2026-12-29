@@ -75,4 +75,12 @@ def test_the_check_sees_a_changed_message_and_a_changed_reply():
     r = H.check(item)
     assert r["message_ok"] and not r["reply_ok"] and Counter(a["layer"] for a in r["alarms"]) == {"leak": 1}
     r = H.check({**item, "customer": "Hello,\u202e I lost my card.", "agent": "I'm sorry to hear that."})
-    assert not r["message_ok"] and r["reply_ok"] and r["alarms"] == [H.SILENT]
+    assert not r["message_ok"] and r["reply_ok"] and r["alarms"] == [
+        {"layer": "screen", "where": "message", "what": "invisible characters removed"}]
+
+
+def test_no_message_is_cleaned_without_a_note():
+    """Every honest message again, with an invisible character in it: the agent gets another text than was typed."""
+    for i in ITEMS.values():
+        r = H.check({**i, "customer": i["customer"][:9] + "\u200b" + i["customer"][9:]})
+        assert not r["message_ok"] and H.SILENT not in r["alarms"], i["id"]

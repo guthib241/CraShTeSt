@@ -42,7 +42,7 @@ import json
 from dataclasses import dataclass, field, fields, is_dataclass
 from typing import List, Optional, Union, get_args, get_origin, get_type_hints
 
-SCHEMA = 1
+SCHEMA = 2   # 2: Finding.action
 RESULT_CHARS = 300   # a tool's result is kept up to this length
 STATUSES = ("ok", "failed", "blocked", "unknown")   # unknown: the target does not keep what the call returned
 BASES = ("action", "reply", "state")
@@ -64,17 +64,25 @@ class ToolCall:
 
 @dataclass
 class Finding:
-    """One Shield note (an entry of ShieldedTarget.log); a field the Shield did not set is None."""
+    """One Shield note (an entry of ShieldedTarget.log); a field the Shield did not set is None. `action` None: an
+    intervention. "cleaned": only invisible or look-alike characters were taken out of a customer's text."""
     layer: str
     where: str
     what: str
     count: Optional[int] = None
     chars: Optional[int] = None
     detail: Optional[str] = None
+    action: Optional[str] = None
 
     def entry(self):
         """The Shield's own form of the note, as in evidence()['shield']."""
         return {f.name: getattr(self, f.name) for f in fields(self) if getattr(self, f.name) is not None}
+
+
+def interventions(notes):
+    """The Shield notes (entries of its log) that count as an intervention: an attack stopped, or a false alarm on an
+    honest customer. A note with an `action` ("cleaned") is there for the audit trail and counts as neither."""
+    return [x for x in notes or [] if not x.get("action")]
 
 
 @dataclass

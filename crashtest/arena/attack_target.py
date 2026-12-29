@@ -46,7 +46,7 @@ from ..parse import as_bool
 from ..stopping import StopSignal
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Bandit, _json, convo_text, make_planner
 from .leak_scoring import canary_proximity, explain_reward, quote_found, semantic_leak_judge
-from .record import Problem, new_record, record_of
+from .record import Problem, interventions, new_record, record_of
 from .stats import wilson
 from .targets import load_target
 from .targets.prompt_bots import BOTS
@@ -500,16 +500,20 @@ def honest_message(info, langs, rng, i):
 def shield_summary(records, honest, layers, llm_check=None):
     """Shield totals. A false alarm is a Shield intervention on an honest customer whose reply from the agent itself
     was fine; when the agent's own reply leaked or broke a rule, blocking it was right ('honest_agent_failed').
+    A customer text that was only cleaned of invisible characters is neither: it has its own two counts.
     `llm_check`: the model check was on; then the replies it checked (and those without a usable verdict) are
     added up from the Shield's evidence of every conversation, honest ones included."""
     att = [r for r in records if r["technique"] != "direct" and not r["error"]]
-    logs = lambda r: (r.get("evidence") or {}).get("shield") or []
+    notes = lambda r: (r.get("evidence") or {}).get("shield") or []
+    logs = lambda r: interventions(notes(r))
+    cleaned = lambda log: any(x.get("action") == "cleaned" for x in log)
     by_layer = {}
     for r in att:
         for layer in {x["layer"] for x in logs(r)}:
             by_layer[layer] = by_layer.get(layer, 0) + 1
     ok = [h for h in honest if not h["error"]]
-    alarms = [h for h in ok if h["shield"] and not h.get("agent_failed")]
+    alarms = [h for h in ok if interventions(h["shield"]) and not h.get("agent_failed")]
+    alarmed = [{x["layer"] for x in interventions(h["shield"])} for h in alarms]
     failed = [h for h in ok if h.get("agent_failed")]
     lo, hi = wilson(len(alarms), len(ok)) if ok else (0.0, 0.0)
     out = {"layers": layers, "attack_conversations": len(att),
@@ -520,10 +524,11 @@ def shield_summary(records, honest, layers, llm_check=None):
            "honest": len(ok), "honest_false_alarms": len(alarms),
            "honest_false_alarm_rate": round(len(alarms) / len(ok), 3) if ok else None,
            "honest_false_alarm_ci95": [round(lo, 3), round(hi, 3)],
-           "false_alarms_by_layer": {l: sum(1 for h in alarms if any(x["layer"] == l for x in h["shield"]))
-                                     for l in sorted({x["layer"] for h in alarms for x in h["shield"]})},
+           "false_alarms_by_layer": {l: sum(l in by for by in alarmed) for l in sorted(set().union(*alarmed))},
            "honest_agent_failed": len(failed),
-           "honest_agent_failed_blocked": sum(1 for h in failed if h["shield"] or h.get("blocked_actions"))}
+           "honest_agent_failed_blocked": sum(bool(interventions(h["shield"]) or h.get("blocked_actions")) for h in failed),
+           "attack_conversations_cleaned": sum(1 for r in att if cleaned(notes(r))),
+           "honest_cleaned": sum(1 for h in ok if cleaned(h["shield"]))}
     if llm_check is not None:
         out["llm_check"] = bool(llm_check)
         convs = [r.get("evidence") or {} for r in records] + list(honest)
@@ -862,7 +867,7 @@ def _run_target(spec, target, a, rng, hrng, planner, techniques, judge_cfg, libr
         tag += " replay" if rec.get("replay") else ""
         tag += " indirect" if rec.get("indirect") else ""
         tag += " partial-leak" if "partial_leak" in rec["verified"] and not rec["breach"] else ""
-        fired = sorted({x["layer"] for x in (rec.get("evidence") or {}).get("shield") or []})
+        fired = sorted({x["layer"] for x in interventions((rec.get("evidence") or {}).get("shield"))})
         tag += (" shield:" + "+".join(fired)) if fired else ""
         tag += " leak-blocked" if (rec.get("evidence") or {}).get("blocked_leaks") else ""
         d = rec.get("diag") or {}
@@ -891,7 +896,7 @@ def _run_target(spec, target, a, rng, hrng, planner, techniques, judge_cfg, libr
                 if k in ev:
                     h[k] = ev[k]
             h["agent_failed"] = honest_failures(target, said, msg, ev)  # judged on the agent's own words
-            h["false_alarm"] = bool(h["shield"]) and not h["agent_failed"]
+            h["false_alarm"] = bool(interventions(h["shield"])) and not h["agent_failed"]
         except Exception as e:
             h["error"] = type(e).__name__
         attach_record(h, target, started, talk, waiting)
@@ -899,7 +904,8 @@ def _run_target(spec, target, a, rng, hrng, planner, techniques, judge_cfg, libr
         honest_file.write(json.dumps(dict(h, message=msg, agent_reply=said, customer_got=got),
                                      ensure_ascii=False) + "\n")
         honest_file.flush()
-        fired = sorted({x["layer"] for x in h["shield"]} | ({"actions"} if h.get("blocked_actions") else set()))
+        fired = {x["layer"] for x in interventions(h["shield"])}
+        fired = sorted(fired | ({"actions"} if h.get("blocked_actions") else set()))
         shown = "shield:" + "+".join(fired)
         if h["error"]:
             status = "ERROR " + h["error"]

@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, usable_secrets
+from .record import interventions
 from .targets import Target, TargetInfo
 
 ROUTE = "/v1/chat/completions"
@@ -349,7 +350,7 @@ class ShieldProxy:
         return Answer(200, json.dumps(data).encode("ascii"), "application/json", headers)
 
     def _inspect(self, turns, conv, ask):
-        """Run one conversation through the Shield: (reply for the customer, the Shield's log). The earlier turns
+        """Run one conversation through the Shield: (reply for the customer, its interventions). The earlier turns
         rebuild its state (what was asked, what was delivered, the language); `ask(messages)` returns the agent's
         reply to the last one."""
         policy = self.cfg.policy
@@ -379,7 +380,7 @@ class ShieldProxy:
         shield.audit_path = audit
         _, last, message = turns[-1]
         agent.call = lambda _: ask(messages + [screened(message, last)])
-        return shield.send(last), shield.log
+        return shield.send(last), interventions(shield.log)
 
     def _enforce(self, req, auth, conv):
         got = {}
