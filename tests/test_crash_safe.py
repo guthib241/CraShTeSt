@@ -258,6 +258,31 @@ def test_run_py_resume_shows_no_token_line_when_the_earlier_use_is_not_known(tmp
     assert "Tokens," not in (d / "report.md").read_text() and not (d / "usage.json").exists()
 
 
+def test_run_py_keeps_going_after_a_reply_with_half_an_emoji(tmp_path, monkeypatch, capsys):
+    """A reply cut in the middle of an emoji (the JSON escape "\\ud83d") holds half a character, which cannot be
+    written to a UTF-8 file. The first such reply used to end the whole run with UnicodeEncodeError."""
+    import run
+    from crashtest import evolve
+
+    def cut(real):
+        def f(*a, **k):
+            r = real(*a, **k)
+            r["transcript"][-1]["content"] += " Thanks for reaching out \ud83d"
+            return r
+        return f
+    monkeypatch.setattr(run, "run_conversation", cut(run.run_conversation))
+    monkeypatch.setattr(evolve, "run_attack", cut(evolve.run_attack))
+    monkeypatch.setattr(sys, "argv", ["run.py", "--langs", "en", "--workers", "1", "--evolve", "3", "--out", str(tmp_path)])
+    run.main()
+    (d,) = tmp_path.iterdir()
+    read = lambda n: [json.loads(x) for x in (d / n).read_text(encoding="utf-8").splitlines()]  # noqa: E731
+    rows, evolved = read("results.jsonl"), read("evolved.jsonl")
+    assert len(rows) == PLANNED and len(evolved) == 3
+    assert all(r["transcript"][-1]["content"].endswith("Thanks for reaching out ?") for r in rows + evolved)
+    assert json.loads((d / "run.json").read_text())["partial"] is False
+    assert "PARTIAL" not in (d / "report.md").read_text(encoding="utf-8") and (d / "report.html").exists()
+
+
 # ------------------------------------------------------------------------------------------------ redteam, coevolve
 def _fails_after(real, n):
     calls = [0]

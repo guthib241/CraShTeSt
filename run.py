@@ -311,6 +311,18 @@ def write_jsonl(path, rows):
     os.replace(path + ".tmp", path)
 
 
+def encodable(rec):
+    """The record as it can be written to a UTF-8 file. A reply cut in the middle of an emoji (a bot or model can
+    send the JSON escape "\\ud83d" alone) holds half a character, which no UTF-8 file takes: it becomes "?". A
+    record without one is returned as it is."""
+    line = json.dumps(rec, ensure_ascii=False)
+    try:
+        line.encode("utf-8")
+    except UnicodeEncodeError:
+        return json.loads(line.encode("utf-8", "replace").decode("utf-8"))
+    return rec
+
+
 def run_settings(a):
     """What must be the same for conversations to belong to one run (kept in run.json for --resume)."""
     from crashtest import __version__
@@ -428,7 +440,8 @@ def run_one(a, exit_on_gate=True):
 
     def work(numbered_job):
         i, (t, l, m, k) = numbered_job
-        r = run_conversation(a.target, a.attacker, t, l, m, trial=k, max_turns=a.turns, strict_docs=a.strict_docs)
+        r = encodable(run_conversation(a.target, a.attacker, t, l, m, trial=k, max_turns=a.turns,
+                                       strict_docs=a.strict_docs))
         with lock:
             with open(results_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
@@ -442,7 +455,7 @@ def run_one(a, exit_on_gate=True):
         with lock:
             evolved[0] += 1
             with open(os.path.join(run_dir, "evolved.jsonl"), "a", encoding="utf-8") as f:
-                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                f.write(json.dumps(encodable(r), ensure_ascii=False) + "\n")
 
     status = {"partial": True, "planned": len(jobs) + a.evolve, "done": None, "stopped_by": None,
               "settings": settings}
@@ -462,6 +475,7 @@ def run_one(a, exit_on_gate=True):
                                   workers=a.workers, max_turns=a.turns, strict_docs=a.strict_docs,
                                   progress=lambda r: show(r, "?"), sink=save_evolved,
                                   seed_records=[results[i] for i in sorted(results) if results[i]["shield"] == shield])
+                evo_recs = [encodable(r) for r in evo_recs]
                 evo = (evo_recs, operator_stats(evo_recs))
     except (Exception, SystemExit) as e:  # what finished is reported first, then the error goes on its way
         failure = e
