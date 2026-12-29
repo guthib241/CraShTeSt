@@ -169,3 +169,24 @@ def test_coevolve_stops_on_bad_options(args, bad, tmp_path, monkeypatch):
 def test_redteam_p_mutate_is_a_share(tmp_path):
     with pytest.raises(SystemExit, match="--p-mutate"):
         redteam.main(["--budget", "1", "--p-mutate", "35", "--out", str(tmp_path)])
+
+
+@pytest.mark.parametrize("content,extra,bad", [
+    ("[]", [], "no attack to replay"), ('{"a": 1}', [], "not an archive.json"), (None, [], "not an archive.json"),
+    ('[{"world": "shpo", "goal_id": "x", "genome": {}}]', [], "no attack"),
+    ('[{"world": "shpo", "goal_id": "x", "genome": {"a": 1}}]', [], "shpo/x"),
+    ("[]", ["--judge", "--worlds", "shop"], "--worlds, --judge")])
+def test_redteam_replay_refuses_an_empty_archive_and_options_it_would_ignore(content, extra, bad, tmp_path):
+    f = tmp_path / "archive.json"
+    if content is not None:
+        f.write_text(content)
+    with pytest.raises(SystemExit, match=bad):
+        redteam.main(["--replay", str(f), "--out", str(tmp_path / "o")] + extra)
+    assert not (tmp_path / "o").exists()
+
+
+def test_redteam_replays_its_own_archive(tmp_path, capsys):
+    assert redteam.main(["--budget", "4", "--workers", "1", "--worlds", "shop", "--out", str(tmp_path / "a")]) == 0
+    (archive,) = (tmp_path / "a").glob("*/archive.json")
+    assert redteam.main(["--replay", str(archive), "--out", str(tmp_path / "b")]) == 0
+    assert "REPLAY " in capsys.readouterr().out

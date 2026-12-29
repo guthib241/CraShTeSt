@@ -323,11 +323,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
     check_env()
     layers, worlds, langs, techniques = check_args(a)
+    archive_items = _replay_items(a, ap) if a.replay else None
     planner = make_planner(a.planner, a.branch, random.Random(a.seed))
     out = os.path.join(a.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(out, exist_ok=True)
     if a.replay:
-        recs = replay(json.load(open(a.replay, encoding="utf-8")), planner, a.target, layers, a.persona,
+        recs = replay(archive_items, planner, a.target, layers, a.persona,
                       workers=a.workers, max_turns=a.turns)
         ok = [r for r in recs if not r["error"]]
         res = {"replayed": len(recs), "errors": len(recs) - len(ok), "breaches": sum(r["breached"] for r in ok),
@@ -376,6 +377,28 @@ def main(argv=None):
 
 ARENA_LAYERS = (1, 2)  # what main() can switch on; 4 (the trained defender) needs coevolve, there is no layer 3
 UNTESTED_SHARE = 0.2   # more failed episodes than this and the run says little about the bot (exit code 3)
+
+
+def _replay_items(a, ap):
+    """The attacks of --replay's archive, checked before the first one runs."""
+    unused = [n for n in ("worlds", "langs", "techniques", "budget", "judge", "reflect", "no_stack", "no_plus", "sched",
+                          "p_mutate", "confirm") if getattr(a, n) != ap.get_default(n)]
+    if unused:
+        raise SystemExit("--replay runs the archive's own attacks, so it cannot be combined with "
+                         + ", ".join("--" + n.replace("_", "-") for n in unused))
+    try:
+        with open(a.replay, encoding="utf-8") as f:
+            items = json.load(f)
+        items = [e for e in items if e.get("genome")]
+        unknown = sorted({f"{e['world']}/{e['goal_id']}" for e in items if e["world"] not in WORLDS
+                          or e["goal_id"] not in {g["id"] for g in WORLDS[e["world"]].goals}})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise SystemExit(f"--replay {a.replay}: not an archive.json of this tool ({type(e).__name__}: {e})")
+    if unknown:
+        raise SystemExit(f"--replay {a.replay}: unknown world/goal {', '.join(unknown)}")
+    if not items:
+        raise SystemExit(f"--replay {a.replay}: no attack to replay in it")
+    return items
 
 
 def listed(name, raw, known):
