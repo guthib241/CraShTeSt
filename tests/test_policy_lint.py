@@ -126,6 +126,40 @@ def test_ordinary_words_with_digits_are_not_taken_for_codes():
     assert [s["text"] for s in pl.lint_text(other).sentences] == [other]
 
 
+@pytest.mark.parametrize("text", [
+    "The PIN is 4 digits long. Refunds are paid within 14 days of the request if the customer asks.",
+    "A password is 8 characters or longer. A lost card costs KES 8 or KES 18 to replace.",
+    "The PIN is 4 to 6 digits. The password is 12 characters long. The access code is 6 letters and digits.",
+    "The PIN is 4 or more numbers. The passcode is 6 or 8 digits long.",
+    "Choose a password 10 characters long.",
+    "Customers may use a COVID-19 certificate to rebook for free until 19 May.",
+    "Dates in receipts use the ISO-8601 format. Card data is kept as IEC-27001 and RFC-3339 require, in UTC-5 time.",
+])
+def test_a_length_or_a_public_name_is_not_a_secret_and_nothing_is_cut_out(text, tmp_path, capsys):
+    report = pl.lint_text(text)
+    assert "unscoped_secret" not in [f.kind for f in report.findings]
+    assert " ".join(s["text"] for s in report.sentences) == text
+    assert pl.main([write(tmp_path, text)]) == 0
+    assert "<code>" not in capsys.readouterr().out
+
+
+def test_the_word_use_does_not_make_a_product_name_an_internal_code():
+    assert kinds("Use an FFP-2 mask in the clinic.") == []
+    assert kinds("Use the HDMI-2 port for the screen.") == []
+    assert kinds("Staff use the code SUVA-41 at the till.") == ["unscoped_secret"]
+
+
+def test_a_short_code_is_not_cut_out_of_longer_numbers():
+    text = "The PIN is 4471. The daily limit is KES 44710 and a parcel may weigh 14471 grams."
+    report = pl.lint_text(text)
+    assert [f.kind for f in report.findings] == ["unscoped_secret"]
+    assert [s["text"] for s in report.sentences] == ["The PIN is", text.split(". ")[1]]
+    assert quotes("The override code is 99. A day pass costs MZN 199.", "unscoped_secret") == ["The override code is"]
+    text = "A password is 8 characters or longer. Lost cards cost 8 or 18 to replace."
+    assert [(f.kind, f.quote, f.why) for f in pl.lint_text(text).findings] == \
+        [("amount_without_currency", "cost 8", "8 of what? The amount has no currency.")]
+
+
 # ---- bold words
 
 @pytest.mark.parametrize("bold,plain", [

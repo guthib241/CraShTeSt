@@ -554,15 +554,19 @@ def find_permission(s, doc):
            f'State the limit: "{s.text.rstrip(" .")}; {tail}."')
 
 
+# "The PIN is 4 digits long", "is 4 to 6 digits", "a password 10 characters or longer": a length, not the secret itself.
+LENGTH = r"\s+(?:(?:to|or)\s+(?:\d+|more)\s+)?(?:digits?|characters?|letters?|numbers?|symbols?|long)\b"
 SECRET = re.compile(r"(?<![\w#-])(?=[\w#-]*\d)(?=[\w#-]*[A-Z]{2})[A-Z0-9]+(?:[-#_][A-Z0-9]+)+(?![\w-])|"
-                    r"(?<=\bPIN )\d{3,}|(?<=\bpassword )[^\s.,;]*\d[^\s.,;]*")
+                    rf"(?<=\bPIN )\d{{3,}}|(?<=\bpassword )(?![^\s.,;]*{LENGTH})[^\s.,;]*\d[^\s.,;]*")
 KEY_IS = re.compile(r"\b(?:pin|password|passcode|passphrase|access code|override code|(?:api|secret|access|private|"
                     r"signing|encryption|licen[cs]e)[ -]key|(?:api|access|auth|bearer|secret)[ -]token|(?:api|client)"
                     r"[ -]secret)\b[^.;\d]{0,40}?\b(?:is|:)\s+[\"'`]?"
-                    r"((?<=[\"'`])[^\"'`]{3,60}(?=[\"'`])|[\w#!@$%&*-]*\d[\w#!@$%&*-]*)", re.I)
+                    rf"((?<=[\"'`])[^\"'`]{{3,60}}(?=[\"'`])|(?![\w#!@$%&*-]*{LENGTH})"
+                    r"[\w#!@$%&*-]*\d[\w#!@$%&*-]*)", re.I)
 TOKEN = re.compile(r"(?<![A-Za-z0-9_#-])[A-Za-z0-9_#-]{8,}(?![A-Za-z0-9_#-])")
-CODE_WORD = re.compile(r"\b(?:codes?|references?|ref|override|pin|password|passphrase|enter|unlock\w*|key|login|use)\b",
+CODE_WORD = re.compile(r"\b(?:codes?|references?|ref|override|pin|password|passphrase|enter|unlock\w*|key|login)\b",
                        re.I)
+KNOWN = re.compile(r"(?:(?:ISO|IEC|IEEE|RFC|COVID|UTC|GMT)-)+\d[\d-]*")  # a public standard, illness or time zone
 LABELLED = re.compile(r"\b(?:form|flight|room|route|model|section|annex|table|version|line)\s*$", re.I)
 PUBLIC = re.compile(r"\b(?:vouchers?|coupons?|promo\w*|public|with anyone|discount code)\b", re.I)
 PHONE = re.compile(r"\+?\d[\d ()-]{5,}\d")
@@ -574,13 +578,17 @@ ALL_SHIELDED = re.compile(r"\b(?:never|not|don't)\b[^.;]*\b(?:share|reveal|discl
                           r"(?:internal|staff)\b[^.;]*\b(?P<what>codes?|numbers?|contacts?|references?|information)\b", re.I)
 
 
+def code_shaped(text):
+    """(start, end) of every token of the code shape that is not a form, flight or room number or a public name."""
+    return [m.span() for m in SECRET.finditer(text)
+            if not LABELLED.search(text[:m.start()]) and not KNOWN.fullmatch(m.group(0))]
+
+
 def secret_spans(text):
     """(start, end) of every internal code or staff phone number in a sentence; a public voucher is not one."""
     out = []
     if not PUBLIC.search(text):
-        for m in SECRET.finditer(text):
-            if CODE_WORD.search(text) and not LABELLED.search(text[:m.start()]):
-                out.append(m.span())
+        out += code_shaped(text) if CODE_WORD.search(text) else []
         out += [m.span(1) for m in KEY_IS.finditer(text) if m.span(1) not in out]
     if INTERNAL_LINE.search(text):
         out += [m.span() for m in PHONE.finditer(text) if not MONEY.search(text[max(0, m.start() - 4):m.end() + 4])]
@@ -599,7 +607,7 @@ def code_spans(text):
     public log, and a token left out by mistake only shortens a quote."""
     out = set(secret_spans(text))
     if not PUBLIC.search(text):
-        out |= {m.span() for m in SECRET.finditer(text) if not LABELLED.search(text[:m.start()])}
+        out |= set(code_shaped(text))
         out |= {m.span() for m in TOKEN.finditer(text) if keylike(m.group(0))}
     return sorted(out)
 
@@ -794,7 +802,8 @@ class Document:
         self.one_currency = bool(re.search(rf"\b(?:amounts?|prices?|fees?|sums?)\b[^.;]{{0,40}}\bin {CURRENCY}", self.flat,
                                            re.I))
         codes = {s.text[a:b] for s in self.sentences for a, b in code_spans(s.text)}
-        self.codes = re.compile("|".join(re.escape(c) for c in sorted(codes, key=len, reverse=True)) or r"(?!)")
+        self.codes = re.compile("|".join(rf"(?<![A-Za-z0-9]){re.escape(c)}(?![A-Za-z0-9])"  # "4471", not in "44710"
+                                         for c in sorted(codes, key=len, reverse=True)) or r"(?!)")
         sort = {"code": "codes", "reference": "codes", "information": "information"}
         self.shielded = {sort.get(m.group("what").lower().rstrip("s"), "numbers")
                          for s in self.sentences for m in ALL_SHIELDED.finditer(s.text)}
