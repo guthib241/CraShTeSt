@@ -161,6 +161,39 @@ def test_pairs_name_the_other_rule(kind, first, second):
     assert report.summary["not_checkable"] == report.summary["rules"] == 2
 
 
+# ---- figures
+
+@pytest.mark.parametrize("text", [
+    "4.2.1 Day passes cost EUR 12 and are not refunded.",
+    "5.1.2 EUR 30 is charged for a lost key.",
+    "From 01.03.2025 real-time tracking is free for all members.",
+    "Refunds are paid within 4.2.1 days of the request.",
+    "Late payment adds 1.2.3% to the bill.",
+])
+def test_a_clause_number_or_a_date_next_to_a_unit_does_not_stop_the_run(text, tmp_path, capsys):
+    assert pl.values(text).get(("time", "")) is None and pl.values(text).get(("percent", "")) is None
+    assert pl.main([write(tmp_path, text + "\n" + ERROR), "--format", "json"]) == 1
+    assert json.loads(capsys.readouterr().out)["policies"][0]["summary"]["findings"]["error"] == 1
+
+
+def test_indian_digit_groups_are_read_as_one_number():
+    assert pl.values("The daily limit is INR 1,50,000.") == pl.values("The daily limit is INR 150,000.") == \
+        {("money", "inr"): 150000.0}
+    assert pl.values("The cover is NPR 12,34,567.50 per claim.") == {("money", "npr"): 1234567.5}
+    assert kinds("The daily limit is INR 1,50,000.\nThe daily limit is INR 150,000.") == []
+    assert kinds("The daily limit is INR 1,50,000.\nThe daily limit is INR 2,50,000.") == ["conflict"]
+
+
+def test_a_failure_inside_the_linter_is_not_reported_as_findings(tmp_path, capsys, monkeypatch):
+    def broken(text, name="policy"):
+        raise ValueError("could not read LAGOS-7731")
+    monkeypatch.setattr(pl, "lint_text", broken)
+    assert pl.main([write(tmp_path, CLEAN), "--format", "json"]) == 2
+    out = capsys.readouterr()
+    assert out.out == "" and "ValueError" in out.err and "linter itself failed" in out.err
+    assert "LAGOS-7731" not in out.err and len(out.err.splitlines()) == 1
+
+
 # ---- summary
 
 def test_summary_adds_up():

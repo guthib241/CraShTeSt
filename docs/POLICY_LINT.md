@@ -8,7 +8,7 @@ python -m crashtest.arena.policy_lint my_policy.md --strict    # warnings fail t
 python -m crashtest.arena.policy_lint my_policy.md --format json
 ```
 
-Exit code 0: nothing at the chosen severity. 1: errors (with `--strict`, warnings too). 2: bad input. Notes (`info`) never fail a run.
+Exit code 0: nothing at the chosen severity. 1: errors (with `--strict`, warnings too). 2: bad input, or the linter itself failed (the message says which). Notes (`info`) never fail a run.
 
 **It reads English only.** Text in any other language gives the error `language_not_supported`, for the whole file or for the part that is in another language. It is never reported as clean.
 

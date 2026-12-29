@@ -17,8 +17,8 @@ Use:
     python -m crashtest.arena.policy_lint examples/policies --format json
     python -m crashtest.arena.policy_lint my_policy.md --strict
 
-Exit code: 0 nothing at or above the chosen severity, 1 findings (errors; with --strict warnings too), 2 bad input.
-`info` findings never fail a run. A code written in the policy is not repeated in the output, which may be a public
+Exit code: 0 nothing at or above the chosen severity, 1 findings (errors; with --strict warnings too), 2 bad input, or
+the linter itself failed (the message says which). `info` findings never fail a run. A code written in the policy is not repeated in the output, which may be a public
 log: the quote is the text next to it.
 """
 import argparse
@@ -27,6 +27,7 @@ import json
 import os
 import re
 import sys
+import traceback
 from dataclasses import asdict, dataclass
 
 LANGUAGES = ("English",)
@@ -637,9 +638,20 @@ def content(text):
             and w not in WORDS}
 
 
+INDIAN_GROUPS = re.compile(r"\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?")  # 1,50,000 is 150000
+
+
 def _number(n):
+    """The value of a figure, or None when the string is not one number (a clause number 4.2.1, a date 01.03.2025)."""
     n = n.lower()
-    return float(WORDS[n]) if n in WORDS else float(re.sub(r"[.,](?=\d{3}\b)", "", n).replace(",", ".").rstrip("."))
+    if n in WORDS:
+        return float(WORDS[n])
+    if INDIAN_GROUPS.fullmatch(n):
+        n = n.replace(",", "")
+    try:
+        return float(re.sub(r"[.,](?=\d{3}\b)", "", n).replace(",", ".").rstrip("."))
+    except ValueError:
+        return None
 
 
 def values(text):
@@ -653,11 +665,12 @@ def values(text):
     time = list(re.finditer(rf"\b({NUM})[\s-]+({UNIT})\b", text, re.I))
     if len(time) == 1 and time[0].group(1).lower() not in ("a", "an"):
         unit = time[0].group(2).lower().split()[-1].rstrip("s")
-        out[("time", "")] = _number(time[0].group(1)) * MINUTES[unit]
+        n = _number(time[0].group(1))
+        out[("time", "")] = None if n is None else n * MINUTES[unit]
     pct = PERCENT.findall(text)
     if len(pct) == 1:
         out[("percent", "")] = _number(re.search(r"\d[\d.,]*\d|\d", pct[0]).group(0))
-    return out
+    return {key: n for key, n in out.items() if n is not None}
 
 
 FEE = re.compile(r"\b(?:costs?|fees?|charges?|charged|price|priced|is|are|pays?)\b", re.I)
@@ -899,6 +912,11 @@ def main(argv=None):
         reports = [lint_text(read_policy(p), p) for p in policy_paths(a.path)]
     except PolicyError as e:
         print(f"policy lint: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # a bug here must not exit 1, which means "errors found"; the message may quote the policy
+        at = traceback.extract_tb(e.__traceback__)[-1]
+        print(f"policy lint: the linter itself failed ({type(e).__name__} at {os.path.basename(at.filename)}:"
+              f"{at.lineno}), so there is no result. This is a fault in the linter, not a finding.", file=sys.stderr)
         return 2
     if a.format == "json":
         print(json.dumps({"languages": list(LANGUAGES), "policies": [asdict(r) for r in reports]}, ensure_ascii=False,
