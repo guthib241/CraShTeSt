@@ -580,6 +580,18 @@ def test_bad_requests(run):
     assert agent.seen == [] and call(srv, user(ASK))[0] == 200
 
 
+def test_a_refusal_sent_before_the_body_is_read_still_arrives(run):
+    """413 and 411 are answered without reading the body. The proxy must go on reading what the client is still
+    sending: closing at once resets the connection, and the client gets a broken pipe instead of the status."""
+    srv, agent = run("Hello.")
+    large = b'{"x": "' + b"x" * 5_000_000 + b'"}'       # five times the limit
+    for _ in range(5):
+        refused(call(srv, raw=large), 413, "invalid_request_error")
+    for _ in range(40):
+        refused(call(srv, raw=iter([b"{}"])), 411, "invalid_request_error")
+    assert agent.seen == []
+
+
 def test_health(run):
     srv, agent = run("Hello.")
     status, _, body = call(srv, method="GET", path="/healthz")

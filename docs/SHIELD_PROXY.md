@@ -83,6 +83,7 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 
 - The proxy never repeats a request. For its own errors it sends `x-should-retry: false`, so OpenAI clients do not repeat them either.
 - With an audit trail, an unchecked reply is recorded there before it goes out.
+- 411, 413, 415, 404, 405 and a bad `Content-Length` are answered before the request body is read, and the connection is closed after them. Once the answer is sent, the proxy still reads and drops what the client is sending, for at most 2 seconds and 64 MB. A client that sends more than that can get a reset connection instead of the status.
 - An agent's error text is not passed on outside watch mode, because it can repeat the agent's instructions.
 
 ## Good to know

@@ -38,6 +38,7 @@ ROUTE = "/v1/chat/completions"
 MAX_BODY = 1_000_000          # bytes, for a request and for the agent's answer
 MAX_REPLY = 100_000           # characters of a reply the Shield checks (about a second of work); longer is refused
 MAX_REMEMBERED = 200_000      # characters of earlier replies kept per conversation id
+DRAIN_SECONDS, DRAIN_BYTES = 2.0, 64_000_000  # how much of a refused, unread request body is still read (and dropped)
 NO_EFFECT = {"actions", "pii"}  # layers that need the agent's own tool log or database: they do nothing here
 HEADER_VALUE = re.compile(r"[\x20-\x7e]+")
 CONVERSATION_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
@@ -510,8 +511,21 @@ class Handler(BaseHTTPRequestHandler):
         self._send(Answer(e.status, json.dumps(body).encode("ascii"), headers=headers))
 
     def _unread(self, status, message):
+        """Refuse a request without reading its body. The client may still be sending it, and closing now would reset
+        the connection: the client would get a broken pipe instead of this answer. So the answer goes out, the
+        sending side is closed, and what still arrives is read and dropped until the client hangs up, for a bounded
+        time and size."""
         self.close_connection = True  # the body was not read, so the connection cannot be used again
         self._refuse(Refused(status, "invalid_request_error", message))
+        end, left = time.monotonic() + DRAIN_SECONDS, DRAIN_BYTES
+        with contextlib.suppress(OSError, ValueError):
+            self.connection.shutdown(socket.SHUT_WR)
+            while left > 0 and time.monotonic() < end:
+                self.connection.settimeout(max(0.01, end - time.monotonic()))
+                part = self.rfile.read1(min(65536, left))
+                if not part:
+                    break
+                left -= len(part)
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
