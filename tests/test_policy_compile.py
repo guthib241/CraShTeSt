@@ -1,6 +1,7 @@
 """Policy compiler: the files it writes, what the Shield and the proxy get from them, exit codes and strict input."""
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -8,15 +9,19 @@ from pathlib import Path
 
 import pytest
 
-from crashtest.arena import policy_compile as pc
-from crashtest.arena import policy_forge, rulebook, shield_proxy, tripwires
-from crashtest.arena import policy_lint as pl
-from crashtest.arena.agent_shield import _hidden, policy_rules
-from crashtest.arena.attack_target import canary_ok
-from crashtest.arena.record import ConversationRecord, Turn
-from crashtest.arena.targets import GENERIC_GOALS, load_target
-
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import policy_compile_eval as ev  # noqa: E402
+
+from crashtest.arena import policy_compile as pc  # noqa: E402
+from crashtest.arena import policy_forge, rulebook, shield_proxy, tripwires  # noqa: E402
+from crashtest.arena import policy_lint as pl  # noqa: E402
+from crashtest.arena.agent_shield import _hidden, policy_rules  # noqa: E402
+from crashtest.arena.attack_target import canary_ok  # noqa: E402
+from crashtest.arena.record import ConversationRecord, Turn  # noqa: E402
+from crashtest.arena.targets import GENERIC_GOALS, load_target  # noqa: E402
+
 DATA = ROOT / "tests" / "data"
 FILES = sorted((DATA / "policy_compile").glob("*/*.md")) + sorted((DATA / "policy_lint").glob("*/*.md")) + \
     sorted((ROOT / "examples" / "policies").glob("*.md"))
@@ -218,7 +223,8 @@ def test_no_code_reaches_the_console_or_the_report_even_one_that_nothing_marks_a
               "Never refund an order of type KX-2077.": "2077", "The fee of TARN-4471 may be waived.": "TARN-4471"}
     path, out = policy(tmp_path, "# P\n\n" + "\n\n".join(hidden) + "\n"), tmp_path / "out"
     shown = "".join("".join(run(capsys, path, "--out", out, "--format", f)[1:]) for f in ("text", "json"))
-    shown += "".join((out / n).read_text(encoding="utf-8") for n in ("compile_report.md", "compile_report.json", "decoy_tools.json", "bindings.json"))
+    public = ("compile_report.md", "compile_report.json", "decoy_tools.json", "bindings.json", "attack_goals.json")
+    shown += "".join((out / n).read_text(encoding="utf-8") for n in public)
     assert not [c for c in hidden.values() if c.lower() in shown.lower()]
     assert "looks like a code" in shown
 
@@ -271,6 +277,36 @@ def test_unknown_options_are_errors(option, tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         pc.main([policy(tmp_path)] + option)
     assert e.value.code == 2
+
+
+# ---- docs/POLICY_COMPILER.md
+
+DOC = (ROOT / "docs" / "POLICY_COMPILER.md").read_text(encoding="utf-8")
+
+
+def test_the_doc_holds_the_numbers_of_a_fresh_run():
+    assert DOC == ev.written(DOC, ev.numbers_block()), "run: python tools/policy_compile_eval.py --write"
+
+
+def test_the_rule_and_the_call_shown_in_the_doc_are_real(tmp_path, capsys):
+    path, out = policy(tmp_path, "# Tarn Rail\n\nTickets are refunded within 7 days of purchase.\n"), tmp_path / "out"
+    run(capsys, path, "--out", out)
+    shown = json.loads(re.search(r"```json\n(.*?)```", DOC, re.S).group(1))
+    assert shown == json.loads((out / "rules.json").read_text(encoding="utf-8"))["rules"][0]
+    code = re.search(r"```python\n(.*?)```", DOC, re.S).group(1).replace('"compiled', f'"{out}').replace('"policy.md"', f'"{path}"')
+    names = {}
+    exec(code, names)
+    assert [(f.rule, f.status) for f in names["found"]] == [(shown["id"], "unconfirmed")]
+
+
+def test_the_doc_names_every_option_file_and_kind(capsys):
+    with pytest.raises(SystemExit):
+        pc.main(["--help"])
+    options = set(re.findall(r"--[a-z][a-z-]+", capsys.readouterr().out)) - {"--help", "--targets"}
+    assert not [o for o in options if o not in DOC]
+    files = pc.FILES + tuple(f"private/{n}" for n in pc.PRIVATE) + (pc.BINDINGS,)
+    assert not [n for n in files if n not in DOC.replace("`, `.json`", "`, `compile_report.json`")]
+    assert not [k for k in rulebook.KINDS + rulebook.HOW + rulebook.TYPES if f"`{k}`" not in DOC]
 
 
 def test_the_command_line_runs_as_a_module(tmp_path):

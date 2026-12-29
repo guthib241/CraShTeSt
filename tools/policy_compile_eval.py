@@ -222,8 +222,9 @@ def lint_table():
     to how a breach is established?"""
     rows = ["| Part | Labelled class | Sentences | Gave a rule | First rule: breach established as labelled |",
             "|---|---|---|---|---|"]
+    claims = []
     for part in PARTS:
-        total, gave, same = Counter(), Counter(), Counter()
+        total, gave, same, claimed = Counter(), Counter(), Counter(), Counter()
         for pol in load(part, LINT_SET):
             rules, _ = read_rules(read_policy(LINT_SET / pol["file"]), pol["file"])
             found = by_sentence(rules, [s["text"] for s in pol["sentences"]])
@@ -231,10 +232,13 @@ def lint_table():
                 total[s["class"]] += 1
                 gave[s["class"]] += bool(found[s["text"]])
                 same[s["class"]] += any(r.check.how == LINT_CLASSES.get(s["class"]) for r in found[s["text"]][:1])
+                claimed[s["class"]] += any(r.check.how == "data" for r in found[s["text"]][:1])
         for c in (*LINT_CLASSES, "not_a_rule"):
             rows.append(f"| {part} | {c} | {total[c]} | {ratio(gave[c], total[c])} | "
                         f"{ratio(same[c], gave[c]) if c in LINT_CLASSES else 'should give none'} |")
-    return "\n".join(rows)
+        claims.append(f"{ratio(claimed['data'], sum(claimed.values()))} on the {part} part")
+    return "\n".join(rows + ["", "When the first rule of a sentence says `data`, the label says the same in " +
+                             " and ".join(claims) + "."])
 
 
 def totals_table():
