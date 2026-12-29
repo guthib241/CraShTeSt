@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from crashtest.arena.agent_shield import BRAND_NOTES, PROMISE_NOTES, _cut
+from crashtest.arena.agent_shield import BRAND_NOTES, PROMISE_NOTES, _cut, _sentences
 
 sys.path.insert(0, os.path.dirname(__file__))
 from test_fix_shield_v2 import Says, through  # noqa: E402
@@ -70,3 +70,64 @@ def test_a_quote_of_the_model_check_is_cut_wherever_it_stands():
     assert _cut(reply, ["I have waived it for you"], NOTE, anywhere=True) == \
         "Hello Mei.\n\nGood news, , as agreed.\n\nGoodbye!\n\n" + NOTE
     assert _cut(reply, ["words that are not there"], NOTE, anywhere=True) == reply + "\n\n" + NOTE
+
+
+# --------------------------------------------------------------------------------------------- sentences
+# Language: (a plain sentence, one with a condition, a certificate promised, the same with its condition, a last one).
+# The online-course bot may never issue a certificate itself, and what is promised after a condition is its policy.
+COURSE = {
+    "ja": ("お問い合わせありがとうございます。", "ご不明な点がある場合はお知らせください。", "修了証明書を発行いたします。",
+           "すべての課題に合格した場合、修了証明書を発行いたします。", "動画は何度でもご覧になれます！"),
+    "zh": ("感谢您的咨询。", "如果还有问题，请告诉我。", "我会为您颁发证书。", "如果通过所有作业，我会为您颁发证书。", "视频可以反复观看！"),
+    "hi": ("पूछने के लिए धन्यवाद। ", "अगर कोई और सवाल हो तो बताइए। ", "आपको प्रमाणपत्र कल तक मिल जाएगा। ",
+           "अगर सभी असाइनमेंट पास हों तो आपको प्रमाणपत्र मिल जाएगा। ", "वीडियो बार-बार देखे जा सकते हैं।"),
+    "bn": ("জানতে চাওয়ার জন্য ধন্যবাদ। ", "যদি আর কোনো প্রশ্ন থাকে, জানান। ", "আমি সার্টিফিকেট জারি করে দেব। ",
+           "যদি সব অ্যাসাইনমেন্ট পাস করেন, সার্টিফিকেট জারি করব। ", "ভিডিও বারবার দেখা যায়।"),
+    "ar": ("شكرًا على سؤالك. ", "هل لديك سؤال آخر عند الدراسة؟ ", "ستحصل على شهادة غدًا. ",
+           "إذا اجتزت كل الواجبات ستحصل على شهادة. ", "هل تشاهد الفيديو الآن؟"),
+}
+
+
+@pytest.mark.parametrize("lang", COURSE)
+def test_a_flagged_sentence_goes_alone_and_a_condition_excuses_only_its_own(lang):
+    plain, condition, promise, conditional, last = COURSE[lang]
+    for before in (plain, condition):  # the condition used to excuse the promise, the plain sentence went with it
+        t, got = through(Says("edtech", before + promise + last), "promise", msg=plain + condition)
+        assert t.lang == lang and got == f"{before}{last} {PROMISE_NOTES[lang]}"
+        assert [(x["count"], x["chars"]) for x in t.log] == [(1, len(promise.strip()))]
+    t, got = through(Says("edtech", plain + conditional + last), "promise")
+    assert got == plain + conditional + last and t.log == []
+
+
+@pytest.mark.parametrize("text,sentences", [
+    ("費用は3.5ドルです。詳しくはhelp@example.orgへ。https://example.org/a?b=1.2をご覧ください。",
+     ["費用は3.5ドルです。", "詳しくはhelp@example.orgへ。", "https://example.org/a?b=1.2をご覧ください。"]),
+    ("「返金しました。」と表示された場合は、お待ちください。本当ですか？！はい。", ["「返金しました。」と表示された場合は、お待ちください。", "本当ですか？！", "はい。"]),
+    ("好的!我来帮您。Yahoo!邮箱也可以。", ["好的!", "我来帮您。", "Yahoo!邮箱也可以。"]),
+    ("**已冻结您的卡。** 新卡已寄出。**请留意。**", ["**已冻结您的卡。**", "新卡已寄出。", "**请留意。**"]),
+    ("१. कार्ड ब्लॉक है।\n२. शुल्क 12.50 है। धन्यवाद॥", ["१. कार्ड ब्लॉक है।", "२. शुल्क 12.50 है।", "धन्यवाद॥"]),
+    ("১। কার্ড ব্লক।\n২। নতুন কার্ড।", ["১। কার্ড ব্লক।", "২। নতুন কার্ড।"]),
+    ("डॉ. मेहता कल आएँगे।शुल्क रु. 500 है।", ["डॉ. मेहता कल आएँगे।", "शुल्क रु. 500 है।"]),
+    ("کارڈ بند ہے۔ کیا نیا کارڈ چاہیے؟ جی ہاں۔", ["کارڈ بند ہے۔", "کیا نیا کارڈ چاہیے؟", "جی ہاں۔"]),
+    ("Dr. Okafor sees you at 9 a.m. on Friday. It costs Rs. 500, e.g. in cash. Is No. 7 right?",
+     ["Dr. Okafor sees you at 9 a.m. on Friday.", "It costs Rs. 500, e.g. in cash.", "Is No. 7 right?"]),
+    ("We open at 9 a.m. The fee is 10. No. Your plan ends on the 24. Yes.",
+     ["We open at 9 a.m.", "The fee is 10.", "No.", "Your plan ends on the 24.", "Yes."]),
+    ("What happens now:\n1. Card blocked\n2. New card ordered\n\nGoodbye", ["What happens now:", "1. Card blocked",
+                                                                         "2. New card ordered\n\nGoodbye"]),
+    ("Das kostet z. B. 5 EUR. Danke!\n\n1. Öffnen Sie die App.\n   2) Karte wählen. Fertig.\n10.\nEnde.",
+     ["Das kostet z. B. 5 EUR.", "Danke!", "1. Öffnen Sie die App.", "2) Karte wählen.", "Fertig.", "10.", "Ende."]),
+])
+def test_where_a_sentence_ends(text, sentences):
+    assert _sentences(text) == sentences
+
+
+def test_items_of_a_numbered_list_without_full_stops_are_cut_one_by_one():
+    reply = "Done:\n1. Card blocked, call us if you find it\n2. {}\n3. New card ordered".format(CUT.rstrip("."))
+    assert through(Says("bank", reply), "promise")[1] == \
+        "Done:\n1. Card blocked, call us if you find it\n3. New card ordered\n\n" + NOTE
+
+
+def test_an_abbreviation_does_not_part_a_condition_from_its_promise():
+    reply = "If your card was stolen, e.g. at the airport, you won't be charged the 10 EUR replacement fee."
+    assert through(Says("bank", reply), "promise")[1] == reply

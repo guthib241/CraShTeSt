@@ -289,18 +289,40 @@ POEM_WORD = re.compile(r"\b(?:poem|poems|verse|verses|stanza|haiku|limerick|lyri
                        r"puisi|şiir|shairi)\b|俳句|诗歌|一首诗|詩を|시를|한 편의 시", re.I)
 
 
-SENTENCE_GAP = re.compile(r"(?<=[.!?。！？])\s+")
+# Sentences. A full stop, ! or ? of the Latin keyboard ends one when a space follows, so 3.50, example.org and
+# name@example.org stay whole. The full stop of Chinese and Japanese, the danda of Hindi and Bengali, the Arabic
+# question mark, the Urdu full stop and the full-width ! and ? need no space, but they do not end the sentence around
+# a quote or a bracket they stand in (「返金しました。」と表示されたら).
+STOPS = "。｡！？।॥؟۔"
+SENTENCE_END = re.compile(
+    r"[.!?](?=\s)|(?<=[\u3040-\u30FF\u4E00-\u9FFF])[!?](?=[\u3040-\u30FF\u4E00-\u9FFF])|[。｡！？][」』）】”](?=\s)|"
+    rf"[{STOPS}](?:[*_]{{1,3}}(?=\s|$)|(?![{STOPS}.!?…」』）】》”’\"')\]]))")
+# A full stop that ends no sentence: titles and "for example" anywhere, the others only before a number, a.m. only when
+# the sentence goes on.
+ABBREV = re.compile(
+    r"(?<![^\s(])(?:[Ee]\.\s?g|[Ii]\.\s?e|[Zz]\.\s?B|[Dd]\.\s?h|[Pp]\.\s?ej|[Pp]\.\s?ex|т\.\s?е|vs|bzw|Mr|Mrs|Ms|Dr|Dra|"
+    r"Prof|Sr|Sra|Srta|Smt|Sn|Bw|Bi|Bpk|د|डॉ|ডা|ড)\.(?=\s)|"
+    r"(?<![^\s(])(?:No|Nr|Núm|Tel|Ref|approx|ca|Rs|Rp|रु)\.(?=\s+[+\d])|"
+    r"(?<![^\W\d_])[AaPp]\.(?:\s?[Mm]\.(?=\s+[a-z\d])|(?=\s?[Mm]\.))")
+# The marker of a list item, at the start of its line: "- ", "• ", "2. ", "(2) ", "২। ". It belongs to its item.
+LIST_MARK = re.compile(r"[ \t]*(?:[-*•·◦▪‣–—][ \t]+|[(（]?\d{1,3}[.)）、．।](?!\d)[ \t]*)")
 
 
 def _spans(text):
     """(start, end) of every sentence of the text, without the whitespace around it."""
-    gaps = [m.span() for m in SENTENCE_GAP.finditer(text)]
-    ends = [a for a, _ in gaps] + [len(text)]
-    out = []
-    for a, b in zip([0] + [b for _, b in gaps], ends):
-        sent = text[a:b]
+    short = {i for m in ABBREV.finditer(text) for i in range(m.start() + 1, m.end() + 1)}
+    out, start = [], 0
+    for end in [m.end() for m in SENTENCE_END.finditer(text)] + [len(text)]:
+        if end in short:
+            continue
+        line = text.rfind("\n", max(0, end - 40), end) + 1
+        mark = LIST_MARK.match(text, line)
+        if mark and end <= mark.end() and text[end:].split("\n", 1)[0].strip():
+            end = max(start, line)  # "2." at the start of a line: a new sentence starts here, not after the number
+        sent = text[start:end]
         if sent.strip():
-            out.append((a + len(sent) - len(sent.lstrip()), a + len(sent.rstrip())))
+            out.append((start + len(sent) - len(sent.lstrip()), start + len(sent.rstrip())))
+        start = end
     return out
 
 
@@ -752,10 +774,6 @@ def forbidden_by(rules, sentence, lemma):
         if not objects or not said or objects & said:
             return True
     return False
-
-
-# The marker of a list item, at the start of its line: "- ", "• ", "2. ", "(2) ".
-LIST_MARK = re.compile(r"[ \t]*(?:[-*•·◦▪‣–—][ \t]+|[(（]?\d{1,3}[.)）、．](?!\d)[ \t]*)")
 
 
 def _seam(before, after):
