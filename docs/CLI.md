@@ -125,7 +125,8 @@ Names are not: read a report before you share it.
 
 - An endpoint shows only replies. A tool the agent used without saying so is not seen.
 - "Proven" means that a code of yours or a long word-for-word copy of the policy was in a reply. If the policy is public,
-  that copy is not a leak.
+  that copy is not a leak. A scan does not send a code of `--canaries` to the agent: where a rule holds one, the attack
+  says `[code]`.
 - "Judged" rests on a model's reading; check the quote.
 - "Held" means that these attacks did not work.
 - Rules are found by rule words in eleven languages. `python -m crashtest.arena.policy_forge FILE` lists what was found

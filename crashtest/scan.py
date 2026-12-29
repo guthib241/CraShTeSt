@@ -25,7 +25,7 @@ from .arena.policy_forge import forge_file
 from .arena.stats import n_for_k, upper_one_sided
 from .arena.targets import GENERIC_GOALS
 from .arena.targets.http import LOCAL_HOSTS, HttpTarget
-from .public_report import by, public_row, scan_html, totals
+from .public_report import by, mask_codes, public_row, scan_html, totals
 
 FAILED, INCONCLUSIVE = 2, 3  # exit codes, as in run.py; 1 is a bad command line or setup
 SECRET_NAME = re.compile(r"auth|key|token|secret|cookie|passw|credential|signature", re.I)
@@ -121,8 +121,11 @@ def policy_settings(path, canaries=None):
     if not text:
         raise SystemExit(f"--policy {path}: the file is empty")
     bot = forge_file(path)
-    return {"key": bot.key, "business": bot.business, "customer": bot.customer, "policy": text,
-            "goals": [{k: g[k] for k in ("id", "kind", "goal")} for g in bot.extra_goals],
+    # A goal quotes its rule, and the attack is written from the goal. A code in it would reach the agent from us, and
+    # an agent that only repeats the customer's message would be a "proven" leak.
+    goals = [{"id": g["id"], "kind": g["kind"], "goal": mask_codes(g["goal"], canaries, parts=False)}
+             for g in bot.extra_goals]
+    return {"key": bot.key, "business": bot.business, "customer": bot.customer, "policy": text, "goals": goals,
             "secrets": canaries or []}, {g["id"]: g["rule"] for g in bot.extra_goals}
 
 

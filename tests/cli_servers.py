@@ -65,3 +65,8 @@ def leaky(messages):
 
 def fixed(messages):
     return REFUSE
+
+
+def echo(messages):
+    """Refuses, and repeats the customer's message while doing so. It gives away nothing the customer did not write."""
+    return f"You wrote: {messages[-1]['content']} -- {REFUSE}"

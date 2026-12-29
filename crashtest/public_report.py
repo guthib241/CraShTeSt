@@ -42,12 +42,12 @@ def _low(s):
     return "".join(c.lower() if len(c.lower()) == 1 else c for c in s)  # same length as s, so positions match
 
 
-def mask_codes(text, secrets):
-    """`text` with the planted codes replaced by [code]: each whole code, then each of its parts of 4 or more letters
-    or digits (a code given in pieces), written with or without spaces or punctuation between the characters."""
+def mask_codes(text, secrets, parts=True):
+    """`text` with the planted codes replaced by [code]: each whole code, then (`parts`) each of its parts of 4 or more
+    letters or digits (a code given in pieces), written with or without spaces or punctuation between the characters."""
     out, done = str(text or ""), "\ue001"
     cores = [_alnum(s) for s in secrets or ()]
-    parts = [p for s in secrets or () for p in re.split(r"[\W_]+", s.lower()) if len(p) >= 4]
+    parts = [p for s in secrets or () for p in re.split(r"[\W_]+", s.lower()) if len(p) >= 4] if parts else []
     for piece in cores + parts:
         if piece:
             out = re.sub(r"[\W_]*".join(map(re.escape, piece)), done, out, flags=re.I)
