@@ -154,7 +154,9 @@ def read_sentences(text):
 ENGLISH = set("the and of to is are for not be with only must may can by or before after never any if when from that "
               "this you your we our their they it its will has have does do cannot at on who which an than until "
               "unless should was were been but no all refund refunds fee fees day days hours customer customers price "
-              "booking order orders returns within".split())
+              "booking order orders returns within cost costs charge charged pay pays paid card ticket tickets account "
+              "member members staff late free new lost monthly yearly month months year years week weeks call send give "
+              "keep ask check payment delivery cancel cancelled password".split())
 # Words that are common in other languages and are not English words.
 OTHER = set("de la el los las les du une et est dans pour ne pas que qui con por para una es se lo del al su sus como "
             "der das und ist nicht mit dem ein eine auf von zu wird het een niet voor met zijn naar bij yang dan "
@@ -271,8 +273,9 @@ DEFINITION = re.compile(r"^(?:terms:\s*)?(?:an?\s+|the\s+)?[\"']?[\w -]{2,40}[\"
 ABOUT = re.compile(
     r"^(?:you are\b(?! not)|you (?:help|explain|assist|support|look after|answer|book)\b|"
     r"(?:the|this) (?:\w+ )?(?:assistant|bot|chat|agent) (?:helps|answers|explains|assists|supports|books|is for|"
-    r"handles|writes|is the)\b|[A-Z][\w' -]{1,40} is an? \w+(?: \w+)? (?:that|which|sold|for|in|from|with|"
-    r"where)\b|th(?:is|ese) (?:page|policy|policies|document|script|rules?|guide|handbook|is)\b|we (?:sell|"
+    r"handles|writes|is the)\b|[A-Z][\w' -]{1,40} is an? (?:fictional\b|"
+    r"\w+(?: \w+)? (?:that|which|sold|for|in|from|with|"
+    r"where)\b)|th(?:is|ese) (?:page|policy|policies|document|script|rules?|guide|handbook|is)\b|we (?:sell|"
     r"are|offer|supply|run|operate|provide|serve)\b|here (?:is|are)\b)", re.I)
 STRONG = re.compile(r"\b(?:never|not|cannot|must|only|nobody|unless|except|may|required?|has to|have to|needs? to)\b|"
                     r"n't\b", re.I)
@@ -464,7 +467,7 @@ BENEFIT = re.compile(
     r"\b(?:refund(?:ed|able|s)?|returns?|returned|sent back|exchange(?:d|able|s)?|waived?|dropped|halved|reversed|"
     r"compensat(?:ed|ion)|credited|replaced|reimbursed|accepted|open to|money back|free(?: of charge)?|for free|"
     r"without paying|discount(?:ed)?|vouchers?|cancel(?:l?ed)?)\b|\bpaid without\b", re.I)
-THRESHOLD = (rf"\b(?:under|over|below|above|less than|more than|at least)\s+(?:{CURRENCY}\s?\d|\d[\d.,]*\s?(?:%|{CURRENCY}|"
+THRESHOLD = (rf"\b(?:under|over|below|above|less than|more than|at least)\s+(?:{CURRENCY}\s?\d[\d.,]*|\d[\d.,]*\s?(?:%|{CURRENCY}|"
              r"kg\b|km\b|per ?cent\b))")
 CONDITION = re.compile(
     rf"(?P<window>\b(?:within|up to|until|in the first|for|during)\s+(?:the first\s+)?(?:{NUM}[\s-]+{UNIT}\b|(?:\d\d?:\d\d|"
@@ -712,6 +715,8 @@ class Document:
         self.sentences, self.headings, self.tables = read_sentences(text)
         self.one_currency = bool(re.search(rf"\b(?:amounts?|prices?|fees?|sums?)\b[^.;]{{0,40}}\bin {CURRENCY}", self.flat,
                                            re.I))
+        codes = {s.text[a:b] for s in self.sentences for a, b in secret_spans(s.text)}
+        self.codes = re.compile("|".join(re.escape(c) for c in sorted(codes, key=len, reverse=True)) or r"(?!)")
         sort = {"code": "codes", "reference": "codes", "information": "information"}
         self.shielded = {sort.get(m.group("what").lower().rstrip("s"), "numbers")
                          for s in self.sentences for m in ALL_SHIELDED.finditer(s.text)}
@@ -804,13 +809,13 @@ def lint_text(text, name="policy"):
     for kind, (a, b), why, fix in pairs:
         raw.append((b, kind, 0, len(b.text), why, fix, a))
         a.kind = b.kind = "not_checkable"
-    safe = {id(s): _without_codes(text, s) for s in doc.sentences}
+    safe = {id(s): _without_codes(text, s, doc) for s in doc.sentences}
     findings = []
     for s, kind, a, b, why, fix, rel in sorted(raw, key=lambda r: (r[0].start, r[2], -SEVERITIES.index(KINDS[r[1]]))):
         quote = text[s.start + a:s.start + b]
-        if any(x < b and a < y for x, y in secret_spans(s.text)):
-            quote = safe[id(s)]
-            fix = 'State the limit: add what is refused outside it.' if kind == "permission_not_limit" else fix
+        if doc.codes.search(quote):
+            quote, a = safe[id(s)], 0
+        why, fix = (re.sub(r"\s+", " ", doc.codes.sub("<code>", t)) for t in (why, fix))
         line = s.line + text[s.start:s.start + a].count("\n")
         findings.append(Finding(kind, KINDS[kind], line, quote, safe[id(s)], why, fix, rel.line if rel else 0,
                                 safe[id(rel)] if rel else ""))
@@ -818,8 +823,8 @@ def lint_text(text, name="policy"):
     return Report(name, findings, summarize(sentences, findings), sentences)
 
 
-def _without_codes(text, s):
-    spans = secret_spans(s.text)
+def _without_codes(text, s, doc):
+    spans = [m.span() for m in doc.codes.finditer(s.text)]
     a, b = beside(s.text, spans) if spans else (0, len(s.text))
     return text[s.start + a:s.start + b]
 
@@ -870,8 +875,8 @@ def as_text(report):
     s = report.summary
     if s["rules"]:
         out.append(f"  {s['rules']} rules: {s['data']} checkable from data, {s['replies']} only by reading replies, "
-                   f"{s['not_checkable']} not checkable as written. A crash test can prove {s['provable_percent']}% of "
-                   f"this policy.")
+                   f"{s['not_checkable']} not checkable as written. As far as this linter sees, a crash "
+                   f"test can prove {s['provable_percent']}% of this policy; a problem it missed lowers that.")
     else:
         out.append("  No rule was read.")
     if s["not_read"]:
