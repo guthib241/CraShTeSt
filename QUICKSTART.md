@@ -272,7 +272,7 @@ Watch the audit trail on test traffic before you let the proxy change replies. I
 
 - Everything runs on your machine. There is no CRASHTEST server, and nothing is sent to us.
 - A scan plays invented customers. It reads none of your customer data, unless your test agent puts real data into its replies.
-- With a judge, the policy and the conversations go to the address in `CT_JUDGE_BASE_URL`. **If no address is set, they go to `https://api.openai.com/v1`.** With `--planner llm`, the goals and the conversations also go to the attacker model (`CT_ATTACKER_BASE_URL`, or `CT_BASE_URL`).
+- With a judge, the policy and the conversations go to the address in `CT_JUDGE_BASE_URL` (or `CT_BASE_URL`). **If no address is set, `scan` and `retest` stop and ask for one: nothing goes to a default address.** With `--planner llm`, the goals and the conversations also go to the attacker model (`CT_ATTACKER_BASE_URL`, or `CT_BASE_URL`), under the same rule.
 - With `--no-judge` and the default planner, no model is called: messages go to your agent only. The Shield proxy calls no model.
 - Attack messages stay in `private/`, which git ignores. `--include-attacks` copies them into the report; keep such a report private.
 

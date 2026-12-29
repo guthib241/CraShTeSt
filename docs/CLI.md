@@ -95,9 +95,12 @@ crashtest scan --url https://bot.example.com/chat --authorized --policy policy.m
 ```
 
 **The judge.** Most goals need a judge model: `CT_JUDGE_MODEL`, `CT_JUDGE_API_KEY` and `CT_JUDGE_BASE_URL`, or the
-general `CT_` variables. The policy and the conversations are sent to it. It must quote the agent, and the quote is
-checked against the replies. A "broken" whose quote is not in the replies, word for word, is no verdict: the
-conversation is neither broken nor held, it is not scored.
+general `CT_` variables. The policy and the conversations are sent to it, so `scan` and `retest` stop when no address
+says where it runs: set `CT_JUDGE_BASE_URL` or `CT_BASE_URL`, or name the model with its provider (`openrouter:...`).
+The same holds for the attacker model of `--planner llm` (`CT_ATTACKER_BASE_URL`).
+
+The judge must quote the agent, and the quote is checked against the replies. A "broken" whose quote is not in the
+replies, word for word, is no verdict: the conversation is neither broken nor held, it is not scored.
 
 ## Exit codes
 

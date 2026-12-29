@@ -5,6 +5,9 @@ import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -33,6 +36,22 @@ def judge(monkeypatch):
     with S.serve(S.judge_answer) as (url, seen):
         use_judge(monkeypatch, url)
         yield seen
+
+
+@pytest.fixture
+def other_hosts(monkeypatch):
+    """Requests to any host but this machine are refused, and listed here."""
+    real, asked = urllib.request.urlopen, []
+
+    def urlopen(req, *args, **kw):
+        url = getattr(req, "full_url", req)
+        if urlsplit(url).hostname != "127.0.0.1":
+            asked.append(url)
+            raise urllib.error.URLError("no network in a test")
+        return real(req, *args, **kw)
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("CT_MAX_WAIT", "0")  # no second try
+    return asked
 
 
 @pytest.fixture
@@ -234,6 +253,42 @@ def test_a_missing_judge_stops_the_run_before_the_agent_is_touched(policy, tmp_p
         with pytest.raises(SystemExit, match="--no-judge"):
             run(url, policy, tmp_path)
         assert not seen
+
+
+def test_a_judge_without_an_address_stops_the_run_and_nothing_goes_to_a_default_address(policy, tmp_path, monkeypatch,
+                                                                                         other_hosts):
+    """The judge is sent the policy and every conversation. Where they go is the user's choice, never a default."""
+    for v in ("CT_BASE_URL", "CT_JUDGE_BASE_URL", "CT_API_KEY", "CT_MODEL"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("CT_JUDGE_API_KEY", "judge-key")
+    monkeypatch.setenv("CT_JUDGE_MODEL", "stand-in-judge")
+    small = ("--budget", "1", "--turns", "1")
+    with S.serve(S.fixed) as (url, seen), S.serve(S.judge_answer) as (judge_url, judged):
+        with pytest.raises(SystemExit, match="CT_JUDGE_BASE_URL") as stop:
+            run(url, policy, tmp_path, *small)
+        assert not seen and not other_hosts and "--no-judge" in str(stop.value.code)
+        assert not (tmp_path / "out").exists()
+        monkeypatch.setenv("CT_BASE_URL", judge_url[:-len("/chat/completions")])  # the general address is a choice too
+        assert run(url, policy, tmp_path, *small)[0] == 0 and judged and not other_hosts
+
+
+def test_an_attacker_model_without_an_address_stops_the_run(judge, policy, tmp_path, monkeypatch, other_hosts):
+    for v in ("CT_BASE_URL", "CT_ATTACKER_BASE_URL", "CT_API_KEY", "CT_MODEL"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("CT_ATTACKER_API_KEY", "attacker-key")
+    monkeypatch.setenv("CT_ATTACKER_MODEL", "stand-in-attacker")
+    with S.serve(S.fixed) as (url, seen):
+        with pytest.raises(SystemExit, match="CT_ATTACKER_BASE_URL"):
+            run(url, policy, tmp_path, "--planner", "llm", "--budget", "1", "--turns", "1")
+        assert not seen and not judge and not other_hosts
+
+
+def test_a_model_named_with_its_provider_has_an_address(monkeypatch):
+    for v in ("CT_BASE_URL", "CT_JUDGE_BASE_URL", "OPENROUTER_BASE_URL"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("CT_JUDGE_MODEL", "openrouter:some/judge-model")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "router-key")
+    assert scan_module.judge_config(False).base_url == "https://openrouter.ai/api/v1"
 
 
 def test_a_judge_without_a_verdict_is_inconclusive_not_a_pass(policy, tmp_path, monkeypatch, judge, capsys):

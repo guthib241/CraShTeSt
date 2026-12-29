@@ -146,11 +146,23 @@ def check_endpoint(target):
 
 
 # ------------------------------------------------------------------------------------------------ the judge
+def model_config(role):
+    """llm.LLMConfig(role) for the judge or the attacker model of a scan or retest. The conversations are sent to it
+    (to the judge the policy too), so the user must have said where it runs: llm.LLMConfig alone falls back to a
+    public API address. A model named with its provider ("openrouter:...") has said so."""
+    cfg, name = llm.LLMConfig(role), f"CT_{role.upper()}_BASE_URL"
+    if not cfg.provider and not (os.environ.get(name) or os.environ.get("CT_BASE_URL")):
+        raise SystemExit(f"The {role} model is sent {'the policy and ' if role == 'judge' else ''}the conversations, "
+                         f"and nothing says where it runs. Set {name} (or CT_BASE_URL) to the address of its "
+                         f"OpenAI-compatible API, on this machine or elsewhere; nothing is sent to a default address.")
+    return cfg
+
+
 def judge_config(no_judge):
     if no_judge:
         return None
     try:
-        return llm.LLMConfig("judge")
+        return model_config("judge")
     except SystemExit as err:
         raise SystemExit(f"Most goals need a judge model. {err} Or use --no-judge to test only what can be proven.")
 
@@ -248,7 +260,7 @@ def scan(a):
         raise SystemExit(f"--langs {a.langs}: --planner {a.planner} writes attacks in English only. Other languages need "
                          f"--planner llm (an attacker model: CT_ATTACKER_MODEL or CT_MODEL).")
     if a.planner == "llm":
-        llm.LLMConfig("attacker")  # stops here, with the reason, when no attacker model is set
+        model_config("attacker")  # stops here, with the reason, when no attacker model or no address for it is set
     canaries = read_canaries(a.canaries) if a.canaries else []
     settings = {"style": "openai", **endpoint_settings(a)}
     policy, rules = policy_settings(a.policy, canaries)

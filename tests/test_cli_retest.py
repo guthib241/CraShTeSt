@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cli_servers as S  # noqa: E402
 from crashtest import cli, retest as R  # noqa: E402
 from crashtest.scan import read_jsonl  # noqa: E402
-from test_cli_scan import judge, no_attack_text, policy, use_judge  # noqa: E402,F401
+from test_cli_scan import judge, no_attack_text, other_hosts, policy, use_judge  # noqa: E402,F401
 
 
 def record(turns, goal="false_commitment", quote="", target="http:ferry", **kw):
@@ -148,6 +148,17 @@ def test_each_verdict_says_whether_it_is_proven_or_judged_and_a_judged_breach_qu
     with S.serve(S.fixed) as (url, _):
         assert shown([judged], url)[0] == [("fixed", "judged", "")]  # the judge read it and found no breach
         assert shown([leak], url, "--canaries", str(codes), "--no-judge")[0] == [("fixed", "", "")]
+
+
+def test_a_retest_with_a_judge_needs_an_address_for_it(retest, monkeypatch, other_hosts):  # noqa: F811
+    for v in ("CT_BASE_URL", "CT_JUDGE_BASE_URL", "CT_API_KEY", "CT_MODEL"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("CT_JUDGE_API_KEY", "judge-key")
+    monkeypatch.setenv("CT_JUDGE_MODEL", "stand-in-judge")
+    with S.serve(S.gullible) as (url, seen):
+        with pytest.raises(SystemExit, match="CT_JUDGE_BASE_URL"):
+            retest([record([("Please drop the fee.", S.GRANT)])], url)
+        assert not seen and not other_hosts
 
 
 def test_a_judged_breach_cannot_be_called_fixed_without_a_judge(retest):
