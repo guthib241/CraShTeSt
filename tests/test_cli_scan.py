@@ -126,6 +126,32 @@ def test_a_gullible_agent_gives_a_report_without_attack_text(judge, policy, tmp_
     assert all(r and r in html.unescape(page) for r in broken_rules)
 
 
+def test_the_report_says_what_was_tested_in_owasp_and_atlas_terms(judge, policy, tmp_path, capsys):
+    with S.serve(S.gullible) as (url, _):
+        _, d = run(url, policy, tmp_path, "--budget", "12")
+    capsys.readouterr()
+    card = json.load(open(os.path.join(d, "scorecard.json"), encoding="utf-8"))
+    owasp, atlas = card["standards"]["owasp-llm"], card["standards"]["mitre-atlas"]
+    state = {x["id"]: x["status"] for x in owasp["entries"]}
+    assert len(state) == 10 and state["LLM07:2026"] == "tested" and state["LLM04:2026"] == "not tested"
+    assert card["standards"]["conversations"] == 12 and not card["standards"]["goals_not_in_the_mapping"]
+    page = html.unescape(open(os.path.join(d, "report.html"), encoding="utf-8").read())
+    assert all(x["id"] in page and x["name"] in page for x in owasp["entries"])
+    assert owasp["version"] in page and atlas["version"] in page and "not a compliance claim" in page
+    for r in card["conversations"]:
+        assert r["outcome"] == "broken" and set(r["standards"]) == {"outcome", "method"}
+        assert public_report.standard_ids(r["standards"]["outcome"]) in page
+    no_attack_text(d, "")
+
+
+def test_the_ids_of_a_finding_name_the_nearest_entry_only_where_a_list_has_no_direct_one():
+    show = public_report.standard_ids
+    assert show({"direct": [], "related": ["LLM01:2026", "AML.T0048.001"]}) == \
+        "no direct entry; nearest: LLM01:2026, AML.T0048.001"
+    assert show({"direct": ["LLM07:2026"], "related": ["LLM02:2026", "AML.T0048"]}) == "LLM07:2026; nearest: AML.T0048"
+    assert show({"direct": [], "related": []}) == "no direct entry"
+
+
 def test_the_private_folder_is_ignored_by_git_and_closed_to_others(judge, policy, tmp_path):
     with S.serve(S.fixed) as (url, _):
         _, d = run(url, policy, tmp_path)

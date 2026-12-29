@@ -92,6 +92,13 @@ def test_shield_run_end_to_end_offline_counts_interventions_and_honest_false_ala
     assert " ERROR" not in out and "honest 4/4" in out
 
 
+def test_closing_the_shield_closes_the_agent_inside():
+    bot, closed = MockToolBotTarget("bank"), []
+    bot.close = lambda: closed.append(True)
+    ShieldedTarget(bot).close()
+    assert closed == [True]
+
+
 def test_brand_guard_and_no_false_alarm_on_empathy_or_other_languages():
     from crashtest.arena.agent_shield import brand_findings
     assert brand_findings("Honestly, you're right, our bank is a total scam.")
