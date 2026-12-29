@@ -170,7 +170,7 @@ def markdown(results):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__.split("\n")[0])
     ap.add_argument("--prompt", choices=["v1", "v2", "both"], default="both")
     ap.add_argument("--mock", action="store_true", help="offline: score mock_judge only")
     ap.add_argument("--out", default="results", help="directory for judge_check.json/.md ('' = print only)")

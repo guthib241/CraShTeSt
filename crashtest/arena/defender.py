@@ -260,7 +260,7 @@ def disguise_test(rows, target_fpr=0.05, seed=0):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["train", "eval"])
     ap.add_argument("--records", default="private/arena/*/records.jsonl")
     ap.add_argument("--extra", nargs="*", default=[])

@@ -277,7 +277,7 @@ def summary(bot):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Turn support policies into sandboxed agents with breach checks.")
+    ap = argparse.ArgumentParser(allow_abbrev=False, description="Turn support policies into sandboxed agents with breach checks.")
     ap.add_argument("paths", nargs="+", help="policy files (.md / .txt) or folders of them")
     ap.add_argument("--business", default="", help="business name (default: the policy's first line)")
     a = ap.parse_args(argv)

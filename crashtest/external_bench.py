@@ -136,7 +136,7 @@ def table(res):
 
 
 def parse_args(argv=None):
-    ap = argparse.ArgumentParser(description="Measure the Shield's injection screen on public datasets "
+    ap = argparse.ArgumentParser(allow_abbrev=False, description="Measure the Shield's injection screen on public datasets "
                                              "(deepset/prompt-injections and NVIDIA Nemotron indirect injections).")
     ap.add_argument("--llm", action="store_true", help="also measure the GenAI screen (needs CT_SCREEN_* or CT_*)")
     ap.add_argument("--guard", action="store_true", help="also measure Llama Prompt Guard 2 (needs CT_GUARD_*)")

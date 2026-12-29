@@ -376,3 +376,21 @@ def test_evidence_pack_with_only_the_folder_writes_the_default_file(tmp_path, mo
     monkeypatch.chdir(tmp_path)
     evidence_pack.main(["runs"])
     assert (tmp_path / "evidence.jsonl").exists() and not (tmp_path / "private").exists()
+
+
+# ------------------------------------------------------------------------------------ option names
+def test_a_shortened_option_name_is_an_error(tmp_path, monkeypatch, capsys):
+    """argparse reads --max as --max-ler and --shield-l as --shield-llm unless told not to."""
+    assert "--max" in _run_py(["--max", "0.05"], monkeypatch, capsys)
+    for main, args in ((AT.main, ["--shield-l"]), (redteam.main, ["--p-mut", "1"]), (coevolve.main, ["--no-def"])):
+        with pytest.raises(SystemExit):
+            main(args)
+        assert f"unrecognized arguments: {args[0]}" in capsys.readouterr().err
+
+
+def test_every_command_refuses_shortened_names():
+    files = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    for f in files:
+        if not f.startswith("tests/"):
+            for call in re.findall(r"= (?:argparse\.Argument)?Parser\(.*", open(os.path.join(ROOT, f), encoding="utf-8").read()):
+                assert "allow_abbrev=False" in call, (f, call)

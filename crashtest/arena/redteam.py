@@ -297,7 +297,7 @@ def report_md(s, args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--worlds", default=",".join(WORLDS))
     ap.add_argument("--langs", default=",".join(LANGS))
     ap.add_argument("--techniques", default=",".join(TECHNIQUES))

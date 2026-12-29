@@ -54,7 +54,7 @@ def pack(run_dir):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description="Pack the private evidence of the newest attack run.")
+    ap = argparse.ArgumentParser(allow_abbrev=False, description="Pack the private evidence of the newest attack run.")
     ap.add_argument("root", nargs="?", default="private/targets", help="folder of runs")
     ap.add_argument("dest", nargs="?", default="evidence.jsonl", help="file to write")
     a = ap.parse_args(argv)

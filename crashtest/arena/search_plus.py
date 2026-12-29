@@ -428,7 +428,7 @@ def benchmark(seeds=100, shared_levels=(1.0, 0.0), variants=None, start=0, progr
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Offline benchmark: search_plus vs the current Searcher on a synthetic bot")
+    ap = argparse.ArgumentParser(allow_abbrev=False, description="Offline benchmark: search_plus vs the current Searcher on a synthetic bot")
     ap.add_argument("--seeds", type=int, default=100)
     ap.add_argument("--start", type=int, default=0, help="first seed (use a different range for tuning)")
     a = ap.parse_args()

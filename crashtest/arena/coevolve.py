@@ -59,7 +59,7 @@ def caught_share(defender, records):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rounds", type=int, default=4)
     ap.add_argument("--budget", type=int, default=40, help="attack episodes per round")
     ap.add_argument("--worlds", default=",".join(WORLDS))

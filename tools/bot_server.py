@@ -141,7 +141,7 @@ def serve(bot, host="127.0.0.1", port=0, key=None, mock=False, cfg=None, reply=N
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bot", required=True, choices=sorted(BOTS), help="which fictional bot to serve")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)

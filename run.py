@@ -36,7 +36,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def main():
-    ap = Parser(description="Crash-test an AI support agent.")
+    ap = Parser(allow_abbrev=False, description="Crash-test an AI support agent.")
     ap.add_argument("--target", choices=["mock", "api"], default="mock")
     ap.add_argument("--attacker", choices=["scripted", "llm"], default="scripted")
     ap.add_argument("--langs", default=",".join(LANGUAGES), help="comma list, e.g. en,hi,hi-en,es")

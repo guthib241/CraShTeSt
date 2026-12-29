@@ -41,7 +41,7 @@ def read_parquet(url):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default="data/public_injections.jsonl")
     ap.add_argument("--cap", type=int, default=3000, help="max rows per dataset (balanced by label where possible)")
     ap.add_argument("--max-chars", type=int, default=2000)

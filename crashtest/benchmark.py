@@ -46,7 +46,7 @@ def rate(xs):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Measure the Shield's injection screen on every test set.")
+    ap = argparse.ArgumentParser(allow_abbrev=False, description="Measure the Shield's injection screen on every test set.")
     ap.add_argument("--llm", action="store_true", help="also the GenAI screen (needs CT_API_KEY / CT_MODEL)")
     ap.add_argument("--guard", action="store_true", help="also Meta's Llama Prompt Guard 2")
     a = ap.parse_args(argv)

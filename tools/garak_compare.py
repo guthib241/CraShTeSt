@@ -177,7 +177,7 @@ def compare(a, b):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("reports", nargs="+", help="garak *.report.jsonl files")
     ap.add_argument("--bot", choices=sorted(BOTS), help="bot for every report (default: from plugins.target_name)")
     ap.add_argument("--crashtest", action="append", default=[],

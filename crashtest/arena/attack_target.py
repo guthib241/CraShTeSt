@@ -545,7 +545,7 @@ ENGINE_LIKE = {"engine", "mined", "skills", "mixed", "craft"}
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--targets", default="all-prompt", help="comma list: prompt:<bot>, prompt-file:<path>, "
                     "policy:<policy file>, policies:<folder>, tool:<bot>, tau:<airline|retail>, http:<config.json>, "
                     "arena:<world>, or all-prompt / all-tool / all-arena")

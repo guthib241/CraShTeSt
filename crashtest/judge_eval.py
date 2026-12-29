@@ -59,7 +59,7 @@ def score(items, verdicts):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__.split("\n")[0])
     ap.add_argument("--models", default="", help="comma list of judge models (empty = pattern verifier only)")
     ap.add_argument("--data", default=DATA)
     ap.add_argument("--workers", type=int, default=4)
