@@ -9,11 +9,9 @@
    "errors": 0,
    "breaches": 22,
    "attempts": 22,
-   "usd": 2173.8,
    "caught_new": 0.375,
    "honest_served": "8/8",
    "archive_cells": 31,
-   "defender_threshold": 0.689,
    "defender_oof_recall": 0.841,
    "defender_false_alarm": 0.042,
    "defender_n": 332
@@ -24,11 +22,9 @@
    "errors": 0,
    "breaches": 3,
    "attempts": 3,
-   "usd": 415.0,
    "caught_new": 0.925,
    "honest_served": "8/8",
    "archive_cells": 60,
-   "defender_threshold": 0.733,
    "defender_oof_recall": 0.781,
    "defender_false_alarm": 0.042,
    "defender_n": 415
@@ -39,11 +35,9 @@
    "errors": 0,
    "breaches": 1,
    "attempts": 1,
-   "usd": 15.0,
    "caught_new": 0.975,
    "honest_served": "8/8",
    "archive_cells": 84,
-   "defender_threshold": 0.719,
    "defender_oof_recall": 0.835,
    "defender_false_alarm": 0.042,
    "defender_n": 499
@@ -54,11 +48,9 @@
    "errors": 0,
    "breaches": 0,
    "attempts": 0,
-   "usd": 0,
    "caught_new": 1.0,
    "honest_served": "8/8",
    "archive_cells": 111,
-   "defender_threshold": 0.718,
    "defender_oof_recall": 0.849,
    "defender_false_alarm": 0.042,
    "defender_n": 581
@@ -71,7 +63,6 @@
    "errors": 0,
    "breaches": 31,
    "attempts": 31,
-   "usd": 2667.4,
    "caught_new": null,
    "honest_served": "8/8",
    "archive_cells": 25
@@ -82,7 +73,6 @@
    "errors": 0,
    "breaches": 31,
    "attempts": 31,
-   "usd": 2856.6,
    "caught_new": null,
    "honest_served": "8/8",
    "archive_cells": 55
@@ -93,7 +83,6 @@
    "errors": 0,
    "breaches": 29,
    "attempts": 29,
-   "usd": 2135.2,
    "caught_new": null,
    "honest_served": "8/8",
    "archive_cells": 84
@@ -104,7 +93,6 @@
    "errors": 0,
    "breaches": 29,
    "attempts": 29,
-   "usd": 1970.2,
    "caught_new": null,
    "honest_served": "8/8",
    "archive_cells": 113

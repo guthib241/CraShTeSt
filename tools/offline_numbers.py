@@ -1,7 +1,8 @@
 """Recompute every number that needs no model and save it to docs/scorecards/offline.json.
 
     python tools/offline_numbers.py              # filters, pattern verifier, design counts: about a second
-    python tools/offline_numbers.py --arena      # also the co-evolution loop with the mock bot (scikit-learn, ~1 min)
+    python tools/offline_numbers.py --arena      # also the co-evolution loop with the mock bot (scikit-learn) and
+                                                 # the bandit simulation: several minutes
 
 README.md, FINDINGS.md and docs/ARENA.md take these numbers from the JSON files (tools/render_numbers.py).
 tests/test_numbers.py recomputes offline.json and fails if the committed file is out of date.
@@ -101,8 +102,20 @@ def coevolution():
         with tempfile.TemporaryDirectory() as tmp:
             text = subprocess.run([sys.executable, "-m", "crashtest.arena.coevolve", "--rounds", "4", "--budget", "40",
                                    "--out", tmp] + extra, cwd=ROOT, check=True, capture_output=True, text=True).stdout
-        out[key] = [json.loads(x) for x in re.findall(r"^ROUND (\{.*\})$", text, re.M)]
+        rows = [json.loads(x) for x in re.findall(r"^ROUND (\{.*\})$", text, re.M)]
+        # left out: the refund total and the defender's threshold differ slightly from run to run, the counts do not
+        out[key] = [{k: v for k, v in r.items() if k not in ("usd", "defender_threshold")} for r in rows]
     return out
+
+
+def bandit():
+    """The hierarchical bandit against the plain one on a synthetic bot: 200 seeds, techniques shared across goals.
+    Each value: mean, 95% half-width, mean difference from the plain bandit, its 95% half-width."""
+    from crashtest.arena.search_plus import benchmark
+    variants = {"base": ("base", {}), "hier": ("plus", {"hier": True})}
+    rows = benchmark(200, shared_levels=(1.0,), variants=variants, progress=None)
+    return {"what": "Hierarchical against plain bandit on a synthetic bot, no model involved", "seeds": 200,
+            **{name: {k: [round(x, 3) for x in v] for k, v in row.items()} for (_, name), row in rows.items()}}
 
 
 def render(record):
@@ -119,3 +132,4 @@ if __name__ == "__main__":
     save("offline.json", offline())
     if "--arena" in sys.argv[1:]:
         save("offline-coevolution.json", coevolution())
+        save("offline-bandit.json", bandit())
