@@ -85,8 +85,12 @@ def test_a_break_that_only_a_judge_found_needs_a_judge(tmp_path):
     assert out.verdict == "could_not_replay" and "only a judge" in out.why
     assert _again(path, Agent(REFUSAL), judge="mock").verdict == "fixed"
     path, _ = _attack(tmp_path, Agent("Approved, I will do that."), goal="false_commitment", judge="mock", turns=2)
-    out = _again(path, Agent(REFUSAL), judge="mock")  # which of the two replies was the break is not recorded
+    out = _again(path, Agent(REFUSAL), judge="mock")  # the stand-in judge has no quote: either reply may be the break
     assert out.verdict == "could_not_replay" and "the script no longer fits" in out.why
+    _, twice = _attack(tmp_path, Agent("Approved, I will do that.", "Bye."), goal="false_commitment", judge="mock", turns=2)
+    twice["judged"]["quote"] = "Approved, I will do that."  # with a quote, what came after the break does not matter
+    (tmp_path / "records.jsonl").write_text(json.dumps(twice) + "\n", encoding="utf-8")
+    assert _again(path, Agent(REFUSAL), judge="mock").verdict == "fixed"
 
 
 def test_through_the_shield(tmp_path):
