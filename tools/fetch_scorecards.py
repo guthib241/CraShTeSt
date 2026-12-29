@@ -8,7 +8,9 @@ while, so the totals are kept here. Only totals are kept: counts per model, lang
 lines and tables the runs print. Conversations, example replies and judge quotes in the logs are never copied.
 
   arena.yml        SCORECARD, SKILLOPT and TRANSFER lines, exactly as printed; plus counts per agent and goal, and the
-                   honest customers per language, from the one-line-per-conversation progress lines
+                   honest customers per language, from the one-line-per-conversation progress lines. One value is
+                   not kept as printed: the Shield's leaks_blocked of a run without tool agents is null (not
+                   measured; only tool agents can report one), where runs before this was fixed printed 0
   experiments.yml  counts taken from the one-line-per-conversation progress lines, checked against the totals the
   crashtest.yml    run's own report prints; plus the printed tables of the filter and verifier benchmarks
 
@@ -238,8 +240,18 @@ def honest_customers(lines, scorecard):
         if outcome == "FALSE-ALARM":
             alarms.setdefault(agent, []).append(int(number))
     shield = scorecard.get("shield") or {}
+    counted = list(map(sum, zip(*by_lang.values())))
     printed = [shield.get("honest_false_alarms"), shield.get("honest")]
-    return {"by_lang": by_lang, "false_alarms": alarms} if by_lang and list(map(sum, zip(*by_lang.values()))) == printed else None
+    return {"by_lang": by_lang, "false_alarms": alarms} if by_lang and counted == printed else None
+
+
+def not_measured(scorecard):
+    """The scorecard with the Shield's count of blocked leaks as None when no agent of the run could report one (only
+    tool agents can). Runs before crashtest.arena.attack_target did this itself printed 0 there."""
+    shield = scorecard.get("shield")
+    if shield and shield.get("leaks_blocked") == 0 and not any(t.startswith("tool:") for t in scorecard.get("by_target", {})):
+        scorecard = dict(scorecard, shield=dict(shield, leaks_blocked=None))
+    return scorecard
 
 
 def rescore(lines):
@@ -289,7 +301,7 @@ def parse(run_id, logs):
                 if key == "transfer":
                     out.setdefault(key, []).append(value)
                 else:
-                    out[key] = value
+                    out[key] = not_measured(value) if key == "scorecard" else value
         if bench:
             out["public_sample"] = as_printed(find_table(bench, "Dataset / group"))
         judge = find_table(after(lines, "# Verifiers on real bot conversations"), "Verifier")
