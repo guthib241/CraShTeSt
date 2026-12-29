@@ -29,6 +29,7 @@ test = ["pytest>=7", "crashtest-agents[arena,romanize]"]
 all = ["crashtest-agents[arena,data,romanize]"]
 
 [project.scripts]
+crashtest = "crashtest.cli:main"
 crashtest-arena = "crashtest.arena.attack_target:main"
 crashtest-forge = "crashtest.arena.policy_forge:main"
 crashtest-benchmark = "crashtest.benchmark:main"
