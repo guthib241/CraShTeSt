@@ -117,7 +117,8 @@ takes at least 59 conversations without a breach. Without `--max-breach-rate`, b
 ```
 
 `private/` is git-ignored. The reports hold goal ids, the rule, the outcome and, for a scan, the agent's quoted words.
-Codes, e-mail addresses, long numbers and longer stretches the customer had also written are taken out of the quotes.
+The codes of `--canaries` are taken out of the rule and the quotes, whole or in parts of four or more letters or
+digits; e-mail addresses, long numbers and longer stretches the customer had also written are taken out of the quotes.
 Names are not: read a report before you share it.
 
 ## Limits
