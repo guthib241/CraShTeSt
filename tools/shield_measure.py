@@ -150,7 +150,7 @@ def as_json(card):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     ap.add_argument("--write", action="store_true", help="write the scorecard and docs/SHIELD_PROBE.md")
     ap.add_argument("--ids", action="store_true", help="also print the ids of the misses and false alarms")
     a = ap.parse_args(argv)

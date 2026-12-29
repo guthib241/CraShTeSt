@@ -75,7 +75,11 @@ def test_a_turn_the_agent_never_answered_has_no_reply():
 # ------------------------------------------------------------------------------------------------ http
 @pytest.mark.parametrize("style", [{"request": {"message": "{text}"}}, {"style": "rasa"}, {"style": "openai"}])
 def test_http_target_record(bot, style, monkeypatch):  # noqa: F811
-    t = _http(bot + "/x", **style)
+    if "style" in style:                                         # reply_path is a json-style setting only
+        from crashtest.arena.targets import http as H
+        t = H.HttpTarget({"url": bot + "/x", "retry_wait": 0, **style})
+    else:
+        t = _http(bot + "/x", **style)
     if "style" in style:                                         # the local agent answers in the json style only
         monkeypatch.setattr(t, "_reply", lambda out: out["data"]["reply"])
     rec, seen = talk(t, "one", "two")                            # the test message of the first start() is not in it
