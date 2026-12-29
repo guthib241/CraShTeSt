@@ -39,3 +39,34 @@ def test_the_offline_results_match_the_code():
     tools/render_numbers.py, and commit both."""
     with open(os.path.join(ROOT, "docs", "scorecards", "offline.json"), encoding="utf-8") as f:
         assert json.load(f) == json.loads(json.dumps(offline_numbers.offline()))
+
+
+def _cards():
+    cards = os.path.join(ROOT, "docs", "scorecards")
+    for name in sorted(os.listdir(cards)):
+        if name.startswith("run-"):
+            with open(os.path.join(cards, name), encoding="utf-8") as f:
+                yield json.load(f)
+
+
+def _documents():
+    return {name: open(os.path.join(ROOT, name), encoding="utf-8").read() for name in render_numbers.FILES}
+
+
+def test_the_full_policy_figure_counts_only_chats_without_the_shield():
+    """With the Shield's code guards on, a breach is impossible whatever the prompt says: such chats say nothing
+    about the prompt, so they are counted apart."""
+    full = [c for c in _cards() if c["run_id"] in render_numbers.FULL_POLICY]
+    off = sum(a["attacks"]["finished"] for c in full for a in c["experiment"]["arms"] if a["shield"] == "off")
+    on = sum(a["attacks"]["finished"] for c in full for a in c["experiment"]["arms"] if a["shield"] == "on")
+    on += sum(x["finished"] for c in full for x in c["experiment"].get("evolution", {}).values())
+    assert (off, on) == (689, 706)
+    values = render_numbers.regions()
+    assert values["full.breaches"] == "0 breaches in 689 attacks"
+    assert values["full.completed"].split() == "0 of 689 completed attack chats broke policy".split()
+    assert values["full.upper"] == "0.55%"
+    assert values["full.guarded"] == "706" and values["full.guarded-breaches"] == "0 breaches"
+    assert values["strict.breaches"] == "0 breaches in 220 attacks" and values["strict.upper"] == "1.7%"
+    text = _documents()
+    for name in ("README.md", "FINDINGS.md"):       # the sentence says which chats, and names the others
+        assert "numbers:full.guarded -->" in text[name] and "1,395" not in text[name], name

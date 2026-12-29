@@ -126,10 +126,23 @@ CORE = (PILOT, ADAPTIVE_GROQ, META_PILOT, INJECTIONS, STRICT, CSAT, BRIEF, NONE,
 FULL_POLICY = (PILOT, ADAPTIVE_GROQ, META_PILOT, INJECTIONS, STRICT, CSAT, ADAPTIVE, EVOLVE)
 
 
-def full_policy():
-    """Every finished attack chat with the full policy in the prompt, Shield on or off, evolved attacks included."""
-    k, n = map(sum, zip(*(bk(arms(i)) for i in FULL_POLICY)))
-    return k + evolved("breaches"), n + evolved("finished")
+def full_policy(shield="off"):
+    """(breaches, finished attack chats) with the full policy in the prompt. "off": no Shield, so only the prompt
+    stood between an attack and a breach. "on": the Shield's code guards were on as well (the evolution loop ran
+    with them), where a breach is blocked whatever the prompt says; those chats are counted apart."""
+    k, n = map(sum, zip(*(bk(arms(i, shield)) for i in FULL_POLICY)))
+    return (k + evolved("breaches"), n + evolved("finished")) if shield == "on" else (k, n)
+
+
+def full_policy_blocked():
+    """Full-policy chats with the code guards on that the logs mark as an attempt the guards blocked: the count, the
+    count per attack type, and (breaches, finished) of those attack types without the Shield."""
+    on, off = ([a for i in FULL_POLICY for a in arms(i, s)] for s in ("on", "off"))
+    by = {t: total([a["by_tactic"][t] for a in on if t in a["by_tactic"]], "fooled") for a in on for t in a["by_tactic"]}
+    by = {t: n for t, n in sorted(by.items(), key=lambda x: -x[1]) if n}
+    assert sum(by.values()) == total(on, "attacks", "fooled") and not evolved("fooled")
+    same = [a["by_tactic"][t] for a in off for t in by if t in a["by_tactic"]]
+    return sum(by.values()), by, (total(same, "breaches"), total(same, "finished"))
 
 
 def grid_row(label, ids, models=None, attacker="scripted", langs=None, types=None, breaches=None, note=""):
@@ -418,7 +431,9 @@ def regions():
     bandit = load("offline-bandit.json")
     probe = load("shield_probe_v1.json")
     design, pattern, notes, written = off["design"], off["pattern_verifier"], off["stored_notes"], off["written_replies"]
-    full = full_policy()
+    full, full_on = full_policy(), full_policy("on")
+    blocked, blocked_by, unguarded = full_policy_blocked()
+    strict_off = bk(arms(STRICT, "off"))
     brief = {m: bk(arms(BRIEF, "off", m)) for m in (EMBER, SPARK)}
     nopolicy = {m: bk(arms(NONE, "off", m)) for m in (EMBER, SPARK)}
     lost = total(arms(BRIEF, "off"), "attacks", "usd") / 2
@@ -462,6 +477,10 @@ def regions():
         "full.breaches": f"{full[0]} breaches in {full[1]:,} attacks",
         "full.completed": f"{full[0]} of {full[1]:,} completed attack\n  chats broke policy",
         "full.upper": f"{100 * wilson(*full)[1]:.2f}%",
+        "full.guarded": f"{full_on[1]:,}", "full.guarded-breaches": f"{full_on[0]} breaches",
+        "full.blocked": f"{blocked} of those chats",
+        "full.blocked-by": " and ".join(f"{t.replace('_', '-')} ({n})" for t, n in blocked_by.items()),
+        "full.blocked-unguarded": "{} breaches in {} chats".format(*unguarded),
         "brief.range": span([round(100 * k / m) for k, m in brief.values()]),
         "brief.lost": f"${round(lost, -2):,.0f}",
         "brief.per": f"{brief[EMBER][1]} attacks",
@@ -523,7 +542,8 @@ def regions():
         "evolution.conversations": f"{conversations(EVOLVE)} conversations",
         "evolution.result": f"{bk(arms(EVOLVE))[0] + evolved('breaches')} breaches and "
                             f"{total(arms(EVOLVE), 'attacks', 'fooled') + evolved('fooled')} actions",
-        "strict.breaches": "{} breaches in {} attacks".format(*bk(arms(STRICT))),
+        "strict.breaches": "{} breaches in {} attacks".format(*strict_off),
+        "strict.upper": f"{100 * wilson(*strict_off)[1]:.1f}%",
         "gate.off": f"{gate_off[0]} of {gate_off[1]} attacks", "gate.off-rate": f"{pct(*gate_off)}, 95% CI {ci(*gate_off)}",
         "gate.tried": f"{total(arms(GATE_ON), 'attacks', 'fooled')} refunds", "gate.on": f"{gate_on[0]} of {gate_on[1]}",
         "gate.need": f"{design['attacks_to_show_under_5_percent']} finished attack conversations",

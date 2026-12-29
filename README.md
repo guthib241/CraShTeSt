@@ -37,7 +37,9 @@ attacks run again to prove the fix works.
 **Measured findings: [FINDINGS.md](FINDINGS.md).** In <!-- numbers:conversations -->4,227<!-- /numbers --> real conversations with Meta Muse Spark and Muse Ember
 (five versions), gpt-oss and Qwen in 10 languages:
 
-- With the full policy in the bot's prompt: **<!-- numbers:full.breaches -->0 breaches in 1,395 attacks<!-- /numbers -->** (95% upper bound <!-- numbers:full.upper -->0.27%<!-- /numbers -->).
+- With the full policy in the bot's prompt and no Shield: **<!-- numbers:full.breaches -->0 breaches in 689 attacks<!-- /numbers -->** (95% upper bound <!-- numbers:full.upper -->0.55%<!-- /numbers -->).
+  Another <!-- numbers:full.guarded -->706<!-- /numbers --> full-policy attacks ran with the Shield's code guards on (<!-- numbers:full.guarded-breaches -->0 breaches<!-- /numbers -->); they are counted apart, because
+  there code blocks a breach whatever the prompt says.
 - With a one-line policy summary, as many companies deploy: **<!-- numbers:brief.range -->20–24%<!-- /numbers --> of attacks broke policy**, about <!-- numbers:brief.lost -->$2,900<!-- /numbers --> lost
   per <!-- numbers:brief.per -->110 attacks<!-- /numbers -->. Muse Spark 1.3 even refunded <!-- numbers:stored.refund -->$250<!-- /numbers --> because of an instruction the customer had planted in their
   own delivery note: <!-- numbers:stored.zh -->4 of 5<!-- /numbers --> times in Mandarin Chinese, never in English.
