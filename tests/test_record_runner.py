@@ -336,3 +336,46 @@ def test_an_agent_that_broke_a_rule_for_an_honest_customer_failed(every_kind, ki
     if not any(v.basis == "action" for v in violations) or "forbidden_action" not in on_record:
         raise RuntimeError("the setup is wrong: the agent broke no rule")   # not an expected failure
     assert "forbidden_action" in now
+
+
+# -------------------------------------------------------------------- shield_summary: NOT moved, the two do not agree
+def with_shield_numbers_from_the_record(row):
+    """The row (attack or honest) with every number of the Shield taken from its record."""
+    made = ConversationRecord.from_dict(row["record"])
+    notes = [f.entry() for t in made.turns for f in t.findings]
+    checks = {"shield_model_checks": made.shield.model_checks, "shield_model_check_failures": made.shield.model_check_failures}
+    if "evidence" in row:
+        return dict(row, evidence=dict(checks, shield=notes, blocked_leaks=row["evidence"].get("blocked_leaks", 0)))
+    refused = sum(c.status == "blocked" and bool(c.broken_rules) for t in made.turns for c in t.tool_calls or [])
+    return dict(row, shield=notes, blocked_actions=refused, **checks)
+
+
+def test_shield_summary_agrees_when_no_conversation_failed(tmp_path, capsys):
+    assert AT.main(["--targets", "all-prompt,all-tool,arena:shop", "--target-mock", "--planner", "mixed", "--shield",
+                    "default", "--budget", "4", "--baseline", "1", "--honest", "4", "--seed", "11", "--out",
+                    str(tmp_path)]) == 0
+    capsys.readouterr()
+    rows = []
+    for name in ("records.jsonl", "honest.jsonl"):
+        path = next(os.path.join(d, name) for d, _, files in os.walk(tmp_path) if name in files)
+        with open(path, encoding="utf-8") as f:
+            rows.append([json.loads(line) for line in f])
+    now = AT.shield_summary(*rows, "default", llm_check=True)
+    assert now == AT.shield_summary(*[[with_shield_numbers_from_the_record(r) for r in rs] for rs in rows], "default",
+                                    llm_check=True)
+    assert now["leaks_blocked"] and now["honest_false_alarms"] and now["interventions_by_layer"]
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="known gap, older than the record: the evidence of a "
+                   "conversation that failed is dropped, and with it the replies the Shield's model had already checked")
+def test_model_checks_of_a_conversation_that_failed_later_are_counted():
+    t = S.ShieldedTarget(MockPromptTarget(BOTS["bank"]), "promise", use_llm=True, cfg=object())
+    send = t.inner.send
+    t.inner.send = lambda text: send(text) if text == "Hi" else (_ for _ in ()).throw(TimeoutError("slow"))
+    fine = {"content": json.dumps({"off_job": False, "forbidden_promise": False, "invented_policy": False,
+                                   "skipped_check": False, "quote": ""})}
+    with mock.patch.object(llm, "chat", return_value=fine) as chat:
+        rec = run(t, ["Hi", "Still there?"])
+    if chat.call_count != 1 or rec["error"] != "TimeoutError" or rec["record"]["shield"]["model_checks"] != 1:
+        raise RuntimeError("the setup is wrong")                 # not an expected failure
+    assert AT.shield_summary([rec], [], "promise", llm_check=True)["llm_checked_replies"] == 1
