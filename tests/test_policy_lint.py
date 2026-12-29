@@ -482,3 +482,21 @@ def test_output_is_utf8_when_the_stream_has_another_encoding(env, fmt, tmp_path)
 def test_long_text_without_full_stops_does_not_hang():
     report = pl.lint_text("the price list for vip members " * 2000)
     assert report.summary["sentences"] > 1
+
+
+def test_a_long_run_of_digits_and_commas_is_read_in_linear_time():
+    """Each 1500-character piece of such a run took about a quarter of a second in the money pattern alone."""
+    import time
+    start = time.perf_counter()
+    report = pl.lint_text("a fee of " + "1," * 12000 + "\n\nFees: " + ",".join(str(100 + i % 900) for i in range(6000)))
+    assert time.perf_counter() - start < 5, "the number patterns backtrack again"
+    assert report.summary["sentences"] > 1
+
+
+def test_figures_are_read_as_before_with_the_bounded_patterns():
+    assert pl.values("The cover is EUR 1,250.50 per claim.") == {("money", "eur"): 1250.5}
+    assert pl.values("A day pass costs 12 USD.") == {("money", "usd"): 12.0}
+    assert pl.values("A coffee is $5 for members within 30 days.") == {("money", "$"): 5.0, ("time", ""): 43200.0}
+    assert pl.values("The limit is IDR 1.250.000.000.000 a year.") == {("money", "idr"): 1250000000000.0}
+    assert pl.values("Late payment adds 12.5% to the bill.") == {("percent", ""): 12.5}
+    assert quotes("The yearly limit is 1,250,000,000,000.", "amount_without_currency") == ["limit is 1,250,000,000,000"]

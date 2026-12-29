@@ -223,7 +223,10 @@ def is_foreign(text):
 WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
 WORDS.update({"a": 1, "an": 1, "fourteen": 14, "fifteen": 15, "twenty": 20, "thirty": 30, "forty-eight": 48,
               "sixty": 60, "ninety": 90})
-NUM = r"(?:\d[\d.,]*\d|\d|" + "|".join(sorted(WORDS, key=len, reverse=True)) + r")"
+# A figure is at most 32 characters long. Without the bound, a long run of digits and commas is searched again from every
+# place in it, and one 1500-character piece of such a run takes a quarter of a second.
+DIGITS = r"\d[\d.,]{0,30}"
+NUM = rf"(?:{DIGITS}\d|\d|" + "|".join(sorted(WORDS, key=len, reverse=True)) + r")"
 UNIT = r"(?:(?:business|working|calendar|full|consecutive)\s+)?(?:minute|hour|day|night|week|fortnight|month|year)s?"
 MINUTES = {"minute": 1, "hour": 60, "day": 1440, "night": 1440, "week": 10080, "fortnight": 20160, "month": 43200,
            "year": 525600}
@@ -237,8 +240,8 @@ SIGN = r"(?:[$€£¥₹₩₺₽₦₱฿₫₴₪₸₡₲₵₭₮₾৳]|(?<
 MONEY_WORD = (r"(?:dollars?|euros?|pounds?|yen|yuan|won|rupees?|rupiah|pesos?|shillings?|francs?|rand|dirhams?|dinars?|"
               r"riyals?|rials?|reais|real|lira|baht|dong|ringgit|naira|cedis?|kron(?:a|or|e|er)|zloty|cents?)")
 CURRENCY = rf"(?:\b(?:{'|'.join(CODES)})\b|{SIGN}|\b{MONEY_WORD}\b)"
-MONEY = re.compile(rf"{CURRENCY}\s?\d[\d.,]*\d|{CURRENCY}\s?\d|\d[\d.,]*\s?{CURRENCY}")
-PERCENT = re.compile(r"\d[\d.,]*\s?(?:%|per ?cent\b)", re.I)
+MONEY = re.compile(rf"{CURRENCY}\s?{DIGITS}\d|{CURRENCY}\s?\d|{DIGITS}\s?{CURRENCY}")
+PERCENT = re.compile(rf"{DIGITS}\s?(?:%|per ?cent\b)", re.I)
 NEGATION = re.compile(r"\b(?:never|not|no|nobody|none|nothing|neither|cannot|without)\b|n't\b|\bnon-", re.I)
 STAFF = (r"(?:staff|supervisor|manager|officer|office|team|desk|clinic|pharmacist|registrar|unit|department|lead|"
          r"director|technician|assessor|adviser|advisor|specialist|colleague|human)")
