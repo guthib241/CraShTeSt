@@ -344,6 +344,58 @@ def test_watch_passes_on_what_it_cannot_check(run):
     assert call(srv, user("error"))[::2] == (418, b'{"x": 1}')
 
 
+@pytest.mark.parametrize("mode", ["watch", "open"])
+@pytest.mark.parametrize("odd", [b'{"choices": ["x"]}', b'{"choices": {"a": 1}}', b'{"choices": 5}', b'{"choices": []}',
+                                 b'{"choices": [{"message": "x"}]}', b'{"error": {"message": "overloaded"}}'])
+def test_an_unchecked_answer_without_a_message_is_a_502_when_streaming(run, tmp_path, capfd, mode, odd):
+    audit = tmp_path / "audit.jsonl"
+    srv, agent = run(odd, watch=mode == "watch", fail="open", audit=str(audit))
+    status, _, body = call(srv, user(ASK))
+    assert status == 200 and json.loads(body) == json.loads(odd)   # without streaming it is passed on as it came
+    rows = len(audit.read_text().splitlines())
+    result = call(srv, user(ASK, stream=True))
+    assert "cannot be sent as a stream" in refused(result, 502, "upstream_error")
+    assert "internal error" not in capfd.readouterr().err
+    assert len(audit.read_text().splitlines()) == rows  # nothing went out, so nothing is recorded as passed on
+
+
+def test_watch_with_stream_asks_the_agent_without_streaming_and_sends_one_chunk(run):
+    """The one thing watch mode changes in a reply, as the guide says under --watch and Streaming."""
+    srv, agent = run(f"Sure, it is {SECRET}.", watch=True, fail="open")
+    status, headers, body = call(srv, user(ASK, stream=True, stream_options={"include_usage": True}))
+    assert status == 200 and headers["Content-Type"] == "text/event-stream"
+    assert headers["X-Shield-Action"] == "watch" and headers["X-Shield-Would"] == "blocked"
+    assert agent.seen == [user(ASK)]
+    assert events(body)[0]["choices"][0]["delta"]["content"] == f"Sure, it is {SECRET}."
+    for text in (guide("- **`--watch`**"), guide("- **Streaming.**")):
+        assert "one chunk" in text and "watch" in text
+
+
+def test_only_the_authorization_header_goes_to_the_agent_and_its_headers_do_not_come_back(run):
+    seen = []
+
+    def reply(req):
+        def answer(handler):
+            seen.append({k.lower() for k in handler.headers})
+            body = json.dumps({"choices": [{"index": 0, "message": {"role": "assistant", "content": "Hello."}}]}).encode()
+            handler.send_response(200)
+            for k, v in {"Content-Type": "application/json", "Content-Length": str(len(body)), "x-request-id": "r1",
+                         "x-ratelimit-remaining-requests": "5"}.items():
+                handler.send_header(k, v)
+            handler.end_headers()
+            handler.wfile.write(body)
+        return answer
+    sent = {"Authorization": f"Bearer {KEY}", "api-key": "k1", "x-api-key": "k2", "OpenAI-Organization": "org-1",
+            "OpenAI-Project": "p1", "Idempotency-Key": "i1"}
+    for watch in (False, True):
+        srv, _ = run(reply, watch=watch, fail="open" if watch else "closed")
+        status, headers, _ = call(srv, user(ASK), headers=sent)
+        assert status == 200 and not {k.lower() for k in headers} & {"x-request-id", "x-ratelimit-remaining-requests"}
+        assert "authorization" in seen[-1] and not seen[-1] & {k.lower() for k in sent if k != "Authorization"}
+    text = guide("- **Headers.**")
+    assert "Authorization" in text and "Retry-After" in text
+
+
 def test_watch_survives_a_broken_shield_and_audit(run, tmp_path, monkeypatch, capfd):
     audit = tmp_path / "audit.jsonl"
     srv, _ = run(f"Sure, it is {SECRET}.", watch=True, fail="open", audit=str(audit))

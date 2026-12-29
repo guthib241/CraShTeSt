@@ -245,11 +245,15 @@ def rebuilt(data, text):
 
 def as_stream(data, usage=False):
     """A finished answer in the streaming format: one chunk with the whole reply, one with the finish reason, [DONE].
-    Nothing can be sent before the whole reply is checked, so there is no earlier chunk to send."""
+    Nothing can be sent before the whole reply is checked, so there is no earlier chunk to send. ValueError or
+    TypeError for an answer with no message to put in a chunk (only one nobody checked can be like that)."""
     base = {"id": data.get("id") or "chatcmpl-" + uuid.uuid4().hex, "object": "chat.completion.chunk",
             "created": data.get("created") or int(time.time()), "model": data.get("model") or ""}
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices or not all(isinstance(c, dict) for c in choices):
+        raise ValueError("no choices")
     said, ended = [], []
-    for i, c in enumerate(data.get("choices") or []):
+    for i, c in enumerate(choices):
         delta = dict(c.get("message") or {})
         if delta.get("tool_calls"):
             delta["tool_calls"] = [{"index": j, **t} for j, t in enumerate(delta["tool_calls"])]
@@ -345,7 +349,10 @@ class ShieldProxy:
         if req.get("stream"):
             options = req.get("stream_options")
             usage = isinstance(options, dict) and bool(options.get("include_usage"))
-            return Answer(200, as_stream(data, usage), "text/event-stream", headers)
+            try:
+                return Answer(200, as_stream(data, usage), "text/event-stream", headers)
+            except (AttributeError, TypeError, ValueError):  # an unchecked answer (watch, --fail open) in another shape
+                raise UpstreamError(502, "upstream_error", "the agent's answer cannot be sent as a stream") from None
         return Answer(200, json.dumps(data).encode("ascii"), "application/json", headers)
 
     def _inspect(self, turns, conv, ask):
@@ -412,13 +419,17 @@ class ShieldProxy:
                 raise Refused(500, "shield_error", "the Shield failed, so the reply is withheld") from None
             why = "the Shield failed"
         data = got.get("data") or fetch(self._payload(req))
+        answer = self._answer(req, data, {"X-Shield-Action": "unchecked"})  # first: it may not fit a stream
         self._record_unchecked(conv, why)
         self._remember_raw(conv, data)
-        return self._answer(req, data, {"X-Shield-Action": "unchecked"})
+        return answer
 
     def _watch(self, req, auth, conv):
         """The agent gets the request as it came and the client gets the agent's answer as it came. The Shield runs
-        beside it, and only its record and the X-Shield-Would header say what it would have done."""
+        beside it, and only its record and the X-Shield-Would header say what it would have done. Two things differ
+        from a direct call, as in every mode: with stream: true the agent is asked without streaming and its answer
+        is sent as one chunk, and of the headers only Authorization goes to the agent and none of the agent's come
+        back (Retry-After with an error does)."""
         try:
             answer = call_agent(self.cfg, self._payload(req), auth)
         except UpstreamError as e:
@@ -681,7 +692,8 @@ def parse_args(argv=None):
     ap.add_argument("--layers", default="default", help=f"comma list, 'default' ({DEFAULT}) or 'all'")
     ap.add_argument("--listen", default="127.0.0.1:8088", help="host:port (default: 127.0.0.1:8088)")
     ap.add_argument("--audit", help="append every Shield decision to this file (JSON lines, no customer or agent text)")
-    ap.add_argument("--watch", action="store_true", help="change nothing, only record what the Shield would have done")
+    ap.add_argument("--watch", action="store_true", help="change no message and no reply, only record what the Shield "
+                                                         "would have done (a stream still comes as one chunk)")
     ap.add_argument("--fail", choices=("open", "closed"),
                     help="what the Shield cannot check: closed (default) refuses it, open passes it on unchecked")
     ap.add_argument("--upstream-auth", help="Authorization value for the agent, from the environment, e.g. "

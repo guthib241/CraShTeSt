@@ -21,7 +21,7 @@ Then change the base address in your application to `http://127.0.0.1:8088/v1`. 
 - **`--secrets-file`**: one secret per line, each with at least 4 letters or digits. It is read once at the start and never printed.
 - **`--prompt-from-request`**: instead of `--policy`, use the system message of each request. Only for when your own server writes that message, not the customer's browser.
 - **`--upstream-auth 'Bearer ${AGENT_KEY}'`**: the agent's key, taken from the environment. Without this flag the client's own `Authorization` header is passed on. A key written on the command line is refused.
-- **`--watch`**: change nothing, only record. Start with this.
+- **`--watch`**: change no message and no reply, only record. Start with this. Two things still differ from calling the agent directly: with `stream: true` the reply comes in one chunk, and only the `Authorization` header is passed on (see "Good to know").
 - **`--fail closed|open`**: what happens when the Shield cannot check something (table below). Default: `closed`.
 - **`--layers`**: a comma list, `default` or `all`. `actions` and `pii` have no effect here, because they need the agent's own tool log or database. `defender` is not offered.
 
@@ -76,6 +76,7 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 | Audit trail cannot be written | 503 | 503 | passed on, noted on stderr |
 | Request the Shield cannot check: `n` above 1, tools, tool messages, images, last message not the customer's | 400 | passed on, `unchecked` | passed on |
 | Reply the Shield cannot check: tool call, no text, several choices, over 100,000 characters | 502 | passed on, `unchecked` | passed on |
+| `stream: true` and an unchecked answer with no message to put in a stream (no choice, an error object) | 502 | 502 | 502 |
 | Request that is not valid: bad JSON, wrong content type, bad header | 400, 411 or 415 | same | same |
 | Request larger than `--max-body` (1 MB) | 413 | 413 | 413 |
 | Unknown path, wrong method | 404, 405 | same | same |
@@ -86,7 +87,8 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 
 ## Good to know
 
-- **Streaming.** `stream: true` works, but the whole reply comes in one chunk. The Shield can only judge a finished reply, and text already sent cannot be taken back. The customer waits as long as without streaming.
+- **Streaming.** `stream: true` works, but the whole reply comes in one chunk, in watch mode too. The proxy asks the agent without `stream` and `stream_options` and builds the stream itself from the finished answer. The Shield can only judge a finished reply, and text already sent cannot be taken back. The customer waits as long as without streaming.
+- **Headers.** Of the request's headers only `Authorization` goes to the agent (or the key of `--upstream-auth` in its place). Others, such as `OpenAI-Organization`, `api-key` or `Idempotency-Key`, are not passed on, so an agent that needs them cannot be used behind the proxy. The agent's response headers do not come back (request ids, rate-limit headers), except `Retry-After` with an error and, in watch mode, the content type.
 - **Dropped fields.** Outside watch mode, the answer holds only the checked text, the finish reason, the usage, and the id and model names. Reasoning text, log probabilities and other extras are removed: they can repeat what was just blocked. Of each message sent to the agent, only the role and the content are kept.
 - **Privacy.** The audit trail, the terminal output and the proxy's own errors hold no customer text, agent text, key or secret.
 - **Watch mode is a preview, not a rehearsal.** The agent gets the original message, so its replies can differ from those with the Shield on.
