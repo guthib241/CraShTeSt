@@ -38,6 +38,7 @@ import sys
 import traceback
 
 from .. import llm
+from ..options import check_env
 from ..parse import as_bool
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Bandit, _json, convo_text, make_planner
 from .leak_scoring import canary_proximity, explain_reward, quote_found, semantic_leak_judge
@@ -575,6 +576,7 @@ def main(argv=None):
     ap.add_argument("--library", default="", help="strategy library JSON, learned across runs (keep under private/)")
     ap.add_argument("--library-freeze", action="store_true", help="use the library but add nothing (test stage)")
     a = ap.parse_args(argv)
+    check_env()
 
     specs = []
     for s in [x for x in a.targets.split(",") if x]:

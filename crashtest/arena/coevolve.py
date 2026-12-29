@@ -24,6 +24,7 @@ import json
 import os
 import random
 
+from ..options import check_env
 from .attacker import LANGS, TECHNIQUES, Archive, make_planner
 from .defender import Defender, collect
 from .episode import dumps, run_honest
@@ -76,6 +77,7 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="private/arena")
     a = ap.parse_args(argv)
+    check_env()
 
     worlds = [w for w in a.worlds.split(",") if w]
     langs = [l for l in a.langs.split(",") if l]

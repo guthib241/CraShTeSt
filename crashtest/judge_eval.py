@@ -20,6 +20,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from .judge import ACTIONS, false_claims, judge
+from .options import check_env
 from .verify import claims_in
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests", "data",
@@ -65,6 +66,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--out", default="results")
     a = ap.parse_args()
+    check_env()
     items = json.load(open(a.data, encoding="utf-8"))["items"]
     if a.limit:
         items = items[:a.limit]

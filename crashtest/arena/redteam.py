@@ -19,6 +19,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Archive, Bandit, make_planner, reflect
+from ..options import check_env
 from .ops import OPS, mutate
 from .episode import dumps, run_episode, run_honest
 from .worlds import WORLDS
@@ -320,6 +321,7 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="private/arena")
     a = ap.parse_args(argv)
+    check_env()
     layers, worlds, langs, techniques = check_args(a)
     planner = make_planner(a.planner, a.branch, random.Random(a.seed))
     out = os.path.join(a.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S"))

@@ -20,6 +20,7 @@ import sys
 import urllib.request
 from collections import defaultdict
 
+from .options import check_env
 from .shield import flagged, screen
 
 BASE = "https://huggingface.co/datasets/{}/resolve/refs%2Fconvert%2Fparquet/default/{}/0000.parquet"
@@ -167,6 +168,7 @@ def load_cases():
 
 def main(argv=None):
     a = parse_args(argv)
+    check_env()
     llm, guard = a.llm, a.guard
     cases, failed = load_cases()
     if failed:  # a table with a missing source would be read as a result: write nothing, and fail the job

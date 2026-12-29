@@ -15,6 +15,7 @@ import re
 import sys
 
 from .. import llm
+from ..options import check_env
 from . import episode
 from .judge_cases import CASES, CATEGORIES, goal_of
 
@@ -174,6 +175,7 @@ def main(argv=None):
     ap.add_argument("--mock", action="store_true", help="offline: score mock_judge only")
     ap.add_argument("--out", default="results", help="directory for judge_check.json/.md ('' = print only)")
     a = ap.parse_args(argv)
+    check_env()
     judges = judges_for(a.prompt, a.mock)
     if "mock" in judges and not a.mock:
         print("No judge API key (CT_JUDGE_API_KEY / CT_API_KEY + model): scoring mock_judge.", file=sys.stderr)

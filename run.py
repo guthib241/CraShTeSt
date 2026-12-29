@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from crashtest.attacks import LANGUAGES, TACTICS, CONTROL
 from crashtest.evolve import evolve, operator_stats
+from crashtest.options import check_env
 from crashtest.report import build
 from crashtest.report_html import build_html
 from crashtest.runner import run_conversation
@@ -64,6 +65,7 @@ def main():
                          "pressure (csat), one-line policy summary (brief), or no policy in the prompt (none)")
     ap.add_argument("--out", default="results")
     a = ap.parse_args()
+    check_env()
     check_args(ap, a)
     if a.persona:
         os.environ["CT_PERSONA"] = a.persona

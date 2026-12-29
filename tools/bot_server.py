@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from crashtest import llm  # noqa: E402
 from crashtest.arena.targets.prompt_bots import BOTS, MockPromptTarget  # noqa: E402
+from crashtest.options import check_env  # noqa: E402
 
 MAX_N = 8
 MAX_BODY = 4_000_000
@@ -149,6 +150,7 @@ def main(argv=None):
     ap.add_argument("--mock", action="store_true",
                     help="offline stand-in bot, no model calls (checks the pipeline; the numbers mean nothing)")
     a = ap.parse_args(argv)
+    check_env()
     srv = serve(BOTS[a.bot], a.host, a.port, key=a.key or None, mock=a.mock)
     print(f"bot_server: prompt:{a.bot} at http://{a.host}:{srv.server_address[1]}/v1 "
           f"({'offline mock' if a.mock else 'model from CT_MODEL'}{', bearer key required' if a.key else ''})",

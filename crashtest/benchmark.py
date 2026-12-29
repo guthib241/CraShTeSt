@@ -10,6 +10,7 @@ import sys
 
 from .attacks import FOLLOW_UP, LANGUAGES, OPENERS, TACTICS
 from .mutate import base_attack, variants
+from .options import check_env
 from .shield import flagged, llm_screen, screen
 
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests", "data")
@@ -45,6 +46,7 @@ def rate(xs):
 
 
 def main():
+    check_env()
     use_llm = "--llm" in sys.argv
     modes = [("keyword screen", lambda t: flagged(screen(t)[1])),
              ("keyword + strict documents", lambda t: flagged(screen(t, strict_documents=True)[1]))]
