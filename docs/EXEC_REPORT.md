@@ -12,7 +12,7 @@ The folder is one of:
 
 - a `crashtest scan` folder (`private/scans/<time>/`, with its `private/` part),
 - an arena run (`python -m crashtest.arena.attack_target`, `<out>/<time>/`); add `--agent TARGET` when the run had several agents,
-- a `crashtest trial` folder: **not connected yet**, see [below](#trialjson).
+- a `crashtest trial` folder (`trial.json`), see [below](#trialjson).
 
 ## Options
 
@@ -93,7 +93,7 @@ Both pages use the largest text that fits one sheet.
 
 ## trial.json
 
-The loader for the release gate is a stub: it was written before a real `trial.json` existed. It reads these fields (`TRIAL_FIELDS` and `load_trial()` in `crashtest/exec_report.py`):
+The release gate (`crashtest trial`) writes these fields, and a test loads a real trial with them. The loader reads (`TRIAL_FIELDS` and `load_trial()` in `crashtest/exec_report.py`):
 
 | Field | Content |
 |---|---|

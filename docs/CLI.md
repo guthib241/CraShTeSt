@@ -118,6 +118,9 @@ takes at least 59 conversations without a breach. Without `--max-breach-rate`, b
 Codes, e-mail addresses, long numbers and longer stretches the customer had also written are taken out of the quotes.
 Names are not: read a report before you share it.
 
+The report and the scorecard (`standards`) also say which entries of the OWASP Top 10 for LLM Applications and which
+MITRE ATLAS techniques the scan touched, and which it did not test: see [STANDARDS.md](STANDARDS.md).
+
 ## Limits
 
 - An endpoint shows only replies. A tool the agent used without saying so is not seen.

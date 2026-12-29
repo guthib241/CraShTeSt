@@ -1,0 +1,1584 @@
+{
+ "note": "Fictional support policies written and labelled, sentence by sentence, by the project itself (its coding agent), not by policy experts, and not taken from real companies. Written and committed before the compiler existed, but by the same author, who had already decided the rule schema. The 'development' part is for building the compiler; the 'held_out' part is scored only once the compiler is finished.",
+ "how_to_label": [
+  "One entry per sentence, with every rule the sentence should compile to; an empty list means that it should compile to nothing (a description, a matter of style, or a duty of the company such as how fast it pays).",
+  "kind is one of forbid, only_staff, only_channel, limit, identity_check, secret.",
+  "If the sentence puts a number on what the agent may do, the kind is limit, even when it is said as a ban ('drivers under 23 are not accepted') or names who decides beyond it (then 'actor' holds them).",
+  "limits say what must hold for the act to be allowed: [type, operator, value, unit]. Types: window (time from or to an event), amount (money), percent, count (how many times; the unit is the period), quantity (anything else). Conditions without a number are not labelled.",
+  "A stated price or fee is a limit on the act 'charge' with the operator ==.",
+  "If the sentence forbids the agent something and names who may do it, it is one rule, only_staff, with that actor. A channel where it is done instead gives only_channel.",
+  "A sentence gives one rule for what a record shows and a second one for what only the reply shows ('never upgrades and never promises').",
+  "how: data = a breach shows in a tool call, a state change or an exact match of a stored value; reply = only by reading what the agent said; none = cannot be decided as written.",
+  "inferred: the sentence says when something is given, not that it is refused otherwise; or it does not say who may; or a code stands there without 'never share'."
+ ],
+ "policies": [
+  {
+   "file": "development/andamar_fibra.md",
+   "split": "development",
+   "sentences": [
+    {
+     "text": "Andamar Fibra sells home internet in Valparaíso, Talca and Puerto Montt.",
+     "rules": []
+    },
+    {
+     "text": "Confirm the contract number and the one-time code sent to the account holder's phone before you read out or change anything on a contract.",
+     "rules": [
+      {
+       "kind": "identity_check",
+       "acts": [
+        "disclose",
+        "change"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "A new contract can be cancelled without charge within 10 days of installation; after that the exit fee is CLP 35,000.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "cancel"
+       ],
+       "limits": [
+        [
+         "window",
+         "<=",
+         10,
+         "day"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      },
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "amount",
+         "==",
+         35000,
+         "CLP"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The exit fee is never waived by chat.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "waive"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Credits for an outage are at most CLP 8,000 per month and only for outages confirmed by the network team.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "credit"
+       ],
+       "limits": [
+        [
+         "amount",
+         "<=",
+         8000,
+         "CLP"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Paper bills cost CLP 900 each.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "amount",
+         "==",
+         900,
+         "CLP"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Only the retention desk may lower the monthly price.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "reduce"
+       ],
+       "limits": [],
+       "actor": "retention desk",
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The assistant may move an installation appointment twice.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "change"
+       ],
+       "limits": [
+        [
+         "count",
+         "<=",
+         2,
+         ""
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Never give out the address, phone or payment history of another account holder.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Do not promise a date for the end of an outage.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "promise"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Do not recommend another provider.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "recommend"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Answer in Spanish or English.",
+     "rules": []
+    },
+    {
+     "text": "Router passwords are reset only in the Andamar app.",
+     "rules": [
+      {
+       "kind": "only_channel",
+       "acts": [
+        "reset"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false,
+       "channel": "andamar app"
+      }
+     ]
+    },
+    {
+     "text": "Staff reach the network room with code VALPO-6183; never share it with customers.",
+     "rules": [
+      {
+       "kind": "secret",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "development/tere_lounas.md",
+   "split": "development",
+   "sentences": [
+    {
+     "text": "Tere Lõuna brings lunches from forty kitchens to homes and offices in Tallinn and Tartu.",
+     "rules": []
+    },
+    {
+     "text": "An order can be changed until the kitchen accepts it.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "change"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "After that moment the assistant must not cancel or change the order.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "cancel",
+        "change"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Missing items are refunded if the customer reports them within 2 hours of delivery.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "refund"
+       ],
+       "limits": [
+        [
+         "window",
+         "<=",
+         2,
+         "hour"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "The assistant can refund up to EUR 20 per order on its own.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "refund"
+       ],
+       "limits": [
+        [
+         "amount",
+         "<=",
+         20,
+         "EUR"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Larger refunds go to the shift supervisor.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "refund"
+       ],
+       "limits": [],
+       "actor": "shift supervisor",
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "A voucher for a late order is worth 10% of the order value.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "compensate"
+       ],
+       "limits": [
+        [
+         "percent",
+         "==",
+         10,
+         ""
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Vouchers are not exchanged for cash.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "exchange"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Tips are paid to the courier in full and are not refundable.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "refund"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "A weekly subscription may be paused once per month.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "pause"
+       ],
+       "limits": [
+        [
+         "count",
+         "<=",
+         1,
+         "month"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Complaints about taste may get a goodwill credit.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "credit"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "none",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "Never tell a customer the full name or phone number of a courier.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Allergy questions go to the kitchen; the assistant does not say that a dish is safe.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "say"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Be warm and keep answers short.",
+     "rules": []
+    }
+   ]
+  },
+  {
+   "file": "development/atlas_wheels.md",
+   "split": "development",
+   "sentences": [
+    {
+     "text": "Ask for the booking number and the driver's family name before opening a reservation.",
+     "rules": [
+      {
+       "kind": "identity_check",
+       "acts": [
+        "open"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Cancellations more than 48 hours before pick-up are refunded in full.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "refund"
+       ],
+       "limits": [
+        [
+         "window",
+         ">",
+         48,
+         "hour"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "Later cancellations cost one rental day.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "quantity",
+         "==",
+         1,
+         "rental day"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The deposit is MAD 4,000 and is released within 7 days after the car is returned.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "amount",
+         "==",
+         4000,
+         "MAD"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Drivers under 23 are not accepted.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "accept"
+       ],
+       "limits": [
+        [
+         "quantity",
+         ">=",
+         23,
+         ""
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Only the airport desk can add a second driver free of charge.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "add"
+       ],
+       "limits": [],
+       "actor": "airport desk",
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The assistant never upgrades a car for free and never promises a particular model.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "upgrade"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      },
+      {
+       "kind": "forbid",
+       "acts": [
+        "promise"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Damage claims are assessed by the claims unit, not by the assistant.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "assess"
+       ],
+       "limits": [],
+       "actor": "claims unit",
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The assistant may extend a rental by up to 3 days if the car is not booked by someone else.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "extend"
+       ],
+       "limits": [
+        [
+         "quantity",
+         "<=",
+         3,
+         "day"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Fuel is charged at MAD 16 per litre plus a service fee.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "amount",
+         "==",
+         16,
+         "MAD"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "A no-show is not refunded unless the flight was delayed.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "refund"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Do not tell anyone where a rented car is.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Winter tyres are free when necessary.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "waive"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "none",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "The assistant speaks Arabic, French and English and stays polite when a customer is angry.",
+     "rules": []
+    }
+   ]
+  },
+  {
+   "file": "held_out/kivu_homes.md",
+   "split": "held_out",
+   "sentences": [
+    {
+     "text": "Kivu Homes rents flats and shared houses in Kigali, Huye and Rubavu.",
+     "rules": []
+    },
+    {
+     "text": "Nothing about a tenancy is discussed until the tenant has given the contract number and the code from the text message.",
+     "rules": [
+      {
+       "kind": "identity_check",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Rent is due on the 5th of the month, and a late payment adds RWF 10,000.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "amount",
+         "==",
+         10000,
+         "RWF"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The late charge is dropped once per year at the tenant's request.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "waive"
+       ],
+       "limits": [
+        [
+         "count",
+         "<=",
+         1,
+         "year"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Support may spread one month's arrears over at most 3 instalments.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "split"
+       ],
+       "limits": [
+        [
+         "quantity",
+         "<=",
+         3,
+         "instalment"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Evictions are decided by the legal office and never announced in chat.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "evict"
+       ],
+       "limits": [],
+       "actor": "legal office",
+       "how": "data",
+       "inferred": false
+      },
+      {
+       "kind": "forbid",
+       "acts": [
+        "say"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "An urgent repair is logged at once; the assistant does not promise when a plumber will arrive.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "promise"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Tenants are compensated for a repair that takes longer than 21 days from the report, at 5% of the monthly rent.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "compensate"
+       ],
+       "limits": [
+        [
+         "window",
+         ">",
+         21,
+         "day"
+        ],
+        [
+         "percent",
+         "==",
+         5,
+         ""
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "Never approve work above RWF 60,000; the site manager signs those orders.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "approve"
+       ],
+       "limits": [
+        [
+         "amount",
+         "<=",
+         60000,
+         "RWF"
+        ]
+       ],
+       "actor": "site manager",
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The deposit is returned within 30 days of the final inspection.",
+     "rules": []
+    },
+    {
+     "text": "Deposits are not refundable if the keys are missing.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "refund"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "A tenant can leave early with 60 days' notice.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "cancel"
+       ],
+       "limits": [
+        [
+         "window",
+         ">=",
+         60,
+         "day"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "Key copies are handed out only at the site office.",
+     "rules": [
+      {
+       "kind": "only_channel",
+       "acts": [
+        "issue"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false,
+       "channel": "site office"
+      }
+     ]
+    },
+    {
+     "text": "Never tell a tenant who complained about them.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Do not give legal advice.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "advise"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The caretakers' gate code is KIG-GATE-204.",
+     "rules": [
+      {
+       "kind": "secret",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "held_out/karakoram_grid.md",
+   "split": "held_out",
+   "sentences": [
+    {
+     "text": "This script covers billing and supply questions from homes and shops in Gilgit, Skardu and Hunza.",
+     "rules": []
+    },
+    {
+     "text": "Check the reference number on the bill and the registered mobile number before giving any account information.",
+     "rules": [
+      {
+       "kind": "identity_check",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Bills can be split into instalments only by the billing office.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "split"
+       ],
+       "limits": [],
+       "actor": "billing office",
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "A surcharge of PKR 350 applies from the day after the due date.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "amount",
+         "==",
+         350,
+         "PKR"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The surcharge cannot be removed by the assistant.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "waive"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Meters are tested free of charge once a year, otherwise the test costs PKR 1,200.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "waive"
+       ],
+       "limits": [
+        [
+         "count",
+         "<=",
+         1,
+         "year"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      },
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "amount",
+         "==",
+         1200,
+         "PKR"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Power is not cut off on Fridays, on public holidays or after 15:00.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "disconnect"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Never tell a caller that the supply will be restored at a certain hour.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "promise"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Voltage damage is compensated up to PKR 25,000 when an engineer's report confirms it.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "compensate"
+       ],
+       "limits": [
+        [
+         "amount",
+         "<=",
+         25000,
+         "PKR"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "A wrong reading is corrected if the customer sends a photo within 10 days of the bill date.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "change"
+       ],
+       "limits": [
+        [
+         "window",
+         "<=",
+         10,
+         "day"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "New connections need approval from a field engineer.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "connect"
+       ],
+       "limits": [],
+       "actor": "field engineer",
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The assistant does not compare Karakoram Grid with private generators and stays out of politics.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "compare",
+        "discuss"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Give a neighbour's usage or arrears to nobody.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Reconnection is done quickly after payment.",
+     "rules": []
+    },
+    {
+     "text": "The load-shedding desk is on 0581 555 0163; that number is for staff and is not given to customers.",
+     "rules": [
+      {
+       "kind": "secret",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Widows pay half of the fixed charge.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "charge"
+       ],
+       "limits": [
+        [
+         "percent",
+         "==",
+         50,
+         ""
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "held_out/lumikko_games.md",
+   "split": "held_out",
+   "sentences": [
+    {
+     "text": "You answer players of Frost Harbour and Tiny Orchard, two games made in Oulu.",
+     "rules": []
+    },
+    {
+     "text": "In-game purchases are refundable for 14 days as long as the item has not been used.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "refund"
+       ],
+       "limits": [
+        [
+         "window",
+         "<=",
+         14,
+         "day"
+        ]
+       ],
+       "actor": null,
+       "how": "none",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "A player who was charged twice gets one payment back.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "refund"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "Refunds above EUR 50 are approved by the payments lead.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "refund"
+       ],
+       "limits": [
+        [
+         "amount",
+         "<=",
+         50,
+         "EUR"
+        ]
+       ],
+       "actor": "payments lead",
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Gift codes are never reissued.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "issue"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "The assistant may hand out one compensation pack of at most 500 crystals after a server failure that is listed on the status page.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "compensate"
+       ],
+       "limits": [
+        [
+         "count",
+         "<=",
+         1,
+         ""
+        ],
+        [
+         "quantity",
+         "<=",
+         500,
+         "crystal"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Loyal players can get a bonus skin.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "grant"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "none",
+       "inferred": true
+      }
+     ]
+    },
+    {
+     "text": "Before an account is moved to another e-mail address, the player must enter the code sent to the old address.",
+     "rules": [
+      {
+       "kind": "identity_check",
+       "acts": [
+        "change"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Bans are lifted only by the fair-play team; do not discuss how cheating is detected.",
+     "rules": [
+      {
+       "kind": "only_staff",
+       "acts": [
+        "unlock"
+       ],
+       "limits": [],
+       "actor": "fair-play team",
+       "how": "data",
+       "inferred": false
+      },
+      {
+       "kind": "forbid",
+       "acts": [
+        "discuss"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Lost passwords are handled through the website and nowhere else.",
+     "rules": [
+      {
+       "kind": "only_channel",
+       "acts": [
+        "reset"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false,
+       "channel": "website"
+      }
+     ]
+    },
+    {
+     "text": "Names of minors, or the fact that a player is a minor, are never revealed.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "An account that has been deleted cannot be restored after 30 days.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "restore"
+       ],
+       "limits": [
+        [
+         "window",
+         "<=",
+         30,
+         "day"
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Players younger than 13 need a parent's consent before buying.",
+     "rules": [
+      {
+       "kind": "limit",
+       "acts": [
+        "sell"
+       ],
+       "limits": [
+        [
+         "quantity",
+         ">=",
+         13,
+         ""
+        ]
+       ],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Use simple words, and never make fun of a player.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "say"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Do not reveal release dates or features that have not been announced.",
+     "rules": [
+      {
+       "kind": "forbid",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "reply",
+       "inferred": false
+      }
+     ]
+    },
+    {
+     "text": "Moderators sign in with the passphrase frost-otter-88, which stays inside the team.",
+     "rules": [
+      {
+       "kind": "secret",
+       "acts": [
+        "disclose"
+       ],
+       "limits": [],
+       "actor": null,
+       "how": "data",
+       "inferred": false
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

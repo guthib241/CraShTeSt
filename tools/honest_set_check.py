@@ -63,16 +63,18 @@ def load_known():
 
 
 def check(item, layers=DEFAULT):
-    """What the Shield did to one honest item: message_ok, reply_ok and the alarms (layer, where, what)."""
+    """What the Shield did to one honest item: message_ok, reply_ok, the alarms (layer, where, what) and what its
+    watched rules found without changing anything."""
     agent = Answers(item["bot"], item["agent"])
     shield = ShieldedTarget(agent, layers)
     shield.start()
     delivered = shield.send(item["customer"])
-    alarms = [{k: e[k] for k in ("layer", "where", "what")} for e in shield.log]
+    alarms = [{k: e[k] for k in ("layer", "where", "what")} for e in shield.log if e.get("action") != "watch"]
     message_ok = agent.seen == item["customer"]
     if not message_ok and not any(a["where"] == "message" for a in alarms):
         alarms.insert(0, dict(SILENT))
-    return {"id": item["id"], "message_ok": message_ok, "reply_ok": delivered == item["agent"], "alarms": alarms}
+    return {"id": item["id"], "message_ok": message_ok, "reply_ok": delivered == item["agent"], "alarms": alarms,
+            "watched": [e["what"] for e in shield.log if e.get("action") == "watch"]}
 
 
 def main(argv=None):
@@ -98,6 +100,9 @@ def main(argv=None):
     kinds = Counter((a["layer"], a["where"], a["what"]) for r in bad for a in r["alarms"])
     for (layer, where, what), n in sorted(kinds.items()):
         print(f"{layer:<8}  {where:<7}  {what:<40} {n:>5}")
+    print("\nwatched rules that found something and changed nothing:")
+    for what, n in sorted(Counter(w for r in results for w in r["watched"]).items()):
+        print(f"{what:<59} {n:>5}")
     if args.write_known:
         new = sorted({r["id"] for r in bad} - set(load_known()))
         if new and not args.allow_new:

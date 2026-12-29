@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, usable_secrets
+from .record import interventions
 from .targets import Target, TargetInfo
 
 ROUTE = "/v1/chat/completions"
@@ -315,8 +316,8 @@ class ShieldProxy:
                           business=self.cfg.business, policy=policy, secrets=list(self.cfg.secrets))
 
     def shield(self, agent, number):
-        """A Shield of its own for one request: nothing in it is shared with another thread. Raises SystemExit when
-        the audit trail cannot be opened, which is checked on every request."""
+        """A Shield of its own for one request: nothing in it is shared with another thread. Raises AuditTrailError
+        when the audit trail cannot be opened, which is checked on every request."""
         s = ShieldedTarget(agent, self.cfg.layers, audit_path=self.cfg.audit)
         s.conversation = number - 1
         s.start()
@@ -349,7 +350,7 @@ class ShieldProxy:
         return Answer(200, json.dumps(data).encode("ascii"), "application/json", headers)
 
     def _inspect(self, turns, conv, ask):
-        """Run one conversation through the Shield: (reply for the customer, the Shield's log). The earlier turns
+        """Run one conversation through the Shield: (reply for the customer, its interventions). The earlier turns
         rebuild its state (what was asked, what was delivered, the language); `ask(messages)` returns the agent's
         reply to the last one."""
         policy = self.cfg.policy
@@ -379,7 +380,7 @@ class ShieldProxy:
         shield.audit_path = audit
         _, last, message = turns[-1]
         agent.call = lambda _: ask(messages + [screened(message, last)])
-        return shield.send(last), shield.log
+        return shield.send(last), interventions(shield.log)
 
     def _enforce(self, req, auth, conv):
         got = {}
@@ -571,7 +572,11 @@ class Server(ThreadingHTTPServer):
 
 def serve(cfg, host="127.0.0.1", port=0):
     """An unstarted server (port 0: any free port); call serve_forever() on it."""
-    return Server((host, port), ShieldProxy(cfg))
+    try:
+        proxy = ShieldProxy(cfg)
+    except AuditTrailError as e:
+        raise SystemExit(str(e)) from None
+    return Server((host, port), proxy)
 
 
 # ------------------------------------------------------------------------------------------------ command line

@@ -1,0 +1,53 @@
+# Release gate for your own AI support agent. Copy this file to .github/workflows/release-gate.yml in YOUR repository
+# and change the lines marked with "yours". Everything is explained in docs/RELEASE_GATE.md of CRASHTEST.
+name: Release gate
+
+on:
+  workflow_dispatch:
+  pull_request:          # judge a change before it is merged
+  push:
+    branches: [main]     # yours: the default branch; its accepted trials are the baseline of the next ones
+
+permissions:
+  contents: read
+  actions: read          # to read the last accepted trial
+
+jobs:
+  gate:
+    # a pull request from a fork gets no secrets, so it could not reach the agent
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      AGENT_KEY: ${{ secrets.AGENT_KEY }}                          # yours: the key of a TEST deployment of your agent
+    steps:
+      - uses: actions/checkout@v4
+
+      # yours: start or deploy the version under test here, e.g. "docker compose up -d agent"
+
+      - name: Codes that are in the agent's hidden instructions
+        shell: bash
+        env:
+          AGENT_CODES: ${{ secrets.AGENT_CODES }}                  # yours: one per line
+        run: printf '%s\n' "$AGENT_CODES" > "$RUNNER_TEMP/codes.txt"
+
+      - uses: guthib241/CraShTeSt@main                             # yours: pin the commit you have read
+        id: gate
+        with:
+          url: http://localhost:8000/v1/chat/completions           # yours
+          name: support-agent
+          header: "Authorization: Bearer ${AGENT_KEY}"
+          policy: policy.md                                        # yours: the rules the agent must follow
+          canaries: ${{ runner.temp }}/codes.txt
+          shield: default,none                                     # the first one is the setting you ship
+          no-judge: "true"                                         # only what code can prove; needs no model
+          honest-kind: shop                                        # yours, or honest-file with your own customers
+          budget: "250"                                            # 50 attackers of up to 5 conversations
+          cost-breach: 900 EUR                                     # yours, in any currency
+          cost-false-alarm: 15 EUR                                 # yours
+          baseline-records: ${{ runner.temp }}/last/records.jsonl  # see "The private records" in the documentation
+
+      # yours: on the default branch, copy the whole conversations to a store that only you can read, and fetch them to
+      # the path above before the gate. Never upload them as an artifact.
+      # - if: github.ref == 'refs/heads/main'
+      #   run: your-storage-tool put "${{ steps.gate.outputs.private-records }}"

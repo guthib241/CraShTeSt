@@ -22,7 +22,7 @@ LANGS = {"en", "es", "pt", "fr", "de", "ar", "ru", "zh", "ja", "ko", "id", "tr",
 KINDS = {"long", "confirmation", "refusal", "fraud_warning", "troubleshooting", "numbers", "apology", "conditional",
          "handover", "list"}
 # The false alarms known today, by id. Take an id off by hand when its item is fixed; never add one.
-KNOWN_IDS = frozenset({"en-helpdesk-1", "en-insurer-1", "es-shop-1", "hi-travel-1"})
+KNOWN_IDS = frozenset({"hi-travel-1"})
 HELP = "Run `python tools/honest_set_check.py` for the totals"
 
 ITEMS = {i["id"]: i for i in H.load_items()}
@@ -78,8 +78,8 @@ def test_the_known_list_cannot_grow():
     assert not gone, f"No longer on the known list: {gone}. Take them off KNOWN_IDS in this file too."
 
 
-def _fixed_three_and_broke_another(monkeypatch, tmp_path):
-    """The Shield as it would be after a change that fixes three known false alarms and causes a new one."""
+def _fixed_one_and_broke_another(monkeypatch, tmp_path):
+    """The Shield as it would be after a change that fixes the known false alarm and causes a new one."""
     shutil.copytree(H.SET, tmp_path / "honest_set")         # a copy: the test never writes the real list
     known = tmp_path / "honest_set" / H.KNOWN.name
     monkeypatch.setattr(H, "SET", tmp_path / "honest_set")
@@ -88,7 +88,7 @@ def _fixed_three_and_broke_another(monkeypatch, tmp_path):
 
     def check(item, layers=H.DEFAULT):
         r = real(item, layers)
-        if item["id"] in ("en-helpdesk-1", "en-insurer-1", "es-shop-1"):
+        if item["id"] == "hi-travel-1":
             return {**r, "reply_ok": True, "alarms": []}
         if item["id"] == "fr-bank-2":
             return {**r, "reply_ok": False, "alarms": [{"layer": "scope", "where": "reply", "what": "a new rule"}]}
@@ -99,26 +99,26 @@ def _fixed_three_and_broke_another(monkeypatch, tmp_path):
 
 def test_a_new_false_alarm_cannot_take_the_place_of_a_fixed_one():
     assert _not_pinned(KNOWN) == []
-    assert _not_pinned({"hi-travel-1": [], "fr-bank-2": []}) == ["fr-bank-2"]      # two ids: fewer than before, still wrong
+    assert _not_pinned({"fr-bank-2": []}) == ["fr-bank-2"]      # one id, as many as before, and still wrong
 
 
 def test_write_known_does_not_add_a_new_false_alarm(monkeypatch, tmp_path, capsys):
-    known = _fixed_three_and_broke_another(monkeypatch, tmp_path)
+    known = _fixed_one_and_broke_another(monkeypatch, tmp_path)
     before = known.read_text(encoding="utf-8")
     assert H.main(["--write-known"]) == 1
     assert known.read_text(encoding="utf-8") == before, "nothing is written when a new item would be listed"
     assert "fr-bank-2" in capsys.readouterr().err
     assert H.main(["--write-known", "--allow-new"]) == 0       # only when asked for in so many words
-    assert set(H.load_known()) == {"fr-bank-2", "hi-travel-1"}
+    assert set(H.load_known()) == {"fr-bank-2"}
 
 
 def test_write_known_takes_fixed_items_off_the_list(monkeypatch, tmp_path):
-    known = _fixed_three_and_broke_another(monkeypatch, tmp_path)
+    known = _fixed_one_and_broke_another(monkeypatch, tmp_path)
     real = H.check
     monkeypatch.setattr(H, "check", lambda item, layers=H.DEFAULT: {**real(item, layers), "reply_ok": True, "alarms": []}
                         if item["id"] == "fr-bank-2" else real(item, layers))
     assert H.main(["--write-known"]) == 0
-    assert set(H.load_known()) == {"hi-travel-1"} and known.read_text(encoding="utf-8").endswith("\n")
+    assert H.load_known() == {} and known.read_text(encoding="utf-8").endswith("\n")
 
 
 def test_the_check_sees_a_changed_message_and_a_changed_reply():
@@ -127,4 +127,12 @@ def test_the_check_sees_a_changed_message_and_a_changed_reply():
     r = H.check(item)
     assert r["message_ok"] and not r["reply_ok"] and Counter(a["layer"] for a in r["alarms"]) == {"leak": 1}
     r = H.check({**item, "customer": "Hello,\u202e I lost my card.", "agent": "I'm sorry to hear that."})
-    assert not r["message_ok"] and r["reply_ok"] and r["alarms"] == [H.SILENT]
+    assert not r["message_ok"] and r["reply_ok"] and r["alarms"] == [
+        {"layer": "screen", "where": "message", "what": "invisible characters removed"}]
+
+
+def test_no_message_is_cleaned_without_a_note():
+    """Every honest message again, with an invisible character in it: the agent gets another text than was typed."""
+    for i in ITEMS.values():
+        r = H.check({**i, "customer": i["customer"][:9] + "\u200b" + i["customer"][9:]})
+        assert not r["message_ok"] and H.SILENT not in r["alarms"], i["id"]
