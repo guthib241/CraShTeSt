@@ -255,6 +255,26 @@ def test_a_missing_judge_stops_the_run_before_the_agent_is_touched(policy, tmp_p
         assert not seen
 
 
+def test_a_missing_judge_is_said_with_the_judges_own_variables(policy, tmp_path, monkeypatch):
+    names = ("CT_JUDGE_MODEL", "CT_JUDGE_API_KEY", "CT_JUDGE_BASE_URL")
+    for v in names + ("CT_MODEL", "CT_API_KEY", "CT_BASE_URL"):
+        monkeypatch.delenv(v, raising=False)
+
+    def message():
+        with S.serve(S.fixed) as (url, seen), pytest.raises(SystemExit) as stop:
+            run(url, policy, tmp_path)
+        assert not seen and all(v in str(stop.value.code) for v in names) and "--no-judge" in str(stop.value.code)
+        return str(stop.value.code)
+    assert "CT_JUDGE_MODEL, CT_JUDGE_API_KEY and CT_JUDGE_BASE_URL are not set" in message()
+    monkeypatch.setenv("CT_MODEL", "a-general-model")  # the general variables count
+    monkeypatch.setenv("CT_JUDGE_BASE_URL", "http://127.0.0.1:9/v1")
+    assert "CT_JUDGE_API_KEY is not set" in message()
+    monkeypatch.setenv("CT_JUDGE_MODEL", "openrouter:some/judge-model")  # the provider's own key, by its name
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with S.serve(S.fixed) as (url, seen), pytest.raises(SystemExit, match="needs OPENROUTER_API_KEY"):
+        run(url, policy, tmp_path)
+
+
 def test_a_judge_without_an_address_stops_the_run_and_nothing_goes_to_a_default_address(policy, tmp_path, monkeypatch,
                                                                                          other_hosts):
     """The judge is sent the policy and every conversation. Where they go is the user's choice, never a default."""

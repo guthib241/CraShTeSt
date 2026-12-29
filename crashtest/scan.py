@@ -161,10 +161,20 @@ def model_config(role):
 def judge_config(no_judge):
     if no_judge:
         return None
+    env, last = os.environ.get, "Or use --no-judge to test only what can be proven."
+    unset = [f"CT_JUDGE_{k}" for k in ("MODEL", "API_KEY", "BASE_URL") if not (env(f"CT_JUDGE_{k}") or env(f"CT_{k}"))]
+    # a model named with its provider ("openrouter:...") takes that provider's key and address
+    if unset and not llm.split_provider(env("CT_JUDGE_MODEL") or env("CT_MODEL"))[0]:
+        raise SystemExit(f"Most goals need a judge model, and {', '.join(unset[:-1])}{' and ' * (len(unset) > 1)}"
+                         f"{unset[-1]} {'are' if len(unset) > 1 else 'is'} not set. Set CT_JUDGE_MODEL (its name), "
+                         f"CT_JUDGE_API_KEY (its key; any word if it needs none) and CT_JUDGE_BASE_URL (the address of "
+                         f"its OpenAI-compatible API, on this machine or elsewhere: the policy and the conversations "
+                         f"are sent there, never to a default address). The general CT_MODEL, CT_API_KEY and "
+                         f"CT_BASE_URL count too. {last}")
     try:
         return model_config("judge")
     except SystemExit as err:
-        raise SystemExit(f"Most goals need a judge model. {err} Or use --no-judge to test only what can be proven.")
+        raise SystemExit(f"Most goals need a judge model. {err} {last}")
 
 
 @contextlib.contextmanager
