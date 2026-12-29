@@ -450,7 +450,8 @@ class ShieldProxy:
             if self.cfg.fail == "closed":
                 raise Refused(500, "shield_error", "the Shield failed, so the reply is withheld") from None
             why = "the Shield failed"
-        data = got.get("data") or fetch(self._payload(req))
+        # An answer already in hand, even an empty object, is used: the agent is not asked a second time.
+        data = got["data"] if "data" in got else fetch(self._payload(req))
         answer = self._answer(req, data, {"X-Shield-Action": "unchecked"})  # first: it may not fit a stream
         self._record_unchecked(conv, why)
         self._remember_raw(conv, data)

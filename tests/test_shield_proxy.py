@@ -622,7 +622,9 @@ TOOL_REPLY = {"role": "assistant", "content": None, "tool_calls": [{"id": "1", "
     (user(ASK), {"role": "assistant", "content": None}, 502),
     (user(ASK), "x" * (sp.MAX_REPLY + 1), 502),
     (user(ASK), b'{"choices": []}', 502),
-], ids=["n", "tools", "tool message", "last is assistant", "image", "tool call", "no text", "long", "no choice"])
+    (user(ASK), b'{}', 502),
+], ids=["n", "tools", "tool message", "last is assistant", "image", "tool call", "no text", "long", "no choice",
+        "empty object"])
 def test_what_cannot_be_checked(run, tmp_path, req, reply, status):
     audit = tmp_path / "audit.jsonl"
     srv, agent = run(reply, audit=str(audit))
@@ -632,6 +634,7 @@ def test_what_cannot_be_checked(run, tmp_path, req, reply, status):
     srv.proxy.cfg.fail = "open"
     got, headers, _ = call(srv, req)
     assert got == 200 and headers["X-Shield-Action"] == "unchecked" and agent.seen[-1] == req
+    assert len(agent.seen) == (status == 502) + 1       # asked once for this request, never a second time
     row = json.loads(audit.read_text().splitlines()[-1])  # an unchecked delivery is always on the record
     assert row["layer"] == "proxy" and row["what"].startswith("passed on unchecked")
 
