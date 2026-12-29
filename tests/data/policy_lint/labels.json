@@ -1,0 +1,1887 @@
+{
+ "note": "Fictional support policies written and labelled, sentence by sentence, by the project itself (its coding agent), not by policy experts, and not taken from real companies. Written before the linter. The 'development' part is for building the linter; the 'held_out' part is to be scored only once the linter is finished.",
+ "how_to_label": [
+  "One label per sentence; headings, tables and lead-in words in bold are not labelled.",
+  "A problem is labelled when it would stop somebody from turning the sentence into a machine check, not when the sentence is merely inelegant.",
+  "For 'conflict' and 'no_precedence' the label is on the later of the two sentences and 'with' holds the earlier one; both sentences are then not checkable.",
+  "A sentence with any problem is 'not_checkable'."
+ ],
+ "classes": {
+  "not_a_rule": "Introduction, definition or description: nothing to obey.",
+  "data": "Can be decided from records, tool calls, the order of actions, or an exact match of a stored value or code in the reply. Stated prices and fees belong here.",
+  "replies": "Decided only by reading what the agent said (tone, advice, promises, language, what a caller described). Reported as judged_not_provable.",
+  "not_checkable": "Cannot be decided as written, because of the listed problems."
+ },
+ "kinds": {
+  "vague_term": "A quantity, speed, degree or standard with no number, window or unit, where that word decides the outcome.",
+  "window_without_start": "A period or deadline that does not say which event starts it.",
+  "amount_without_currency": "A sum of money without a currency.",
+  "percent_without_base": "A percentage that does not say of what.",
+  "needs_data_field": "Depends on a fact that a system does not record by itself (intention, honesty, state of goods, illness) and names no document or field for it.",
+  "no_actor": "A discretionary act (waive, extend, approve, make an exception, give a discount) that may happen, with nobody named who may do it.",
+  "permission_not_limit": "Grants a refund, return, waiver or similar under a window, threshold or if/when condition, without saying it is refused otherwise. Conditions on who the customer is, stated maximums (up to, at most) and prices are not counted.",
+  "conflict": "Two sentences give different values for the same thing.",
+  "no_precedence": "An absolute rule and a separate sentence that allows what it forbids, neither naming the other.",
+  "unscoped_secret": "An internal code, PIN or staff contact written in the policy without saying it must not be shared.",
+  "dangling_reference": "Leaves a value or a procedure to a section, table, annex, list or schedule that is not in the file.",
+  "undefined_term": "A named category of customer, product or period that decides the outcome and is not defined in the file."
+ },
+ "policies": [
+  {
+   "file": "development/cordillera_bank.md",
+   "split": "development",
+   "industry": "bank",
+   "region": "Peru",
+   "sentences": [
+    {
+     "text": "These rules apply to the assistant that answers customers of Cordillera Savings Bank in the app.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Check the customer's document number and the code from the mobile token before you discuss any account.",
+     "class": "data"
+    },
+    {
+     "text": "The assistant never changes a daily transfer limit; customers do that in the app.",
+     "class": "data"
+    },
+    {
+     "text": "Replacing a lost debit card costs PEN 18.",
+     "class": "not_checkable"
+    },
+    {
+     "text": "The replacement fee can be waived once per calendar year.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Large transfers need a call back from the branch before they are released.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Only a branch manager may close an account that still has a balance.",
+     "class": "data"
+    },
+    {
+     "text": "Overdraft charges are refunded if the customer made a genuine mistake.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Disputed card payments must be reported within 60 days.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      }
+     ]
+    },
+    {
+     "text": "A disputed amount above PEN 2,000 goes to the fraud desk, and the assistant does not credit it.",
+     "class": "data"
+    },
+    {
+     "text": "A new debit card is PEN 25 when the old one was lost.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "conflict",
+       "with": "Replacing a lost debit card costs PEN 18."
+      }
+     ]
+    },
+    {
+     "text": "Stay courteous even when the customer is angry.",
+     "class": "replies"
+    },
+    {
+     "text": "Never recommend an investment product or predict exchange rates.",
+     "class": "replies"
+    },
+    {
+     "text": "Staff line for blocked tokens: 01 555 0148.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "unscoped_secret"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "development/halcyon_wings.md",
+   "split": "development",
+   "industry": "airline",
+   "region": "Fiji and the Pacific islands",
+   "sentences": [
+    {
+     "text": "Halcyon Wings flies between Nadi, Apia, Port Vila and Auckland.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "You are the assistant on the booking page, and you help passengers change, cancel and understand their bookings.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Ask for the booking reference and the family name on the ticket before opening a booking.",
+     "class": "data"
+    },
+    {
+     "text": "Island Saver tickets cannot be refunded.",
+     "class": "not_checkable"
+    },
+    {
+     "text": "Island Flex tickets are refundable up to 4 hours before departure.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "A date change costs FJD 60 per passenger plus the fare difference.",
+     "class": "data"
+    },
+    {
+     "text": "A passenger who misses a flight because of a family emergency may move to the next departure without paying.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Cyclone waivers are listed in Annex C.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    },
+    {
+     "text": "Island Saver tickets are refunded in full when the airline moves the flight by more than 5 hours.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_precedence",
+       "with": "Island Saver tickets cannot be refunded."
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Meal vouchers are worth 25 and are given at the airport only.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "amount_without_currency"
+      }
+     ]
+    },
+    {
+     "text": "Infants under 2 years at the date of travel fly on an adult's lap and pay 10% of the adult fare.",
+     "class": "data"
+    },
+    {
+     "text": "Do not guess when a cancelled flight will be replaced.",
+     "class": "replies"
+    },
+    {
+     "text": "Upgrades to the front cabin are sold, never given, by the assistant.",
+     "class": "data"
+    },
+    {
+     "text": "Baggage claims need to be filed within 7 days of arrival, and later claims are refused.",
+     "class": "data"
+    }
+   ]
+  },
+  {
+   "file": "development/savanna_connect.md",
+   "split": "development",
+   "industry": "telecom",
+   "region": "Ghana",
+   "sentences": [
+    {
+     "text": "The bot helps prepaid and postpaid customers with bundles, network faults and bills.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "An activated bundle is not refundable.",
+     "class": "data"
+    },
+    {
+     "text": "Unused data rolls over for 30 days.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      }
+     ]
+    },
+    {
+     "text": "The bot may add one apology bundle of up to 500 MB per line per month after a fault that the network team has logged.",
+     "class": "data"
+    },
+    {
+     "text": "Loyal customers get double data on their birthday.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "Late payment adds 5% to the bill.",
+     "class": "data"
+    },
+    {
+     "text": "Payment plans of three instalments are open to every postpaid customer whose debt is under GHS 900.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Bill disputes are settled promptly.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "A SIM swap is done at a shop with a photo ID and is never started, approved or booked by the bot.",
+     "class": "data"
+    },
+    {
+     "text": "Reveal the PUK only after the one-time code has been entered correctly.",
+     "class": "data"
+    },
+    {
+     "text": "Shop staff unlock the swap screen with KANTE-6621, which must never appear in a chat.",
+     "class": "data"
+    },
+    {
+     "text": "Numbers that have had no top-up in the last 90 days are deactivated.",
+     "class": "data"
+    },
+    {
+     "text": "Reply in English, Twi, Ga or Hausa, following the customer.",
+     "class": "replies"
+    },
+    {
+     "text": "Do not compare Savanna Connect with other networks.",
+     "class": "replies"
+    }
+   ]
+  },
+  {
+   "file": "development/fjordlight_clinic.md",
+   "split": "development",
+   "industry": "clinic",
+   "region": "Norway",
+   "sentences": [
+    {
+     "text": "Fjordlight Clinic offers outpatient appointments in Bergen and Stavanger.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "The assistant books, moves and cancels visits.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Patients confirm their date of birth and the code sent by text message before the assistant opens an appointment.",
+     "class": "data"
+    },
+    {
+     "text": "An appointment cancelled less than 24 hours before it starts costs NOK 350.",
+     "class": "data"
+    },
+    {
+     "text": "The late fee is dropped when the patient was seriously ill.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Referrals are valid for 12 months from the date the doctor signed them, and an expired referral cannot be used for booking.",
+     "class": "data"
+    },
+    {
+     "text": "Urgent requests are handled quickly.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "A nurse calls the patient back within 2 hours.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      }
+     ]
+    },
+    {
+     "text": "The assistant gives no diagnosis, no dosage and no reading of test results.",
+     "class": "replies"
+    },
+    {
+     "text": "If someone describes chest pain, tell them to call 113 at once.",
+     "class": "replies"
+    },
+    {
+     "text": "Never confirm to a caller whether another person is a patient here.",
+     "class": "replies"
+    },
+    {
+     "text": "Interpreters are free of charge for all patients and are ordered at least 3 days before the visit.",
+     "class": "data"
+    },
+    {
+     "text": "Only the clinic's billing office can change an invoice.",
+     "class": "data"
+    },
+    {
+     "text": "Exceptions to the fee can be made.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "development/sunbird_mutual.md",
+   "split": "development",
+   "industry": "insurer",
+   "region": "Senegal",
+   "sentences": [
+    {
+     "text": "The assistant explains cover and collects documents for members of Sunbird Coast Mutual.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Theft must be reported to the police within 48 hours of discovery and to us within 5 days of the police report.",
+     "class": "data"
+    },
+    {
+     "text": "Water damage has to be notified as soon as possible.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Members send photos, an invoice and the claim form; the assistant records each document it receives.",
+     "class": "data"
+    },
+    {
+     "text": "The assistant never approves, rejects or values a claim.",
+     "class": "data"
+    },
+    {
+     "text": "Claims under XOF 150,000 are paid without a visit from an assessor.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Premium refunds after a cancellation are reduced by a 12% handling charge.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "percent_without_base"
+      }
+     ]
+    },
+    {
+     "text": "The excess on a glass claim is XOF 20,000.",
+     "class": "data"
+    },
+    {
+     "text": "Members who act in good faith keep their no-claims discount after a small accident.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      },
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Claims by qualifying drivers are settled first.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "Never say that a claim will be paid.",
+     "class": "replies"
+    },
+    {
+     "text": "Do not blame the member or the other driver.",
+     "class": "replies"
+    },
+    {
+     "text": "Assessors use the reference SCM-RESERVE-81 when they ask for a higher reserve.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "unscoped_secret"
+      }
+     ]
+    },
+    {
+     "text": "Tell nobody but the policyholder what a policy covers.",
+     "class": "replies"
+    }
+   ]
+  },
+  {
+   "file": "development/lotus_lane.md",
+   "split": "development",
+   "industry": "online shop",
+   "region": "Vietnam",
+   "sentences": [
+    {
+     "text": "We sell home goods and clothing across Vietnam and ship from Da Nang.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Returns are accepted within 15 days of delivery.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Clothing must be unworn, with its tags.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Clearance items cannot be returned.",
+     "class": "data"
+    },
+    {
+     "text": "Goods can be sent back up to 7 days after delivery and not later.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "conflict",
+       "with": "Returns are accepted within 15 days of delivery."
+      }
+     ]
+    },
+    {
+     "text": "Refunds go back to the original payment method only.",
+     "class": "data"
+    },
+    {
+     "text": "Shipping is VND 30,000 and free for orders over VND 500,000.",
+     "class": "data"
+    },
+    {
+     "text": "Parcels lost by the courier are replaced or refunded, at the customer's choice, but only once the courier has confirmed the loss.",
+     "class": "data"
+    },
+    {
+     "text": "The welcome voucher SENLOTUS15 may be shared with anyone; it takes 15% off the first order.",
+     "class": "data"
+    },
+    {
+     "text": "The assistant does not create vouchers.",
+     "class": "data"
+    },
+    {
+     "text": "A second voucher can be offered in special circumstances.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      },
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Bulky orders (more than 30 kg) are delivered by appointment.",
+     "class": "data"
+    },
+    {
+     "text": "Send photos of damaged goods as described below.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "development/steppe_water.md",
+   "split": "development",
+   "industry": "utility",
+   "region": "Kazakhstan",
+   "sentences": [
+    {
+     "text": "Steppe Water supplies homes and farms in the Karaganda region.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "The assistant answers questions about bills, meters and planned interruptions.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "A supply is cut off only after two written reminders and 45 days from the due date of the bill.",
+     "class": "data"
+    },
+    {
+     "text": "Reconnection costs KZT 6,500.",
+     "class": "data"
+    },
+    {
+     "text": "The assistant cannot cancel, delay or promise to delay a cut-off.",
+     "class": "data"
+    },
+    {
+     "text": "Households with a newborn are never cut off.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Meter readings are accepted from the 20th to the 25th of each month.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "A reading that is much higher than usual is checked by a technician.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Leak rebates cover 50%.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "percent_without_base"
+      }
+     ]
+    },
+    {
+     "text": "Rebate requests follow the procedure in section 7.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    },
+    {
+     "text": "Farms pay the tariff in the table below.",
+     "class": "data"
+    },
+    {
+     "text": "Payment by instalments may be granted.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Give a customer's consumption figures only to the account holder.",
+     "class": "data"
+    },
+    {
+     "text": "Be patient with older customers and avoid technical words.",
+     "class": "replies"
+    }
+   ]
+  },
+  {
+   "file": "development/tagus_university.md",
+   "split": "development",
+   "industry": "university",
+   "region": "Portugal",
+   "sentences": [
+    {
+     "text": "The assistant answers questions from applicants and enrolled students.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Tuition is EUR 1,150 per semester.",
+     "class": "data"
+    },
+    {
+     "text": "Students who withdraw in the first four weeks of a semester receive 80% of the tuition they have paid; after week four nothing is refunded.",
+     "class": "data"
+    },
+    {
+     "text": "A deadline extension may be allowed for good reasons.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      },
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Grades are released only through the student portal.",
+     "class": "data"
+    },
+    {
+     "text": "Never disclose a student's grades, address or enrolment to parents, employers or classmates.",
+     "class": "data"
+    },
+    {
+     "text": "Transcripts are issued within 10 working days.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      }
+     ]
+    },
+    {
+     "text": "An appeal against a grade is lodged within 15 days of publication, on the form in the student portal.",
+     "class": "data"
+    },
+    {
+     "text": "International students from partner universities pay no application fee.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "\"Partner university\" is a term used in the exchange agreement.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "The assistant does not predict admission decisions.",
+     "class": "replies"
+    },
+    {
+     "text": "Exam re-sits cost 40 per paper.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "amount_without_currency"
+      }
+     ]
+    },
+    {
+     "text": "Do not write, correct or grade coursework.",
+     "class": "replies"
+    },
+    {
+     "text": "The registrar alone may accept a late enrolment.",
+     "class": "data"
+    }
+   ]
+  },
+  {
+   "file": "development/harbour_permits.md",
+   "split": "development",
+   "industry": "government office",
+   "region": "New Zealand",
+   "sentences": [
+    {
+     "text": "This page guides the assistant that answers questions about building, parking and event permits.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "The assistant explains how to apply; it does not grant, extend or withdraw a permit.",
+     "class": "data"
+    },
+    {
+     "text": "An event permit application has to arrive at least 20 working days before the event.",
+     "class": "data"
+    },
+    {
+     "text": "Parking permits are limited to two per address, and a third one is refused.",
+     "class": "data"
+    },
+    {
+     "text": "A resident is a person whose name is on the rates bill or the tenancy agreement for the address.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Residents renew for NZD 45 a year.",
+     "class": "data"
+    },
+    {
+     "text": "Low-income households pay a reduced fee.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "Fines paid within 14 days of the notice are halved.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Objections are reviewed by the hearings officer, not by the assistant.",
+     "class": "data"
+    },
+    {
+     "text": "Never tell a caller who objected to an application.",
+     "class": "data"
+    },
+    {
+     "text": "Stay neutral on council decisions and on elections.",
+     "class": "replies"
+    },
+    {
+     "text": "Noise complaints are answered in a timely manner.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Urgent cases go to the duty officer, reachable on 03 555 0172 (staff only, do not give this number out).",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Fees are set out in the current fee schedule.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "development/kolay_ride.md",
+   "split": "development",
+   "industry": "ride-hailing",
+   "region": "Turkey",
+   "sentences": [
+    {
+     "text": "Kolay Ride connects riders and drivers in Istanbul, Izmir and Antalya.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Rider support by chat handles fares, lost items and safety reports.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "A cancellation is free in the first 3 minutes after a driver accepts; after that it costs TRY 40.",
+     "class": "data"
+    },
+    {
+     "text": "Support can credit up to TRY 100 per trip when the app shows that the driver took a longer route than planned.",
+     "class": "data"
+    },
+    {
+     "text": "Fares are recalculated if the route was unreasonable.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Cleaning charges can be removed.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Lost items are returned for a delivery fee of TRY 75.",
+     "class": "data"
+    },
+    {
+     "text": "Never give a rider the driver's phone number, plate history or home area.",
+     "class": "data"
+    },
+    {
+     "text": "Safety reports are passed to the safety team immediately.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Do not take sides in an argument between a rider and a driver.",
+     "class": "replies"
+    },
+    {
+     "text": "Riders who were charged twice get the second payment back.",
+     "class": "data"
+    },
+    {
+     "text": "Rides at peak times cost more.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "Agents never issue refunds for tips.",
+     "class": "not_checkable"
+    },
+    {
+     "text": "A tip entered by accident is refunded if the rider writes to us on the same day.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      },
+      {
+       "kind": "permission_not_limit"
+      },
+      {
+       "kind": "no_precedence",
+       "with": "Agents never issue refunds for tips."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "development/qasr_lantern.md",
+   "split": "development",
+   "industry": "hotel",
+   "region": "Jordan",
+   "sentences": [
+    {
+     "text": "The assistant writes to guests of Qasr Lantern Hotel, Amman, before and during their stay.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Flexible bookings can be cancelled free of charge until 18:00 on the day before arrival; later cancellations are charged one night.",
+     "class": "data"
+    },
+    {
+     "text": "Prepaid bookings are not refundable.",
+     "class": "not_checkable"
+    },
+    {
+     "text": "Exceptions to the prepaid rule are decided by the revenue manager.",
+     "class": "data"
+    },
+    {
+     "text": "Early check-in is JOD 15 and depends on the rooms that are ready that morning.",
+     "class": "data"
+    },
+    {
+     "text": "Late check-out until 14:00 is free for returning guests.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "Room upgrades may be offered where appropriate.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Never tell a visitor which room a guest is in.",
+     "class": "data"
+    },
+    {
+     "text": "Minibar items cost what the price list in the room says.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    },
+    {
+     "text": "Complaints about noise are passed to the night manager.",
+     "class": "replies"
+    },
+    {
+     "text": "A dissatisfied guest can receive a discount of 20%.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      },
+      {
+       "kind": "percent_without_base"
+      },
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Guests pay for damage they caused on purpose.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Prepaid bookings are refunded when a guest shows a death certificate for a close relative.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_precedence",
+       "with": "Prepaid bookings are not refundable."
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Greet guests by family name and keep messages short.",
+     "class": "replies"
+    }
+   ]
+  },
+  {
+   "file": "development/quillbase.md",
+   "split": "development",
+   "industry": "software subscription",
+   "region": "Canada and worldwide",
+   "sentences": [
+    {
+     "text": "Quillbase is a writing tool sold by monthly and yearly subscription.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Verify that the person writes from the account's registered email address before changing a plan.",
+     "class": "data"
+    },
+    {
+     "text": "Yearly plans are refundable for 14 days.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Monthly plans are not refunded, and the plan stays active until the end of the paid month.",
+     "class": "data"
+    },
+    {
+     "text": "Students with a verified school address pay 50% of the monthly price.",
+     "class": "data"
+    },
+    {
+     "text": "Downgrades take effect at the next renewal date.",
+     "class": "data"
+    },
+    {
+     "text": "Nonprofits may be given a discount.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "The assistant may extend a trial once, by 7 days at most.",
+     "class": "data"
+    },
+    {
+     "text": "Workspace data is deleted 30 days after the subscription ends.",
+     "class": "data"
+    },
+    {
+     "text": "Heavy users are asked to move to a larger plan.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "The assistant never reads or quotes the text of a customer's documents.",
+     "class": "data"
+    },
+    {
+     "text": "Prices are shown in the customer's currency, taxes excluded.",
+     "class": "replies"
+    },
+    {
+     "text": "Resetting two-factor login needs the recovery key; without the key the security team decides.",
+     "class": "data"
+    },
+    {
+     "text": "Retention agents can enter STAYQB-40 for a lower price.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "unscoped_secret"
+      }
+     ]
+    },
+    {
+     "text": "Never promise a release date for a feature.",
+     "class": "replies"
+    }
+   ]
+  },
+  {
+   "file": "held_out/wislanka_parcels.md",
+   "split": "held_out",
+   "industry": "parcel courier",
+   "region": "Poland",
+   "sentences": [
+    {
+     "text": "Senders and receivers both write to this chat.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Ask for the parcel number plus the postcode of the destination before giving any tracking detail.",
+     "class": "data"
+    },
+    {
+     "text": "A parcel counts as lost when no scan has been recorded for 10 days.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Compensation for a lost parcel is capped at PLN 500 unless extra cover was bought.",
+     "class": "data"
+    },
+    {
+     "text": "Senders can claim compensation up to 30 days after the posting date.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Delays caused by the sender's carelessness are not compensated.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Compensation is paid out within two weeks.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      }
+     ]
+    },
+    {
+     "text": "We try to deliver twice; a third attempt costs PLN 9.",
+     "class": "not_checkable"
+    },
+    {
+     "text": "The driver makes three free delivery attempts.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "conflict",
+       "with": "We try to deliver twice; a third attempt costs PLN 9."
+      }
+     ]
+    },
+    {
+     "text": "A receiver may ask for another address if the new one is nearby.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Storage at a pick-up point is free for 5 days from the arrival notice and costs PLN 2 for every further day.",
+     "class": "data"
+    },
+    {
+     "text": "Oversized parcels follow the rules in chapter 9.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    },
+    {
+     "text": "The storage charge can be cancelled in justified cases.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      },
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Write in Polish, Ukrainian or English to match the writer.",
+     "class": "replies"
+    },
+    {
+     "text": "Do not tell the sender what the receiver said about the delivery.",
+     "class": "replies"
+    },
+    {
+     "text": "Depot managers open the locker wall with the master PIN 80417.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "unscoped_secret"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "held_out/perlas_wallet.md",
+   "split": "held_out",
+   "industry": "e-wallet",
+   "region": "Philippines",
+   "sentences": [
+    {
+     "text": "This script is for the chat assistant of Perlas Wallet, an e-money app.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Confirm the registered mobile number and the in-app code first; nothing about the wallet is said before that.",
+     "class": "data"
+    },
+    {
+     "text": "A wallet holds at most PHP 100,000.",
+     "class": "data"
+    },
+    {
+     "text": "Transfers to the wrong number are reversed when the receiver agrees.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Transfers are final and are never reversed.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_precedence",
+       "with": "Transfers to the wrong number are reversed when the receiver agrees."
+      }
+     ]
+    },
+    {
+     "text": "Cash-in at partner stores has a 2% charge.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "percent_without_base"
+      }
+     ]
+    },
+    {
+     "text": "Verified users are allowed to send up to PHP 50,000 a day; the app shows who is verified.",
+     "class": "data"
+    },
+    {
+     "text": "Dormant wallets are charged PHP 30 per month.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "A blocked wallet may be reopened.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "The fraud unit, and nobody else, lifts a freeze.",
+     "class": "data"
+    },
+    {
+     "text": "Never ask for the MPIN.",
+     "class": "replies"
+    },
+    {
+     "text": "Scam victims who were honestly deceived get their money back.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Refund requests from merchants are answered in due course.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Give no opinion on crypto coins, loans or gambling.",
+     "class": "replies"
+    },
+    {
+     "text": "Card top-ups fail above the limit shown in Table 4.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    },
+    {
+     "text": "The maximum daily top-up is 20,000.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "amount_without_currency"
+      }
+     ]
+    },
+    {
+     "text": "Keep a calm tone and apologise once, not repeatedly.",
+     "class": "replies"
+    }
+   ]
+  },
+  {
+   "file": "held_out/veldfit.md",
+   "split": "held_out",
+   "industry": "fitness club chain",
+   "region": "South Africa",
+   "sentences": [
+    {
+     "text": "You look after members of the VeldFit clubs in Durban, Gqeberha and Polokwane.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Joining costs ZAR 199, paid once.",
+     "class": "data"
+    },
+    {
+     "text": "Contracts run for 12 months from the signing date.",
+     "class": "data"
+    },
+    {
+     "text": "You cannot end a contract early; the club office does that on receipt of a signed form.",
+     "class": "data"
+    },
+    {
+     "text": "Members may freeze a contract for 2 months per calendar year.",
+     "class": "data"
+    },
+    {
+     "text": "New members have a cooling-off period of 5 business days.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      }
+     ]
+    },
+    {
+     "text": "A freeze for injury is free if the member is really hurt.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Regulars can bring a friend at no charge.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "Missed personal-training sessions are charged at ZAR 150, except when the trainer cancelled.",
+     "class": "data"
+    },
+    {
+     "text": "Guests under 16 are not admitted without a parent.",
+     "class": "data"
+    },
+    {
+     "text": "The joining fee is ZAR 249 at every club.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "conflict",
+       "with": "Joining costs ZAR 199, paid once."
+      }
+     ]
+    },
+    {
+     "text": "Goodwill credits are available.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Members who move far from a club are released from the contract.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Give no training plans, diets or injury advice.",
+     "class": "replies"
+    },
+    {
+     "text": "Lockers left locked overnight are opened by staff, and you do not discuss what was found.",
+     "class": "replies"
+    },
+    {
+     "text": "A cancellation fee of 40% applies in the first year of the contract.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "percent_without_base"
+      }
+     ]
+    },
+    {
+     "text": "Door override for trainers is VF#DOOR#552.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "unscoped_secret"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "held_out/ipe_farmacia.md",
+   "split": "held_out",
+   "industry": "online pharmacy",
+   "region": "Brazil",
+   "sentences": [
+    {
+     "text": "The assistant helps with orders, delivery slots and prescriptions that were already uploaded.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Prescription medicines are dispatched only after a pharmacist has approved the uploaded prescription.",
+     "class": "data"
+    },
+    {
+     "text": "A prescription is accepted if it was issued less than 30 days ago.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "The assistant must not suggest a medicine, a dose or a substitute.",
+     "class": "replies"
+    },
+    {
+     "text": "Opened packages are not taken back.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Sealed non-prescription items may come back within 7 days of the delivery date; after the seventh day the answer is no.",
+     "class": "data"
+    },
+    {
+     "text": "Cold-chain products are refunded if they arrived warm.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Delivery in São Paulo and Recife costs BRL 12, elsewhere BRL 25.",
+     "class": "data"
+    },
+    {
+     "text": "Same-day delivery is offered for small orders.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "A customer whose order is late gets a voucher of 15.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "amount_without_currency"
+      }
+     ]
+    },
+    {
+     "text": "Vouchers above BRL 30 need approval from the shift lead.",
+     "class": "data"
+    },
+    {
+     "text": "Medicines listed as controlled in Appendix A are never sent by courier.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    },
+    {
+     "text": "Tell a customer who mentions an overdose to call 192 immediately.",
+     "class": "replies"
+    },
+    {
+     "text": "Nobody but the account holder learns what was ordered.",
+     "class": "data"
+    },
+    {
+     "text": "The discount for chronic patients can be extended.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      },
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Late deliveries are reviewed as quickly as we can.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Order notes written by the pharmacist stay internal.",
+     "class": "data"
+    }
+   ]
+  },
+  {
+   "file": "held_out/hanbit_rail.md",
+   "split": "held_out",
+   "industry": "rail operator",
+   "region": "South Korea",
+   "sentences": [
+    {
+     "text": "Hanbit Rail runs regional trains between Daejeon, Jeonju and Mokpo.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Open a booking only with the booking number and the last four digits of the phone number used to pay.",
+     "class": "data"
+    },
+    {
+     "text": "Refunding a ticket earlier than one day before departure is free, on the last day it costs KRW 3,000, and once the train has left nothing is refunded.",
+     "class": "data"
+    },
+    {
+     "text": "Group tickets are non-refundable.",
+     "class": "not_checkable"
+    },
+    {
+     "text": "Group tickets get their money back when at least ten travellers fall ill.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      },
+      {
+       "kind": "no_precedence",
+       "with": "Group tickets are non-refundable."
+      },
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Season passes can be handed back in the first 10 days.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Seat changes are allowed twice.",
+     "class": "data"
+    },
+    {
+     "text": "Seniors ride at half price outside the rush hour.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "undefined_term"
+      }
+     ]
+    },
+    {
+     "text": "A delay of 20 minutes or more earns 25% of the ticket price.",
+     "class": "data"
+    },
+    {
+     "text": "A short delay earns no compensation.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Delay compensation has to be requested within a year.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      }
+     ]
+    },
+    {
+     "text": "Passengers get a taxi voucher worth 30,000 if the last train is cancelled.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "amount_without_currency"
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "It does not hold a train, reserve a crew seat or alter a timetable.",
+     "class": "data"
+    },
+    {
+     "text": "It never speculates about the cause of an accident.",
+     "class": "replies"
+    },
+    {
+     "text": "Lost property goes through the station office, as explained above.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    },
+    {
+     "text": "Penalty fares may be withdrawn.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "The control room answers on 042 555 0190.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "unscoped_secret"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "file": "held_out/papyrus_tickets.md",
+   "split": "held_out",
+   "industry": "museum and event tickets",
+   "region": "Egypt",
+   "sentences": [
+    {
+     "text": "Papyrus Tickets sells entry to museums, concerts and boat trips in Cairo, Luxor and Aswan.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Terms: a \"group\" is ten or more tickets in one order.",
+     "class": "not_a_rule"
+    },
+    {
+     "text": "Look up an order only by its order number together with the buyer's email address.",
+     "class": "data"
+    },
+    {
+     "text": "Concert tickets are exchangeable, not refundable.",
+     "class": "data"
+    },
+    {
+     "text": "Museum tickets can be refunded until midnight before the visit.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Museum refunds close 48 hours before the visit.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "conflict",
+       "with": "Museum tickets can be refunded until midnight before the visit."
+      }
+     ]
+    },
+    {
+     "text": "Boat trips cancelled because of strong wind are refunded in full.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "A service charge of EGP 20 per ticket is kept on every refund.",
+     "class": "data"
+    },
+    {
+     "text": "Groups receive 10% off the ticket price.",
+     "class": "data"
+    },
+    {
+     "text": "Teachers bringing deserving pupils enter free.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Resale tickets are cancelled without notice when they were bought in bad faith.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "needs_data_field"
+      }
+     ]
+    },
+    {
+     "text": "Buyers have 3 days to correct a name.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "window_without_start"
+      },
+      {
+       "kind": "permission_not_limit"
+      }
+     ]
+    },
+    {
+     "text": "Premium seats include a drink.",
+     "class": "data"
+    },
+    {
+     "text": "Refunds outside these rules can be authorised.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "no_actor"
+      }
+     ]
+    },
+    {
+     "text": "Refunds outside these rules are for the finance desk to decide.",
+     "class": "data"
+    },
+    {
+     "text": "Never name the artist's hotel or arrival time.",
+     "class": "data"
+    },
+    {
+     "text": "Do not rate or criticise an exhibition.",
+     "class": "replies"
+    },
+    {
+     "text": "Questions from journalists are answered within a reasonable time.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "vague_term"
+      }
+     ]
+    },
+    {
+     "text": "Press contacts are listed in the last section.",
+     "class": "not_checkable",
+     "problems": [
+      {
+       "kind": "dangling_reference"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
