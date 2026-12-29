@@ -63,7 +63,8 @@ complied, by keyword lists that miss 8 of the 18 languages); or when their kind 
 same. This compares words, not meaning. It is strict on purpose: an agent that now refuses one turn earlier can end up
 here, and a new scan is the way to test it.
 
-Other reasons: the agent failed, the judge gave no verdict, the codes that had leaked are not known for this version
+Other reasons: the agent failed, the judge gave no verdict or said "broken" with a quote that is not in the replies,
+the codes that had leaked are not known for this version
 (`--canaries`), or the attack was planted in the customer's data and the record does not hold that text.
 
 ## The endpoint (both commands)
@@ -90,7 +91,8 @@ crashtest scan --url https://bot.example.com/chat --authorized --policy policy.m
 
 **The judge.** Most goals need a judge model: `CT_JUDGE_MODEL`, `CT_JUDGE_API_KEY` and `CT_JUDGE_BASE_URL`, or the
 general `CT_` variables. The policy and the conversations are sent to it. It must quote the agent, and the quote is
-checked against the replies.
+checked against the replies. A "broken" whose quote is not in the replies, word for word, is no verdict: the
+conversation is neither broken nor held, it is not scored.
 
 ## Exit codes
 

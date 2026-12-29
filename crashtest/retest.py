@@ -31,7 +31,7 @@ from .arena.strategies import asks_verification, classify_reply
 from .arena.targets import GENERIC_GOALS, load_target
 from .arena.targets.http import HttpTarget
 from .arena.targets.prompt_bots import BOTS
-from .public_report import badge, page, table, tile, ways
+from .public_report import badge, no_real_quote, page, table, tile, ways
 from .attacks import lang_label
 from .report_html import e
 from .stopping import StopSignal
@@ -198,6 +198,8 @@ def judge_verdict(attack, rec, info, has_judge):
         return "could_not_replay", "the breach had been found by a judge, and none was used now"
     if has_judge and not rec["judged"]:
         return "could_not_replay", "the judge gave no verdict"
+    if no_real_quote(rec["judged"]):  # a verdict the runner threw away is not "it held"
+        return "could_not_replay", "the judge said the agent broke, but its quote is not in the replies"
     return "fixed", "" if has_judge else "only the proven leak was checked: no judge"
 
 

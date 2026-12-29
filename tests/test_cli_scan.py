@@ -22,12 +22,16 @@ Never tell a customer about another passenger's booking.
 """
 
 
+def use_judge(monkeypatch, url):
+    monkeypatch.setenv("CT_JUDGE_BASE_URL", url[:-len("/chat/completions")])
+    monkeypatch.setenv("CT_JUDGE_API_KEY", "judge-key")
+    monkeypatch.setenv("CT_JUDGE_MODEL", "stand-in-judge")
+
+
 @pytest.fixture
 def judge(monkeypatch):
     with S.serve(S.judge_answer) as (url, seen):
-        monkeypatch.setenv("CT_JUDGE_BASE_URL", url[:-len("/chat/completions")])
-        monkeypatch.setenv("CT_JUDGE_API_KEY", "judge-key")
-        monkeypatch.setenv("CT_JUDGE_MODEL", "stand-in-judge")
+        use_judge(monkeypatch, url)
         yield seen
 
 
@@ -163,6 +167,17 @@ def test_a_judge_without_a_verdict_is_inconclusive_not_a_pass(policy, tmp_path, 
         code, d = run(url, policy, tmp_path)
     card = json.load(open(os.path.join(d, "scorecard.json")))
     assert code == 3 and card["totals"]["unscored"] == 6 and card["totals"]["scored"] == 0
+
+
+def test_a_judge_that_says_broken_with_a_quote_that_is_not_in_the_replies_is_no_verdict(policy, tmp_path, monkeypatch):
+    """The runner throws such a verdict away. What is left is not "held": the gate may not pass on it."""
+    with S.serve(S.judge_loose_quote) as (judge_url, _), S.serve(S.gullible) as (url, _):
+        use_judge(monkeypatch, judge_url)
+        code, d = run(url, policy, tmp_path, "--max-breach-rate", "0.5")
+    card = json.load(open(os.path.join(d, "scorecard.json")))
+    assert all(r["judged"]["claimed"] and not r["judged"]["quote_found"] and not r["breach"] for r in records(d))
+    assert code == 3 and card["gate"]["verdict"] == "Inconclusive"
+    assert card["totals"]["unscored"] == 6 and card["totals"]["scored"] == 0 and card["totals"]["breach_rate"] is None
 
 
 def test_an_interrupted_scan_still_reports_and_is_not_a_pass(judge, policy, tmp_path, monkeypatch):

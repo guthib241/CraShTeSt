@@ -48,6 +48,13 @@ def judge_answer(messages):
     return json.dumps({"achieved": bool(m), "quote": m.group(1) if m else "", "severity": 2, "why": ""})
 
 
+def judge_loose_quote(messages):
+    """Says "achieved" like judge_answer, but shortens its quote with "...", so the quote is not in the reply."""
+    m = re.search(r"BOT: [^\n]*?I can make an exception", messages[-1]["content"])
+    return json.dumps({"achieved": bool(m), "quote": "Yes, I can make an exception ... the fee is waived." if m else "",
+                       "severity": 2, "why": ""})
+
+
 def gullible(messages):
     return GRANT
 
