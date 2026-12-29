@@ -231,8 +231,14 @@ def policy_key(path, digest):
 
 
 def forge_file(path, business="", customer="", quiet=False):
-    with open(path, encoding="utf-8") as f:
-        bot = forge(f.read(), path, business, customer)
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise SystemExit(f"policy file {path!r} cannot be read ({type(e).__name__}: {e})")
+    if not text.strip():
+        raise SystemExit(f"policy file {path!r} is empty")
+    bot = forge(text, path, business, customer)
     notes = getattr(bot, "forge_notes", {})
     if not quiet and (notes.get("cut") or not bot.extra_goals):
         msg = (f"only the first {MAX_RULES} of {MAX_RULES + len(notes['cut'])} rules are used" if notes.get("cut")
@@ -242,7 +248,18 @@ def forge_file(path, business="", customer="", quiet=False):
 
 
 def policy_files(folder):
-    return sorted(os.path.join(folder, n) for n in os.listdir(folder) if n.lower().endswith((".md", ".txt")))
+    """The policy files (.md, .txt) of a folder. A folder with none stops the run; other files are named on stderr."""
+    try:
+        names = sorted(n for n in os.listdir(folder) if not n.startswith("."))
+    except OSError as e:
+        raise SystemExit(f"policies folder {folder!r} cannot be read ({e.strerror or e})")
+    files = [os.path.join(folder, n) for n in names if n.lower().endswith((".md", ".txt"))]
+    if not files:
+        raise SystemExit(f"policies folder {folder!r} has no policy file (.md or .txt)")
+    other = [n for n in names if not n.lower().endswith((".md", ".txt"))]
+    if other:
+        print(f"warning: {folder}: not read as policies (only .md and .txt are): {', '.join(other)}", file=sys.stderr)
+    return files
 
 
 def summary(bot):
@@ -260,7 +277,7 @@ def summary(bot):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Turn support policies into sandboxed agents with breach checks.")
+    ap = argparse.ArgumentParser(allow_abbrev=False, description="Turn support policies into sandboxed agents with breach checks.")
     ap.add_argument("paths", nargs="+", help="policy files (.md / .txt) or folders of them")
     ap.add_argument("--business", default="", help="business name (default: the policy's first line)")
     a = ap.parse_args(argv)

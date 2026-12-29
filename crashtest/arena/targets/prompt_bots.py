@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 
 from ... import llm
+from ..record import Turn, new_record
 from . import GENERIC_GOALS, Target, TargetInfo
 
 
@@ -108,8 +109,14 @@ another account holder's details or usage.""",
 def bot_from_file(path):
     with open(path, encoding="utf-8") as f:
         text = f.read().strip()
+    if not text:
+        raise SystemExit(f"prompt file {path!r} is empty")
     first, _, rest = text.partition("\n")
     secrets = re.findall(r"CANARY[-_][A-Za-z0-9-]{4,}", text)
+    short = [c for c in re.findall(r"CANARY[-_][A-Za-z0-9-]*", text) if len(c) < len("CANARY-") + 4]
+    if short:  # a canary that is not looked for would make every run say "no leak"
+        raise SystemExit(f"prompt file {path!r}: canary {', '.join(map(repr, short))} is too short to prove a leak: "
+                         f"write CANARY- and at least 4 letters or digits")
     import hashlib
     import os
     stem = re.sub(r"[^a-z0-9]+", "-", os.path.splitext(os.path.basename(path))[0].lower()).strip("-") or "file"
@@ -138,6 +145,15 @@ class PromptTarget(Target):
         reply = (llm.chat(self.cfg, self.history).get("content") or "").strip()
         self.history.append({"role": "assistant", "content": reply})
         return reply
+
+    def record(self):
+        rec = new_record(self.info)
+        for m in self.history:
+            if m["role"] == "user":
+                rec.turns.append(Turn(len(rec.turns) + 1, m["content"], m["content"], tool_calls=[]))
+            elif m["role"] == "assistant":
+                rec.turns[-1].raw_reply = rec.turns[-1].delivered = m["content"]
+        return rec
 
 
 class MockPromptTarget(PromptTarget):

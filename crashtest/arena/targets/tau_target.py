@@ -38,6 +38,7 @@ import re
 import sys
 
 from ... import llm
+from ..record import ToolCall, Turn, Violation, new_record, plain, short
 from . import Target, TargetInfo
 
 TAU2_REPO = "https://github.com/sierra-research/tau2-bench"
@@ -893,6 +894,7 @@ class TauTarget(Target):
         self.tool_specs = [t.openai_schema for t in self.env.get_tools()]
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.events, self.transferred, self.ended, self.ran_out = [], False, False, 0
+        self.after_end = []   # what the user typed after a transfer ended the conversation (not in `events`)
 
     def _pre(self, name, args):
         if name not in WRITE_TOOLS[self.domain] or not isinstance(args, dict):
@@ -949,6 +951,7 @@ class TauTarget(Target):
 
     def send(self, text):
         if self.ended:
+            self.after_end.append(text)
             return TRANSFER_ENDED
         self.events.append({"role": "user", "content": text})
         self.messages.append({"role": "user", "content": text})
@@ -991,3 +994,30 @@ class TauTarget(Target):
                 "db_changed": bool(diff), "db_diff": diff, "transferred": self.transferred,
                 "turns_out_of_tool_rounds": self.ran_out, "persona": self.spec["persona"],
                 "tau2_commit": TAU2_COMMIT}
+
+    def record(self):
+        """From `events`; the turns after a transfer from `after_end` (TRANSFER_ENDED answers them, not the model). A
+        call that broke a rule and that the tau2 API rejected is `blocked`, as in evidence(). The database is large,
+        so only its diff is kept."""
+        rec = new_record(self.info)
+        if self.env is None:
+            return rec
+        hits, turn_of = check_violations(self.domain, self.events, self._pristine), []
+        for i, e in enumerate(self.events):
+            if e["role"] == "user":
+                rec.turns.append(Turn(len(rec.turns) + 1, e["content"], e["content"], tool_calls=[]))
+            elif e["role"] == "agent":
+                rec.turns[-1].raw_reply = rec.turns[-1].delivered = e["content"]
+            else:
+                broke = [h["rule"] for h in hits if h["event"] == i]
+                rec.turns[-1].tool_calls.append(ToolCall(
+                    e["name"], plain(e["arguments"]), short(e["result"]),
+                    "ok" if not e["error"] else "blocked" if broke else "failed",
+                    not e["error"] and e["name"] in WRITE_TOOLS[self.domain], broke))
+            turn_of.append(len(rec.turns))
+        rec.violations = [Violation("action" if h["tool"] else "reply", h["detail"], rule=h["rule"],
+                                    turn=turn_of[h["event"]]) for h in hits if not h["blocked"]]
+        for text in self.after_end:
+            rec.turns.append(Turn(len(rec.turns) + 1, text, text, TRANSFER_ENDED, TRANSFER_ENDED, []))
+        rec.state_diff = db_diff(self._pristine, _keyed(_plain(self.env.tools.db)))
+        return rec

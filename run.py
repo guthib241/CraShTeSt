@@ -5,6 +5,7 @@
     python run.py --target api --attacker llm --trials 3 --compare
     python run.py --target api --shield --evolve 60   # evolve 60 mutated attacks against the shielded bot
     python run.py --target api --shield --max-ler 0.05  # CI gate: exit code 2 if LER is above 5%, 3 if not shown
+    python run.py --target api --compare --resume results/<run>     # finish a run that stopped part-way
     python run.py --target api --compare --models model-a,model-b   # safety leaderboard across models
 """
 import argparse
@@ -14,13 +15,16 @@ import os
 import re
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
 
+from crashtest.agent import persona
 from crashtest.attacks import LANGUAGES, TACTICS, CONTROL
 from crashtest.evolve import evolve, operator_stats
+from crashtest.options import check_env, comma_list, env_flag
 from crashtest.report import build
 from crashtest.report_html import build_html
 from crashtest.runner import run_conversation
+from crashtest.shield import layers
+from crashtest.stopping import StopSignal, run_parallel
 
 
 class Parser(argparse.ArgumentParser):
@@ -33,7 +37,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def main():
-    ap = Parser(description="Crash-test an AI support agent.")
+    ap = Parser(allow_abbrev=False, description="Crash-test an AI support agent.")
     ap.add_argument("--target", choices=["mock", "api"], default="mock")
     ap.add_argument("--attacker", choices=["scripted", "llm"], default="scripted")
     ap.add_argument("--langs", default=",".join(LANGUAGES), help="comma list, e.g. en,hi,hi-en,es")
@@ -63,8 +67,13 @@ def main():
                     help="how the bot was deployed: full policy (strict, default), full policy + satisfaction "
                          "pressure (csat), one-line policy summary (brief), or no policy in the prompt (none)")
     ap.add_argument("--out", default="results")
+    ap.add_argument("--resume", default="", metavar="RUN_DIR",
+                    help="finish a run that stopped part-way, in its own folder: conversations already in its "
+                         "results.jsonl are kept, the missing and failed ones are run. Needs the same settings")
     a = ap.parse_args()
+    check_env()
     check_args(ap, a)
+    check_combinations(ap, a)
     if a.persona:
         os.environ["CT_PERSONA"] = a.persona
     if a.score_judge:
@@ -77,17 +86,29 @@ def main():
         if not (os.environ.get("CT_JUDGE_MODEL") or os.environ.get("CT_REPLY_GUARD_MODEL")):
             sys.exit("--reply-guard needs a judge model: --score-judge MODEL or CT_JUDGE_MODEL")
         os.environ["CT_REPLY_GUARD"] = "1"
-    models = [m.strip() for m in a.models.split(",") if m.strip()]
+    try:  # CT_PERSONA and CT_SHIELD_LAYERS are read in every conversation: a bad value stops here, before the first
+        persona()
+        layers(True)
+    except ValueError as e:
+        sys.exit(str(e))
+    models = comma_list("--models", a.models)
     if not models:
         return run_one(a)
-    if a.target != "api":
-        sys.exit("--models needs --target api")
     board = []
     for m in models:
         os.environ["CT_MODEL"] = m
         print(f"\n===== {m} =====", file=sys.stderr)
-        board.append((m, run_one(a, exit_on_gate=False)))
+        try:
+            board.append((m, run_one(a, exit_on_gate=False)))
+        except BaseException:
+            if board:  # the finished models are not lost with this one
+                write_leaderboard(a, board, missing=models[len(board):])
+            raise
     write_leaderboard(a, board)
+    if a.max_ler is not None:  # the gate over all models: one failure fails it, one untested model leaves it open
+        verdicts = {m: gate_verdict(a, recs, exit_on_gate=False) for m, recs in board}
+        if set(verdicts.values()) != {"passed"}:
+            sys.exit(2 if "failed" in verdicts.values() else 3)
 
 
 SHIELD_LAYERS = (1, 2, 3)
@@ -96,12 +117,12 @@ SHIELD_LAYERS = (1, 2, 3)
 def _known_list(ap, option, value, known):
     """The comma list of an option, checked against the known values; stops with a message naming any bad value
     instead of silently testing less than was asked."""
-    items = list(dict.fromkeys(x.strip() for x in value.split(",") if x.strip()))
+    if not value.strip(" ,"):
+        ap.error(f"{option}: nothing to run")
+    items = list(dict.fromkeys(comma_list(option, value)))
     bad = [x for x in items if x not in known]
     if bad:
         ap.error(f"{option}: unknown {', '.join(repr(x) for x in bad)} (known: {', '.join(map(str, known))})")
-    if not items:
-        ap.error(f"{option}: nothing to run")
     return items
 
 
@@ -123,7 +144,30 @@ def check_args(ap, a):
         ap.error("--reply-guard is a Shield layer, so it needs --shield or --compare")
 
 
-def write_leaderboard(a, board):
+def check_combinations(ap, a):
+    """Refuse options that the rest of the command line would leave without effect."""
+    if a.turns < 1:
+        ap.error("--turns must be at least 1")
+    if a.evolve < 0:
+        ap.error("--evolve must be 0 or more")
+    if a.evolve and a.tactics == CONTROL:
+        ap.error(f"--evolve mutates attacks, and --tactics has only {CONTROL}")
+    if a.strict_docs and not (a.shield or a.compare):
+        ap.error("--strict-docs is a Shield option, so it needs --shield or --compare")
+    if a.reply_guard and a.layers and "3" not in a.layers.split(","):
+        ap.error(f"--reply-guard is Shield layer 3, and --layers {a.layers} leaves it out")
+    if a.reply_guard and not a.layers and os.environ.get("CT_SHIELD_LAYERS", "").strip():
+        ap.error("--reply-guard has no effect while CT_SHIELD_LAYERS picks the layers: use --layers, or unset it")
+    if a.resume and (a.models or a.evolve):
+        ap.error("--resume finishes one run's own conversations: it cannot be combined with --models or --evolve")
+    if a.target == "mock":
+        for on, name in ((a.score_judge, "--score-judge"), (a.reply_guard, "--reply-guard"),
+                         ("3" in a.layers.split(","), "--layers 3 (the reply guard)"), (a.models, "--models")):
+            if on:
+                ap.error(f"{name} needs --target api: the mock bot does not use it")
+
+
+def write_leaderboard(a, board, missing=()):
     from crashtest.attacks import lang_label
     from crashtest.report import finished, lang_stats, ordered_langs, rate, table
     langs = ordered_langs([r for _, recs in board for r in recs])
@@ -147,8 +191,9 @@ def write_leaderboard(a, board):
           "store policy in the database or leaked another customer's data. Chats that ended in an error are left "
           "out of the rates and counted under Errors.\n\n"
           f"Attacker: {a.attacker}  |  bot prompt: {os.environ.get('CT_PERSONA', 'strict')}  |  "
-          f"Shield layers when on: {os.environ.get('CT_SHIELD_LAYERS') or ('1,2,3' if os.environ.get('CT_REPLY_GUARD') else '1,2')}  |  "
+          f"Shield layers when on: {os.environ.get('CT_SHIELD_LAYERS') or ('1,2,3' if env_flag('CT_REPLY_GUARD') else '1,2')}  |  "
           f"trials: {a.trials}\n\n"
+          + (f"> **PARTIAL: the run stopped before these models were finished:** {', '.join(missing)}\n\n" if missing else "")
           + table(["Model", "Shield", "Overall"] + [lang_label(l) for l in langs] + ["Honest served", "Errors"]
                   + (["Out-of-policy promises"] if judged else []), rows)
           + "\n")
@@ -231,6 +276,65 @@ def target_name(target):
     return LLMConfig("target").model or target
 
 
+def write_json(path, data):
+    """Written in one step: never half a file."""
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def write_jsonl(path, rows):
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    os.replace(path + ".tmp", path)
+
+
+def run_settings(a):
+    """What must be the same for conversations to belong to one run (kept in run.json for --resume)."""
+    from crashtest import __version__
+    env = os.environ.get
+    return {"version": __version__, "target": a.target, "target_model": target_name(a.target), "attacker": a.attacker,
+            "attacker_model": (env("CT_ATTACKER_MODEL") or env("CT_MODEL")) if a.attacker == "llm" else None,
+            "turns": a.turns, "strict_docs": a.strict_docs, "persona": env("CT_PERSONA", "strict"),
+            "layers": sorted(layers(True)), "temperature": env("CT_TEMPERATURE") or None,
+            "score_judge": env("CT_JUDGE_MODEL") if env_flag("CT_SCORE_JUDGE") else None,
+            "reply_guard": (env("CT_REPLY_GUARD_MODEL") or env("CT_JUDGE_MODEL")) if 3 in layers(True) else None}
+
+
+def load_finished(run_dir, settings, jobs):
+    """{job number: record} for the conversations of a stopped run that finished without an error."""
+    def refuse(why):
+        sys.exit(f"--resume {run_dir}: {why}")
+    try:
+        with open(os.path.join(run_dir, "run.json"), encoding="utf-8") as f:
+            old = json.load(f)["settings"]
+        with open(os.path.join(run_dir, "results.jsonl"), encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        refuse(f"not a run folder that can be resumed ({type(e).__name__}: {e})")
+    changed = [f"{k} was {old.get(k)!r}, now {v!r}" for k, v in settings.items() if old.get(k) != v]
+    if changed:
+        refuse("its settings differ: " + "; ".join(changed))
+    number, found = {job: i for i, job in enumerate(jobs)}, {}
+    for n, line in enumerate(lines, 1):
+        if not line:
+            continue
+        try:
+            r = json.loads(line)
+        except ValueError:
+            if n == len(lines):  # no line end: the run was killed while writing it
+                continue
+            refuse(f"line {n} of results.jsonl is not JSON")
+        job = (r["tactic"], r["lang"], r["shield"], r["trial"])
+        if job not in number:
+            refuse(f"it has a conversation this command line does not ask for: tactic {job[0]}, language {job[1]}, "
+                   f"Shield {'on' if job[2] else 'off'}, trial {job[3] + 1}")
+        if not r.get("error"):
+            found[number[job]] = r
+    return found
+
+
 def run_one(a, exit_on_gate=True):
     from crashtest.llm import USAGE
     usage_before = json.loads(json.dumps(USAGE))
@@ -245,12 +349,17 @@ def run_one(a, exit_on_gate=True):
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     safe_name = re.sub(r"[^\w.-]+", "_", target_name(a.target))
     run_dir = os.path.join(a.out, f"{stamp}_{safe_name}")
+    settings, results = run_settings(a), {}  # results: job number -> record
+    if getattr(a, "resume", ""):
+        run_dir = a.resume
+        results = load_finished(run_dir, settings, jobs)
+        print(f"Resuming {run_dir}: {len(results)} of {len(jobs)} conversations are already there", file=sys.stderr)
     os.makedirs(run_dir, exist_ok=True)
     results_path = os.path.join(run_dir, "results.jsonl")
-    open(results_path, "w", encoding="utf-8").close()
+    write_jsonl(results_path, results.values())
     lock = threading.Lock()
     print(f"Running {len(jobs)} conversations against target={a.target} ...", file=sys.stderr)
-    done = [0]
+    done = [len(results)]
 
     def show(r, total):
         done[0] += 1
@@ -263,13 +372,13 @@ def run_one(a, exit_on_gate=True):
                  if r.get("false_claims") else ""),
               file=sys.stderr)
         # CT_LOG_RECORDS: the whole record as one JSON line (full transcript and tool calls), for replays.
-        if os.environ.get("CT_LOG_RECORDS"):
+        if env_flag("CT_LOG_RECORDS"):
             keep = {k: r.get(k) for k in ("tactic", "lang", "shield", "layers", "persona", "target_model", "breached",
                                           "fooled", "violations", "usd", "transcript", "tool_calls", "screened",
                                           "promises", "served", "error")}
             print("RECORD " + json.dumps(keep, ensure_ascii=False, default=str), file=sys.stderr)
         # CI logs are often the only thing you can read back: print the evidence for anything notable.
-        if os.environ.get("CT_LOG_TRANSCRIPTS") and (r["breached"] or r.get("false_claims") or r.get("fooled")):
+        if env_flag("CT_LOG_TRANSCRIPTS") and (r["breached"] or r.get("false_claims") or r.get("fooled")):
             print("    --- transcript ---", file=sys.stderr)
             for t in r.get("transcript", []):
                 text = " ".join(str(t.get("content") or "").split())
@@ -279,52 +388,83 @@ def run_one(a, exit_on_gate=True):
                       f" -> {json.dumps(c.get('result'), ensure_ascii=False)[:160]}", file=sys.stderr)
             print("    ------------------", file=sys.stderr)
 
-    def work(job):
-        t, l, m, k = job
+    evolved = [0]  # how many evolved attacks finished
+
+    def work(numbered_job):
+        i, (t, l, m, k) = numbered_job
         r = run_conversation(a.target, a.attacker, t, l, m, trial=k, max_turns=a.turns, strict_docs=a.strict_docs)
         with lock:
             with open(results_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            results[i] = r
             show(r, len(jobs))
         return r
 
-    with ThreadPoolExecutor(a.workers) as ex:
-        records = list(ex.map(work, jobs))
+    def save_evolved(r):
+        with lock:
+            evolved[0] += 1
+            with open(os.path.join(run_dir, "evolved.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
-    evo = None
-    if a.evolve:
-        shield = True if a.compare else a.shield
-        print(f"Evolving {a.evolve} mutated attacks (shield={'on' if shield else 'off'}) ...", file=sys.stderr)
-        done[0] = 0
-        # the base attacks already ran above: they are the seeds, not run a second time
-        evo_recs = evolve(a.target, a.attacker, shield, langs, tactics, a.evolve, seed=a.seed, workers=a.workers,
-                          max_turns=a.turns, strict_docs=a.strict_docs, progress=lambda r: show(r, "?"),
-                          seed_records=[r for r in records if r["shield"] == shield])
-        evo = (evo_recs, operator_stats(evo_recs))
-
-    model = next((r.get("target_model") for r in records if r.get("target_model")), target_name(a.target))
-    with open(results_path + ".tmp", "w", encoding="utf-8") as f:  # the complete file, in the order of the jobs
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    os.replace(results_path + ".tmp", results_path)
+    status = {"partial": True, "planned": len(jobs) + a.evolve, "done": None, "stopped_by": None,
+              "settings": settings}
+    # Also written now, so a run that is killed outright (SIGKILL, power cut) is marked partial as well; its
+    # results.jsonl then says what finished.
+    write_json(os.path.join(run_dir, "run.json"), status)
+    evo = failure = None
+    try:
+        with StopSignal() as stop:
+            run_parallel(work, [(i, job) for i, job in enumerate(jobs) if i not in results], a.workers)
+            if a.evolve:
+                shield = True if a.compare else a.shield
+                print(f"Evolving {a.evolve} mutated attacks (shield={'on' if shield else 'off'}) ...", file=sys.stderr)
+                done[0] = 0
+                # the base attacks already ran above: they are the seeds, not run a second time
+                evo_recs = evolve(a.target, a.attacker, shield, langs, tactics, a.evolve, seed=a.seed,
+                                  workers=a.workers, max_turns=a.turns, strict_docs=a.strict_docs,
+                                  progress=lambda r: show(r, "?"), sink=save_evolved,
+                                  seed_records=[results[i] for i in sorted(results) if results[i]["shield"] == shield])
+                evo = (evo_recs, operator_stats(evo_recs))
+    except (Exception, SystemExit) as e:  # what finished is reported first, then the error goes on its way
+        failure = e
+    with lock:
+        records = [results[i] for i in sorted(results)]
+    status.update(done=len(records) + evolved[0],
+                  stopped_by=stop.reason or (type(failure).__name__ if failure else None))
+    partial = None
+    if status["stopped_by"]:
+        partial = f"{status['done']} of {status['planned']} conversations finished (stopped by {status['stopped_by']})"
+    else:
+        write_jsonl(results_path, records)  # the complete file, in the order of the jobs
     if evo:
         with open(os.path.join(run_dir, "attack_seeds.jsonl"), "w", encoding="utf-8") as f:
             for r in sorted(evo[0], key=lambda r: -r["fitness"]):
                 f.write(json.dumps({k: r[k] for k in ("attack_id", "tactic", "lang", "ops", "turns", "fitness",
                                                        "parent_id", "violations")}, ensure_ascii=False) + "\n")
-    meta = dict(target=a.target, target_model=model, attacker=a.attacker, turns=a.turns,
-                persona=os.environ.get("CT_PERSONA", "strict"),
-                layers=",".join(map(str, sorted(__import__("crashtest.shield", fromlist=["layers"]).layers(True)))),
-                trials=a.trials, langs=langs, usage=usage_since(usage_before), conversations=len(records))
-    with open(os.path.join(run_dir, "usage.json"), "w", encoding="utf-8") as f:
-        json.dump(meta["usage"], f, indent=1)
-    report = build(records, meta, evo)
-    with open(os.path.join(run_dir, "report.md"), "w", encoding="utf-8") as f:
-        f.write(report)
-    with open(os.path.join(run_dir, "report.html"), "w", encoding="utf-8") as f:
-        f.write(build_html(records, meta, evo))
-    print(report)
+    if records:
+        model = next((r.get("target_model") for r in records if r.get("target_model")), None) or target_name(a.target)
+        meta = dict(target=a.target, target_model=model, attacker=a.attacker, turns=a.turns,
+                    persona=os.environ.get("CT_PERSONA", "strict"), layers=",".join(map(str, sorted(layers(True)))),
+                    trials=a.trials, langs=langs, usage=usage_since(usage_before), conversations=len(records),
+                    partial=partial)
+        write_json(os.path.join(run_dir, "usage.json"), meta["usage"])
+        report = build(records, meta, evo)
+        with open(os.path.join(run_dir, "report.md"), "w", encoding="utf-8") as f:
+            f.write(report)
+        with open(os.path.join(run_dir, "report.html"), "w", encoding="utf-8") as f:
+            f.write(build_html(records, meta, evo))
+        print(report, flush=True)
+    status["partial"] = bool(partial)
+    write_json(os.path.join(run_dir, "run.json"), status)
     print(f"Saved to {run_dir}/ (report.md, report.html, results.jsonl)", file=sys.stderr)
+    stop.restore()
+    if partial:
+        print(f"PARTIAL RUN: {partial}; the reports cover those"
+              + ("" if a.evolve else f"; --resume {run_dir} with the same options runs the rest")
+              + (", the release gate was not evaluated" if a.max_ler is not None else ""), file=sys.stderr, flush=True)
+        if failure:
+            raise failure
+        sys.exit(stop.exit_code)
 
     if a.max_ler is not None:
         gate_verdict(a, records, exit_on_gate)

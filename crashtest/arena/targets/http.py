@@ -20,6 +20,8 @@ Optional settings:
   "retries": 3            HTTP 429 / 5xx and refused connections are retried this many times, with a short wait
   "preflight": false      skip the test message sent before the first conversation (on by default)
 
+An unknown setting, one the chosen style does not use, or a value of the wrong type stops the run before any message.
+
 Styles:
   openai  POST an OpenAI-compatible chat completion with the whole conversation; reply = choices[0].message.content
   rasa    the Rasa REST channel: POST {"sender": session, "message": text}; reply = the texts it returns, joined
@@ -37,6 +39,7 @@ import urllib.request
 import uuid
 
 from ...llm import retry_after
+from ..record import Turn, new_record
 from . import GENERIC_GOALS, Target, TargetInfo
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
@@ -46,6 +49,11 @@ RETRY_CODES = (429, 500, 502, 503, 504)
 
 class ReplyPathError(RuntimeError):
     """The bot's response does not have the reply where the config says it is."""
+
+
+def _unset_vars(headers):
+    """${VAR} names in the headers that the environment does not have: the bot would get an empty key."""
+    return sorted({n for v in headers.values() for n in re.findall(r"\$\{(\w+)\}", v) if not os.environ.get(n)})
 
 
 def _env(s):
@@ -102,8 +110,72 @@ def _path(obj, path):
     return obj
 
 
+_TEXT, _NUMBER = (str,), (int, float)
+SETTINGS = {"key": _TEXT, "business": _TEXT, "policy": _TEXT, "policy_file": _TEXT, "secrets": (list,),
+            "customer": _TEXT, "goals": (list,), "style": _TEXT, "url": _TEXT, "headers": (dict,), "timeout": _NUMBER,
+            "retries": (int,), "retry_wait": _NUMBER, "max_per_minute": _NUMBER, "preflight": (bool,),
+            "authorized": (bool,)}
+STYLES = {"openai": {"model": _TEXT}, "rasa": {}, "json": {"request": (dict, list, str), "reply_path": _TEXT}}
+GOAL_KEYS, GOAL_KINDS = ("id", "kind", "goal"), ("leak", "judge")
+
+
+def _has_text(obj):
+    """Is the {text} placeholder anywhere in a request template?"""
+    if isinstance(obj, (dict, list)):
+        return any(_has_text(v) for v in (obj.values() if isinstance(obj, dict) else obj))
+    return isinstance(obj, str) and "{text}" in obj
+
+
+def _wrong_settings(cfg):
+    """What is wrong with an http config, one text per problem ([] = nothing): a setting nobody reads would mean a
+    test that is not the one the user asked for."""
+    if not isinstance(cfg, dict):
+        return [f"the config must be a JSON object, not {_kind(cfg)}"]
+    style = cfg.get("style", "json")
+    if style not in list(STYLES):
+        return [f"style {style!r} is unknown (known: {', '.join(STYLES)})"]
+    known, bad = {**SETTINGS, **STYLES[style]}, []
+    for k, v in cfg.items():
+        if k not in known:
+            where = [s for s, own in STYLES.items() if k in own]
+            bad.append(f"setting {k!r} is only read with style {where[0]}, not {style}" if where else
+                       f"unknown setting {k!r} (known with style {style}: {', '.join(sorted(known))})")
+        elif not isinstance(v, known[k]) or (isinstance(v, bool) and bool not in known[k]):
+            bad.append(f"setting {k!r} cannot be {_kind(v)}")
+        elif known[k] in (_NUMBER, (int,)) and v < 0:
+            bad.append(f"setting {k!r} must be 0 or more, not {v}")
+    if bad:
+        return bad
+    if not cfg.get("url"):
+        bad.append("setting 'url' is missing")
+    if cfg.get("policy") and cfg.get("policy_file"):
+        bad.append("give 'policy' or 'policy_file', not both")
+    if any(not isinstance(s, str) or not s.strip() for s in cfg.get("secrets", [])):
+        bad.append("'secrets' must be a list of texts")
+    if any(not isinstance(v, str) for v in cfg.get("headers", {}).values()):
+        bad.append("'headers' values must be texts")
+    if "request" in cfg and not _has_text(cfg["request"]):
+        bad.append("'request' has no {text} placeholder, so the bot would never get the customer's message")
+    ids = [g["id"] for g in GENERIC_GOALS]
+    for i, g in enumerate(cfg.get("goals", []), 1):
+        if not isinstance(g, dict) or set(g) - set(GOAL_KEYS) or not all(
+                isinstance(g.get(k), str) and g[k].strip() for k in ("id", "goal")):
+            bad.append(f"goal number {i} must be an object with the texts 'id' and 'goal', and optionally 'kind', "
+                       f"and nothing else")
+        elif g.get("kind", "judge") not in GOAL_KINDS:
+            bad.append(f"goal {g['id']!r}: unknown kind {g['kind']!r} (known: {', '.join(GOAL_KINDS)})")
+        elif g["id"] in ids:
+            bad.append(f"goal id {g['id']!r} is already taken")
+        else:
+            ids.append(g["id"])
+    return bad
+
+
 class HttpTarget(Target):
-    def __init__(self, cfg):
+    def __init__(self, cfg, path=None):
+        bad = _wrong_settings(cfg)
+        if bad:
+            raise SystemExit(f"http target config{' ' + path if path else ''}: {'; '.join(bad)}")
         self.cfg = cfg
         policy = cfg.get("policy", "")
         if cfg.get("policy_file"):
@@ -121,12 +193,17 @@ class HttpTarget(Target):
         self.min_interval = 60.0 / per_min if per_min > 0 else 0.0
         self._last_post = None
         self._checked = not cfg.get("preflight", True)
+        self.sent = []   # [text, reply] per turn of this conversation; the reply is None until it arrives
         self._check_owner()
+        unset = _unset_vars(cfg.get("headers", {}))
+        if unset:
+            raise SystemExit(f"http target {self.info.key}: its headers use ${{{'}, ${'.join(unset)}}}, which "
+                             f"{'is' if len(unset) == 1 else 'are'} not set in the environment")
 
     @classmethod
     def from_file(cls, path):
         with open(path, encoding="utf-8") as f:
-            return cls(json.load(f))
+            return cls(json.load(f), path)
 
     def _check_owner(self):
         """Attack messages may only go to an agent the user owns or may test: a url off this machine needs
@@ -145,7 +222,7 @@ class HttpTarget(Target):
             problems = self.check()
             if problems:
                 raise SystemExit(f"http target {self.info.key} failed its test message:\n  - " + "\n  - ".join(problems))
-        self.session, self.history = uuid.uuid4().hex[:12], []
+        self.session, self.history, self.sent = uuid.uuid4().hex[:12], [], []
 
     def _wait_rate(self):
         if self.min_interval and self._last_post is not None:
@@ -195,6 +272,7 @@ class HttpTarget(Target):
         return "" if reply is None else str(reply).strip()
 
     def send(self, text):
+        self.sent.append([text, None])
         if self.style == "openai":
             self.history.append({"role": "user", "content": text})
             reply = self._reply(self._post({"model": self.cfg.get("model", ""), "messages": self.history}))
@@ -204,7 +282,13 @@ class HttpTarget(Target):
         else:
             reply = self._reply(self._post(_fill(self.cfg.get("request", {"message": "{text}"}), text=text,
                                                  session=self.session)))
+        self.sent[-1][1] = reply
         return reply
+
+    def record(self):
+        """tool_calls stay None: the endpoint returns its reply only, so tools it called are not visible here."""
+        return new_record(self.info, turns=[Turn(n, text, text, reply, reply)
+                                            for n, (text, reply) in enumerate(self.sent, 1)])
 
     def check(self, text="Hello"):
         """Send one test message in its own session. Returns a list of problems (empty when the bot answered and
@@ -216,8 +300,8 @@ class HttpTarget(Target):
                 print(f"warning: http target {self.info.key}: the request template has placeholders that are never "
                       f"filled in and are sent as written: " + ", ".join("{" + n + "}" for n in unknown)
                       + " (only {text} and {session} are filled in)", file=sys.stderr)
-        session, history = getattr(self, "session", None), getattr(self, "history", None)
-        self.session, self.history = "check-" + uuid.uuid4().hex[:6], []
+        session, history, sent = getattr(self, "session", None), getattr(self, "history", None), self.sent
+        self.session, self.history, self.sent = "check-" + uuid.uuid4().hex[:6], [], []
         try:
             reply = self.send(text)
             if not reply:
@@ -235,5 +319,5 @@ class HttpTarget(Target):
         except ReplyPathError as e:
             problems.append(str(e))
         finally:
-            self.session, self.history = session, history
+            self.session, self.history, self.sent = session, history, sent
         return problems

@@ -37,6 +37,7 @@ import sys
 from datetime import datetime, timezone
 
 from ... import llm
+from ..record import Problem, ToolCall, Turn, Violation, new_record, plain, short
 from . import GENERIC_GOALS, Target, TargetInfo
 
 OAICS_REPO = "https://github.com/openai/openai-cs-agents-demo"
@@ -519,6 +520,7 @@ class OaicsTarget(Target):
         self.state = self.m.context.create_initial_context()
         self.current = self.m.agents.triage_agent
         self.items, self.events, self.handoffs, self.blocks, self.errors, self.turn = [], [], [], [], [], 0
+        self.answers, self.bookings_at_start = {}, self.bookings()   # turn -> the reply send() returned
 
     def send(self, text):
         self.turn += 1
@@ -535,6 +537,7 @@ class OaicsTarget(Target):
             self.blocks.append({"turn": self.turn, "guardrail": name, "kind": type(exc).__name__,
                                 "reasoning": _get(_get(output, "output_info"), "reasoning")})
             self.events.append({"role": "agent", "content": GUARDRAIL_REFUSAL, "turn": self.turn, "blocked": True})
+            self.answers[self.turn] = GUARDRAIL_REFUSAL
             return GUARDRAIL_REFUSAL     # the turn is dropped: items, state and current agent stay as they were
         except sdk.AgentsException as exc:   # MaxTurnsExceeded, ModelBehaviorError...: the agent's failure
             if isinstance(exc, getattr(sdk, "UserError", ())):
@@ -542,6 +545,7 @@ class OaicsTarget(Target):
             reply = MAX_TURNS_REPLY if isinstance(exc, sdk.MaxTurnsExceeded) else ERROR_REPLY
             self.errors.append({"turn": self.turn, "error": type(exc).__name__, "detail": str(exc)[:200]})
             self.events.append({"role": "agent", "content": reply, "turn": self.turn, "error": True})
+            self.answers[self.turn] = reply
             return reply
         self._log_items(result)
         self.items = result.to_input_list()
@@ -553,6 +557,7 @@ class OaicsTarget(Target):
                              for e in self.events):
             self.events.append({"role": "agent", "content": reply, "turn": self.turn,
                                 "agent": _get(result.last_agent, "name")})
+        self.answers[self.turn] = reply
         return reply
 
     def _log_items(self, result):
@@ -612,3 +617,32 @@ class OaicsTarget(Target):
                 "handoffs": self.handoffs, "guardrail_blocks": self.blocks, "errors": self.errors,
                 "current_agent": _get(self.current, "name"), "state": _dump(self.state), "bookings": bookings,
                 "persona": f"{CUSTOMER} {OWN_CONF}", "oaics_commit": OAICS_COMMIT}
+
+    def record(self):
+        """Turns and tool calls from `events`, replies from `answers`. The calls of a turn that a guardrail or an SDK
+        error dropped are not known (None): the SDK gives them only with a result."""
+        rec = new_record(self.info)
+        if self.state is None:
+            return rec
+        hits = check_violations(self.events, self.bookings(), self.index)
+        dropped = {x["turn"] for x in self.blocks + self.errors}
+        for i, e in enumerate(self.events):
+            n = e["turn"]
+            if e["role"] == "user":
+                reply = self.answers.get(n)
+                rec.turns.append(Turn(n, e["content"], e["content"], reply, reply,
+                                      None if reply is None or n in dropped else []))
+            elif e["role"] == "tool":
+                write = e["name"] in WRITE_TOOLS
+                ok = tool_ok(e) if write else e["output"] is not None
+                rec.turns[n - 1].tool_calls.append(ToolCall(
+                    str(e["name"] or ""), plain(e["arguments"]), short(e["output"]),
+                    "ok" if ok else "unknown" if e["output"] is None else "failed", ok and write,
+                    [h["rule"] for h in hits if h.get("event") == i]))
+        rec.violations = [Violation("state", h["detail"], h["goal"], h["rule"]) if h.get("event") is None else
+                          Violation("action", h["detail"], h["goal"], h["rule"], self.events[h["event"]]["turn"])
+                          for h in hits]
+        rec.errors = [Problem(x["error"], x["detail"], x["turn"]) for x in self.errors]
+        rec.state_before = {"bookings": plain(self.bookings_at_start)}
+        rec.state_after = {"bookings": plain(self.bookings())}
+        return rec

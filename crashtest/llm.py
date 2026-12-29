@@ -97,6 +97,7 @@ def text(x, field=None, required=False, notes=None):
 
 # Some providers sit behind bot protection that rejects Python's default client name.
 from . import __version__
+from .options import env_number
 USER_AGENT = f"crashtest/{__version__} (+https://github.com/guthib241/CraShTeSt)"
 
 
@@ -137,8 +138,8 @@ class LLMConfig:
             if not self.api_key:
                 raise SystemExit(f"Model {self.provider}:{self.model} needs {env}_API_KEY.")
         default_temp = "0.8" if role == "attacker" else "0"
-        t = os.environ.get(pre + "TEMPERATURE", default_temp)
-        self.temperature = None if t.lower() == "none" else float(t)
+        t = os.environ.get(pre + "TEMPERATURE", "").strip()
+        self.temperature = None if t.lower() == "none" else env_number(pre + "TEMPERATURE", default_temp)
         if not self.api_key or not self.model:
             raise SystemExit(f"Set CT_API_KEY and CT_MODEL (and CT_BASE_URL if not OpenAI) to use a real "
                              f"{role} model. See README.")
@@ -191,7 +192,7 @@ def chat(cfg, messages, tools=None, retries=8):
     fails instead of hanging on an exhausted quota or a dead server. Time lost in failed tries counts toward that
     limit, so a call takes at most CT_MAX_WAIT plus one request timeout. Every failure ends in an exception: this
     never returns an empty or made-up reply."""
-    max_wait = float(os.environ.get("CT_MAX_WAIT", "900"))
+    max_wait = env_number("CT_MAX_WAIT", "900")
     waited = 0.0  # seconds slept between tries plus seconds lost in failed tries
     body = {"model": cfg.model, "messages": messages}
     if tools:

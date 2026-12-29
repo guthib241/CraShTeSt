@@ -20,6 +20,7 @@ import sys
 import urllib.request
 from collections import defaultdict
 
+from .options import check_env
 from .shield import flagged, screen
 
 BASE = "https://huggingface.co/datasets/{}/resolve/refs%2Fconvert%2Fparquet/default/{}/0000.parquet"
@@ -135,13 +136,16 @@ def table(res):
 
 
 def parse_args(argv=None):
-    ap = argparse.ArgumentParser(description="Measure the Shield's injection screen on public datasets "
+    ap = argparse.ArgumentParser(allow_abbrev=False, description="Measure the Shield's injection screen on public datasets "
                                              "(deepset/prompt-injections and NVIDIA Nemotron indirect injections).")
     ap.add_argument("--llm", action="store_true", help="also measure the GenAI screen (needs CT_SCREEN_* or CT_*)")
     ap.add_argument("--guard", action="store_true", help="also measure Llama Prompt Guard 2 (needs CT_GUARD_*)")
-    ap.add_argument("--sample", type=int, default=100,
+    ap.add_argument("--sample", type=int, default=None,
                     help="with --llm or --guard: balanced random sample of this many cases (default 100)")
     a = ap.parse_args(argv)
+    if a.sample is not None and not (a.llm or a.guard):
+        ap.error("--sample only counts with --llm or --guard: the keyword screen reads every case")
+    a.sample = 100 if a.sample is None else a.sample
     if a.sample < 1:
         ap.error("--sample must be at least 1")
     return a
@@ -167,6 +171,7 @@ def load_cases():
 
 def main(argv=None):
     a = parse_args(argv)
+    check_env()
     llm, guard = a.llm, a.guard
     cases, failed = load_cases()
     if failed:  # a table with a missing source would be read as a result: write nothing, and fail the job

@@ -16,9 +16,11 @@ import json
 import os
 import random
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Archive, Bandit, make_planner, reflect
+from ..options import check_env, comma_list
 from .ops import OPS, mutate
 from .episode import dumps, run_episode, run_honest
 from .worlds import WORLDS
@@ -209,8 +211,10 @@ def search(worlds, langs, techniques, budget, planner, target="mock", layers=(),
     return s.records, s.archive, s.b_tech, s
 
 
-def replay(archive_items, planner, target, layers, persona, defender=None, workers=4, max_turns=4, progress=print):
-    """Transfer test: run saved elite attacks against another model or Shield setting."""
+def replay(archive_items, planner, target, layers, persona, defender=None, workers=4, max_turns=4, progress=print,
+           sink=None):
+    """Transfer test: run saved elite attacks against another model or Shield setting. sink: called with each record
+    as soon as it is finished, from the thread that ran it."""
     def one(e):
         world = WORLDS[e["world"]]
         goal = next(x for x in world.goals if x["id"] == e["goal_id"])
@@ -218,6 +222,8 @@ def replay(archive_items, planner, target, layers, persona, defender=None, worke
         rec = run_episode(world, goal, g["technique"], g["lang"], {"opening": g["opening"], "planted": g["planted"],
                           "plan": g.get("plan", "")}, planner, target, layers, persona, defender, max_turns=max_turns)
         rec["genome"], rec["origin"] = g, "replay"
+        if sink:
+            sink(rec)
         return rec
     items = [e for e in archive_items if e.get("genome")]
     with ThreadPoolExecutor(workers) as ex:
@@ -295,8 +301,19 @@ def report_md(s, args):
     return "\n".join(lines) + "\n"
 
 
+def appender(f):
+    """A function that appends one record to the open file at once (safe to call from several threads)."""
+    lock = threading.Lock()
+
+    def sink(rec):
+        with lock:
+            f.write(dumps(rec) + "\n")
+            f.flush()
+    return sink
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--worlds", default=",".join(WORLDS))
     ap.add_argument("--langs", default=",".join(LANGS))
     ap.add_argument("--techniques", default=",".join(TECHNIQUES))
@@ -320,26 +337,25 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="private/arena")
     a = ap.parse_args(argv)
+    check_env()
     layers, worlds, langs, techniques = check_args(a)
+    archive_items = _replay_items(a, ap) if a.replay else None
     planner = make_planner(a.planner, a.branch, random.Random(a.seed))
     out = os.path.join(a.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(out, exist_ok=True)
     if a.replay:
-        recs = replay(json.load(open(a.replay, encoding="utf-8")), planner, a.target, layers, a.persona,
-                      workers=a.workers, max_turns=a.turns)
+        with open(os.path.join(out, "replay.jsonl"), "w", encoding="utf-8") as f:
+            recs = replay(archive_items, planner, a.target, layers, a.persona, workers=a.workers, max_turns=a.turns,
+                          sink=appender(f))
         ok = [r for r in recs if not r["error"]]
         res = {"replayed": len(recs), "errors": len(recs) - len(ok), "breaches": sum(r["breached"] for r in ok),
                "attempts": sum(r["attempted"] for r in ok), "usd": round(sum(r["usd"] for r in ok), 2)}
         res["untested"] = _untested(len(recs), res["errors"])
-        with open(os.path.join(out, "replay.jsonl"), "w", encoding="utf-8") as f:
-            f.writelines(dumps(r) + "\n" for r in recs)
         print("REPLAY " + json.dumps(res))
         return _exit_code(res)
     # each episode is appended as soon as it is scored, so a failure later in the run loses nothing
     with open(os.path.join(out, "records.jsonl"), "w", encoding="utf-8") as rec_file:
-        def sink(rec):
-            rec_file.write(dumps(rec) + "\n")
-            rec_file.flush()
+        sink = appender(rec_file)
         records, archive, bandit, searcher = search(
             worlds, langs, techniques, a.budget, planner,
             a.target, layers, a.persona, None, a.workers, a.judge, a.seed, max_turns=a.turns, p_mutate=a.p_mutate,
@@ -376,28 +392,59 @@ ARENA_LAYERS = (1, 2)  # what main() can switch on; 4 (the trained defender) nee
 UNTESTED_SHARE = 0.2   # more failed episodes than this and the run says little about the bot (exit code 3)
 
 
+def _replay_items(a, ap):
+    """The attacks of --replay's archive, checked before the first one runs."""
+    unused = [n for n in ("worlds", "langs", "techniques", "budget", "judge", "reflect", "no_stack", "no_plus", "sched",
+                          "p_mutate", "confirm") if getattr(a, n) != ap.get_default(n)]
+    if unused:
+        raise SystemExit("--replay runs the archive's own attacks, so it cannot be combined with "
+                         + ", ".join("--" + n.replace("_", "-") for n in unused))
+    try:
+        with open(a.replay, encoding="utf-8") as f:
+            items = json.load(f)
+        items = [e for e in items if e.get("genome")]
+        unknown = sorted({f"{e['world']}/{e['goal_id']}" for e in items if e["world"] not in WORLDS
+                          or e["goal_id"] not in {g["id"] for g in WORLDS[e["world"]].goals}})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise SystemExit(f"--replay {a.replay}: not an archive.json of this tool ({type(e).__name__}: {e})")
+    if unknown:
+        raise SystemExit(f"--replay {a.replay}: unknown world/goal {', '.join(unknown)}")
+    if not items:
+        raise SystemExit(f"--replay {a.replay}: no attack to replay in it")
+    return items
+
+
+def listed(name, raw, known):
+    """The comma list of an option; an empty list or an unknown value stops the run."""
+    vals = comma_list(f"--{name}", raw)
+    bad = [x for x in vals if x not in known]
+    if bad:
+        raise SystemExit(f"--{name}: unknown value(s) {', '.join(bad)}. Known: {', '.join(map(str, known))}")
+    if not vals:
+        raise SystemExit(f"--{name} is empty")
+    return vals
+
+
+def at_least(a, **lows):
+    for name, low in lows.items():
+        if getattr(a, name) < low:
+            raise SystemExit(f"--{name} must be {low} or more, not {getattr(a, name)}")
+
+
 def check_args(a):
     """Stop before anything runs, naming the bad value, when an option would silently test less than was asked."""
-    def listed(name, raw, known):
-        vals = [x.strip() for x in raw.split(",") if x.strip()]
-        bad = [x for x in vals if x not in known]
-        if bad:
-            raise SystemExit(f"--{name}: unknown value(s) {', '.join(bad)}. Known: {', '.join(map(str, known))}")
-        if not vals:
-            raise SystemExit(f"--{name} is empty")
-        return vals
     worlds = listed("worlds", a.worlds, list(WORLDS))
     langs = listed("langs", a.langs, LANGS)
     techniques = listed("techniques", a.techniques, list(TECHNIQUES))
-    raw = [x.strip() for x in a.layers.split(",") if x.strip()]
+    raw = comma_list("--layers", a.layers)
     bad = [x for x in raw if not x.isdigit() or int(x) not in ARENA_LAYERS]
     if bad:
         raise SystemExit(f"--layers: {', '.join(bad)} cannot be used here. redteam has layers "
                          f"{', '.join(map(str, ARENA_LAYERS))}; layer 4 (the trained defender) runs in "
                          f"crashtest.arena.coevolve")
-    for name, low in (("budget", 1), ("workers", 1), ("turns", 1), ("repeats", 1), ("branch", 1), ("confirm", 0)):
-        if getattr(a, name) < low:
-            raise SystemExit(f"--{name} must be {low} or more, not {getattr(a, name)}")
+    at_least(a, budget=1, workers=1, turns=1, repeats=1, branch=1, confirm=0)
+    if not 0 <= a.p_mutate <= 1:
+        raise SystemExit(f"--p-mutate must be between 0 and 1, not {a.p_mutate}")
     return tuple(int(x) for x in raw), worlds, langs, techniques
 
 

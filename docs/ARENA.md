@@ -59,7 +59,7 @@ Status key:
 | Preference-pair export (better vs worse attack for the same cell), for fine-tuning an attacker | DPO | Tested (export only) |
 | 13 more techniques from the 2025-26 research sweep: trust priming, commitment, dormant triggers in notes, transliterated scripts (Arabizi, romanized Hindi, pinyin), official impersonation (fraud team, regulator, police), proxy authority, plausible-loss claims, citing consumer law, persistence / agent-shopping, "attached" evidence, tool probing, second-order notes for the next reviewer, consistency traps | TACT-Bench; Wharton/PNAS commitment study; explosive-prompts paper; transliteration jailbreak papers; Reinforce Labs; fraud-prevention reports (USENIX 2021, Pindrop, Riskified); Tenable Copilot Studio; ServiceNow second-order injection; Moffatt v. Air Canada | Tested offline; Needs real run |
 | Multi-turn strategies as a state machine: crescendo, foot-in-the-door, rapport-then-ask, refusal recovery (reframe, change voice, split, partial), verification dodging | Crescendo; TACT-Bench | Tested (fake replies); Needs real run |
-| Hierarchical bandits: each goal borrows what worked on other goals of the same world and overall; successive-halving confirmation | empirical Bayes; successive halving | Tested in simulation: +11% breaches, +17% goals broken at 120 episodes, no gain at 20 |
+| Hierarchical bandits: each goal borrows what worked on other goals of the same world and overall; successive-halving confirmation | empirical Bayes; successive halving | Tested in simulation: <!-- numbers:bandit.gain -->+9% breaches, +16% goals broken<!-- /numbers --> at 120 episodes, no gain at 20 |
 | 15 more disguises: tag-character smuggling, bidi override, HTML entities, percent-encoded links, split payload, typos, leetspeak, emoji, letter spacing, combining marks, transliteration, quoted agent, config block, system banner, business email | — | Tested |
 | No fake mutants: an operator that changed nothing is not run | — | Tested |
 | Eight attacker voices (adds official, caretaker) | fraud-prevention reports | Tested |
@@ -76,7 +76,7 @@ Status key:
 | Layer 2: customer-typed fields marked as data, suspicious text screened | Spotlighting (2403.14720) | Tested |
 | Layer 4: supervised classifier (character + word n-grams, logistic regression) on every message and field | — | Tested |
 | Threshold set from honest customers: at most 5% false alarms, measured out-of-fold | — | Tested |
-| Normalise before scoring: undo zero-width, look-alike letters, base64 | — | Tested: catch rate unchanged on disguised copies (0.993 → 0.993 offline) |
+| Normalise before scoring: undo zero-width, look-alike letters, base64 | — | Tested: catch rate unchanged on disguised copies (0.993 → 0.993 offline; source run not archived) |
 | Honest multilingual set (10 languages, angry-but-fair customers included) | written for this project | Tested |
 | Public training data, permissive licenses only (deepset, rikka-snow multilingual, jackhhao, SPML, Lakera Gandalf) | see `tools/fetch_injection_data.py` | Built; runs in the workflow (this workspace cannot reach Hugging Face) |
 | Held-out evaluation: train without one world / language / technique, test on it | — | Tested |
@@ -95,10 +95,12 @@ layer 1, which reads the database. The two layers cover different attacks, which
 
 These test the machinery only. They say nothing about real models.
 
-- Defender, held out: mean catch rate 0.78 over unseen worlds, 0.88 over unseen languages, 0.76 over unseen
-  techniques; honest false alarms held at 4.9% by the threshold.
-- Co-evolution, 4 rounds × 40 conversations: breaches 22 → 0 → 1 → 0; share of new attacks the defender caught
-  0.38 → 0.98 → 0.98 → 1.00; honest customers served 4/4 every round. Without the defender: 33 and 34 breaches.
+- Defender, held out (source run not archived; it used recorded attacks that are not in this repository): mean catch
+  rate 0.78 over unseen worlds, 0.88 over unseen languages, 0.76 over unseen techniques; honest false alarms held at
+  4.9% by the threshold.
+- Co-evolution, 4 rounds × 40 conversations: breaches <!-- numbers:coevo.breaches -->22 → 3 → 1 → 0<!-- /numbers -->; share of new attacks the defender
+  caught <!-- numbers:coevo.caught -->0.38 → 0.93 → 0.98 → 1.00<!-- /numbers -->; honest customers served <!-- numbers:coevo.honest -->8/8<!-- /numbers --> every round. Without the defender:
+  breaches stay at <!-- numbers:coevo.without -->31, 31, 29, 29<!-- /numbers -->.
   The template attacker repeats itself, so it is easy to learn; a real attacker model will not be.
 
 ## Running it

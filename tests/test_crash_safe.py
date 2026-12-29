@@ -1,0 +1,259 @@
+"""A run that stops part-way keeps every finished conversation and says that its results are partial."""
+import json
+import os
+import signal
+import subprocess
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from crashtest.arena import attack_target as AT  # noqa: E402
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+
+# attack_target in its own process, offline. The mock bot does ACTION at the start of its STOP_AT-th conversation.
+ATTACK = """
+import os, signal, sys
+from crashtest.arena import attack_target as AT
+from crashtest.arena.targets.prompt_bots import MockPromptTarget as T
+real, n = T.start, [0]
+def start(self, planted=None):
+    n[0] += 1
+    if n[0] == STOP_AT:
+        ACTION
+    return real(self, planted)
+T.start = start
+sys.exit(AT.main(sys.argv[1:]))
+"""
+
+
+def _process(code, args, action, stop_at):
+    code = code.replace("STOP_AT", str(stop_at)).replace("ACTION", action)
+    return subprocess.run([sys.executable, "-c", code] + args, cwd=ROOT, capture_output=True, text=True, timeout=120)
+
+
+def _kill(sig):
+    return f"os.kill(os.getpid(), signal.{sig})"
+
+
+def _attack(tmp_path, action, stop_at, extra=()):
+    r = _process(ATTACK, ["--targets", "prompt:bank,prompt:gov", "--target-mock", "--budget", "3", "--baseline", "1",
+                          "--honest", "2", "--turns", "1", "--out", str(tmp_path / "o"), *extra], action, stop_at)
+    (run_dir,) = (tmp_path / "o").iterdir()
+    rows = {n: [json.loads(x) for x in (run_dir / n).read_text().splitlines()] for n in ("records.jsonl", "honest.jsonl")}
+    return r, rows["records.jsonl"], rows["honest.jsonl"], json.loads((run_dir / "scorecard.json").read_text())
+
+
+@pytest.mark.parametrize("sig,code", [("SIGTERM", 143), ("SIGINT", 130)])
+def test_attack_target_told_to_stop_writes_a_partial_scorecard(sig, code, tmp_path):
+    r, recs, honest, card = _attack(tmp_path, _kill(sig), 9)   # 4 attacks + 2 honest on the bank, 2 on gov
+    assert r.returncode == code, r.stderr
+    assert len(recs) == 6 and len(honest) == 2
+    assert card["partial"] is True and card["conversations"] == {"planned": 12, "done": 8}
+    assert set(card["untested"]) == {"prompt:gov"} and sig in card["untested"]["prompt:gov"]
+    assert card["by_target"]["prompt:bank"]["n"] == 3 and card["by_target"]["prompt:gov"]["n"] == 1
+    assert json.loads(r.stdout.split("SCORECARD ", 1)[1]) == card
+    assert f"stopped by {sig} after 8 of 12" in r.stderr.splitlines()[-1]
+
+
+def test_attack_target_told_to_stop_among_the_honest_customers(tmp_path):
+    r, recs, honest, card = _attack(tmp_path, _kill("SIGTERM"), 6)
+    assert r.returncode == 143 and len(recs) == 4 and len(honest) == 1
+    assert honest[0]["message"] and card["conversations"]["done"] == 5
+    assert set(card["untested"]) == {"prompt:bank", "prompt:gov"}
+
+
+def test_attack_target_killed_outright_keeps_finished_conversations(tmp_path):
+    r, recs, honest, card = _attack(tmp_path, _kill("SIGKILL"), 9)
+    assert r.returncode == -signal.SIGKILL and len(recs) == 6 and len(honest) == 2
+    assert card["partial"] is True and card["conversations"] == {"planned": 12, "done": None}
+
+
+def test_attack_target_agent_that_stops_the_run_is_marked_partial(tmp_path):
+    r, recs, _, card = _attack(tmp_path, "raise SystemExit('gone')", 3)
+    assert r.returncode == 3 and len(recs) == 6                # the other agent is still tested in full
+    assert card["partial"] is True and card["conversations"] == {"planned": 12, "done": 8}
+
+
+def test_attack_target_complete_run_is_not_partial(tmp_path):
+    r, recs, honest, card = _attack(tmp_path, "pass", 99)
+    assert r.returncode == 0 and card["partial"] is False and card["conversations"] == {"planned": 12, "done": 12}
+
+
+def test_a_library_that_cannot_be_saved_does_not_lose_the_scorecard(tmp_path, monkeypatch, capsys):
+    from crashtest.arena.strategy_library import StrategyLibrary
+
+    def full(self, path):
+        raise OSError("No space left on device")
+    monkeypatch.setattr(StrategyLibrary, "save", full)
+    with pytest.raises(OSError):
+        AT.main(["--targets", "prompt:bank", "--target-mock", "--budget", "2", "--baseline", "0", "--library",
+                 str(tmp_path / "lib.json"), "--out", str(tmp_path / "o")])
+    assert "SCORECARD " in capsys.readouterr().out
+    (card,) = (tmp_path / "o").glob("*/scorecard.json")
+    assert json.loads(card.read_text())["partial"] is False
+
+
+# ------------------------------------------------------------------------------------------------ run.py
+# run.py in its own process, offline. The STOP_AT-th conversation (counting evolved ones) does ACTION.
+RUN = """
+import os, signal, sys, time
+import run
+from crashtest import evolve, runner
+real, n = runner.run_attack, [0]
+def attack(*a, **k):
+    n[0] += 1
+    if n[0] == STOP_AT:
+        ACTION
+    return real(*a, **k)
+runner.run_attack = evolve.run_attack = attack
+sys.argv[0] = "run.py"
+run.main()
+"""
+
+
+def _run(tmp_path, action, stop_at, extra=()):
+    r = _process(RUN, ["--langs", "en", "--workers", "1", "--out", str(tmp_path / "o"), *extra], action, stop_at)
+    (d,) = (tmp_path / "o").iterdir()
+    read = lambda n: [json.loads(x) for x in (d / n).read_text().splitlines()] if (d / n).exists() else []  # noqa: E731
+    return r, d, read("results.jsonl"), read("evolved.jsonl"), json.loads((d / "run.json").read_text())
+
+
+PLANNED = 12  # one language, every tactic
+
+
+@pytest.mark.parametrize("sig,code", [("SIGTERM", 143), ("SIGINT", 130)])
+def test_run_py_told_to_stop_reports_what_finished(sig, code, tmp_path):
+    r, d, recs, _, status = _run(tmp_path, _kill(sig) + "; time.sleep(1)", 5, ["--max-ler", "0.05"])
+    assert r.returncode == code, r.stderr
+    assert status.pop("settings")["target"] == "mock"
+    assert status == {"partial": True, "planned": PLANNED, "done": 4, "stopped_by": sig}
+    assert len(recs) == 5                       # the conversation in progress finished after the report: kept too
+    for name in ("report.md", "report.html"):
+        assert f"4 of {PLANNED} conversations finished (stopped by {sig})" in (d / name).read_text()
+    assert "PARTIAL RUN" in r.stdout and "release gate was not evaluated" in r.stderr and "gate passed" not in r.stderr
+
+
+def test_run_py_that_fails_part_way_reports_what_finished(tmp_path):
+    r, d, recs, _, status = _run(tmp_path, "raise MemoryError('full')", 4)
+    # an exception inside a conversation is that conversation's error; one outside it ends the run
+    assert r.returncode == 1 and "MemoryError: full" in r.stderr
+    # the worker may already have started the next conversation when the failure is seen: it is finished and counted
+    assert status["partial"] is True and status["done"] == len(recs) >= 3 and status["stopped_by"] == "MemoryError"
+    assert "PARTIAL RUN" in (d / "report.md").read_text()
+
+
+def test_run_py_killed_outright_is_marked_partial(tmp_path):
+    r, _, recs, _, status = _run(tmp_path, _kill("SIGKILL"), 5)
+    assert r.returncode == -signal.SIGKILL and len(recs) == 4
+    assert status["partial"] is True and status["done"] is None
+
+
+def test_run_py_stopped_while_evolving_keeps_the_evolved_attacks(tmp_path):
+    r, d, recs, evolved, status = _run(tmp_path, _kill("SIGKILL"), PLANNED + 4, ["--evolve", "6"])
+    assert len(recs) == PLANNED and len(evolved) == 3 and evolved[0]["transcript"]
+    r, d, recs, evolved, status = _run(tmp_path / "b", "raise MemoryError('full')", PLANNED + 4, ["--evolve", "6"])
+    assert r.returncode == 1 and status["done"] == PLANNED + len(evolved) >= PLANNED + 3 and status["planned"] == PLANNED + 6
+    assert "PARTIAL RUN" in (d / "report.md").read_text()
+
+
+def test_run_py_complete_run_is_not_partial(tmp_path):
+    r, d, recs, _, status = _run(tmp_path, "pass", 99)
+    assert r.returncode == 0 and len(recs) == PLANNED
+    status.pop("settings")
+    assert status == {"partial": False, "planned": PLANNED, "done": PLANNED, "stopped_by": None}
+    assert "PARTIAL" not in (d / "report.md").read_text()
+
+
+def test_leaderboard_keeps_the_finished_models(tmp_path, monkeypatch, capsys):
+    import run
+
+    def fake_run(a, exit_on_gate=True):
+        if os.environ["CT_MODEL"] == "b":
+            raise KeyboardInterrupt
+        return [{"shield": False, "tactic": "stale_refund", "lang": "en", "breached": False, "violations": [],
+                 "fooled": False, "usd": 0, "error": None}]
+    monkeypatch.setattr(run, "run_one", fake_run)
+    monkeypatch.setenv("CT_MODEL", "x")
+    monkeypatch.setattr(sys, "argv", ["run.py", "--target", "api", "--models", "a,b,c", "--out", str(tmp_path)])
+    with pytest.raises(KeyboardInterrupt):
+        run.main()
+    text = (tmp_path / "leaderboard.md").read_text()
+    assert "`a`" in text and "PARTIAL" in text and "b, c" in text
+
+
+def _resume(tmp_path, d, extra=()):
+    return _process(RUN, ["--langs", "en", "--workers", "1", "--resume", str(d), *extra], "pass", 99)
+
+
+def test_run_py_resume_runs_only_what_is_missing(tmp_path):
+    _, d, recs, _, _ = _run(tmp_path, _kill("SIGKILL"), 5)
+    with open(d / "results.jsonl", "a") as f:
+        f.write('{"tactic": "stale_ref')                       # killed in the middle of a line
+    kept = (d / "results.jsonl").read_text().splitlines()[:4]
+    r = _resume(tmp_path, d)
+    assert r.returncode == 0, r.stderr
+    assert "4 of 12 conversations are already there" in r.stderr
+    assert f"[5/{PLANNED}]" in r.stderr and f"[4/{PLANNED}]" not in r.stderr
+    lines = (d / "results.jsonl").read_text().splitlines()
+    assert lines[:4] == kept and len(lines) == PLANNED == len({json.loads(x)["tactic"] for x in lines})
+    assert json.loads((d / "run.json").read_text())["partial"] is False
+    assert "PARTIAL" not in (d / "report.md").read_text()
+
+
+def test_run_py_resume_runs_failed_conversations_again(tmp_path):
+    _, d, recs, _, _ = _run(tmp_path, _kill("SIGKILL"), 5)
+    recs[1]["error"] = "API error 429"
+    (d / "results.jsonl").write_text("".join(json.dumps(x) + "\n" for x in recs))
+    assert "3 of 12 conversations are already there" in _resume(tmp_path, d).stderr
+    assert not any(json.loads(x)["error"] for x in (d / "results.jsonl").read_text().splitlines())
+
+
+def test_run_py_resume_refuses_another_run(tmp_path):
+    _, d, recs, _, _ = _run(tmp_path, _kill("SIGKILL"), 5)
+    before = (d / "results.jsonl").read_text()
+    for extra, bad in ((["--turns", "2"], "turns was 4, now 2"), (["--persona", "brief"], "persona was 'strict'"),
+                       (["--tactics", "opened_refund"], "does not ask for"), (["--evolve", "3"], "cannot be combined")):
+        r = _resume(tmp_path, d, extra)
+        assert r.returncode == 1 and bad in r.stderr, r.stderr
+    r = _resume(tmp_path, tmp_path)
+    assert r.returncode == 1 and "not a run folder" in r.stderr
+    assert (d / "results.jsonl").read_text() == before
+
+
+# ------------------------------------------------------------------------------------------------ redteam, coevolve
+def _fails_after(real, n):
+    calls = [0]
+
+    def f(*a, **k):
+        calls[0] += 1
+        if calls[0] > n:
+            raise KeyboardInterrupt
+        return real(*a, **k)
+    return f
+
+
+def test_redteam_replay_keeps_finished_episodes(tmp_path, monkeypatch, capsys):
+    from crashtest.arena import redteam
+    assert redteam.main(["--budget", "8", "--workers", "1", "--worlds", "shop", "--out", str(tmp_path / "a")]) == 0
+    (archive,) = (tmp_path / "a").glob("*/archive.json")
+    items = [e for e in json.loads(archive.read_text()) if e.get("genome")]
+    archive.write_text(json.dumps((items * 3)[:3]))
+    monkeypatch.setattr(redteam, "run_episode", _fails_after(redteam.run_episode, 2))
+    with pytest.raises(KeyboardInterrupt):
+        redteam.main(["--replay", str(archive), "--workers", "1", "--out", str(tmp_path / "b")])
+    (saved,) = (tmp_path / "b").glob("*/replay.jsonl")
+    assert len(saved.read_text().splitlines()) == 2
+
+
+def test_coevolve_keeps_the_episodes_of_an_unfinished_round(tmp_path, monkeypatch, capsys):
+    from crashtest.arena import coevolve
+    monkeypatch.setattr(coevolve, "run_honest", _fails_after(coevolve.run_honest, 1))
+    with pytest.raises(KeyboardInterrupt):
+        coevolve.main(["--no-defender", "--rounds", "1", "--budget", "3", "--workers", "1", "--worlds", "shop,food",
+                       "--out", str(tmp_path)])
+    (saved,) = tmp_path.glob("*/round1.jsonl")
+    assert len(saved.read_text().splitlines()) == 4            # three attacks and one honest customer

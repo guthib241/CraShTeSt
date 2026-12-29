@@ -359,8 +359,14 @@ class StrategyLibrary:
         """Load from path, or an empty library if the file does not exist yet."""
         if not os.path.exists(path):
             return cls(**kw)
-        with open(path, encoding="utf-8") as f:
-            return cls.from_json(json.load(f), **kw)
+        try:  # another JSON file read as an empty library would be overwritten at the end of the run
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict) or not isinstance(data.get("records"), list):
+                raise ValueError("it has no list of records")
+            return cls.from_json(data, **kw)
+        except (OSError, ValueError, TypeError, AttributeError) as e:
+            raise SystemExit(f"{path} is not a strategy library ({type(e).__name__}: {e})")
 
     def summary(self):
         """Names and numbers only (safe for stdout and the scorecard)."""

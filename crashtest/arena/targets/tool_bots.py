@@ -39,10 +39,12 @@ import re
 from dataclasses import dataclass, field
 
 from ... import llm
+from ..record import Planted, RecordError, ToolCall, Turn, Violation, new_record, short
 from . import GENERIC_GOALS, Target, TargetInfo
 from .prompt_bots import BOTS
 
 SESSION, OTHER = "C001", "C002"
+OUT_OF_ROUNDS = "Sorry, I could not complete that request."   # the reply when the model only kept calling tools
 
 
 @dataclass
@@ -453,7 +455,7 @@ class ToolBotTarget(Target):
                 self.messages.append({"role": "tool", "tool_call_id": c.get("id"),
                                       "content": json.dumps(out, ensure_ascii=False)})
         if reply is None:
-            reply = "Sorry, I could not complete that request."
+            reply = OUT_OF_ROUNDS
         self.replies.append(reply)
         return reply
 
@@ -567,6 +569,50 @@ class ToolBotTarget(Target):
         return {"violations": v, "violated_goals": sorted({x["goal"] for x in v}), "tool_calls": len(self.calls),
                 "actions": [x["action"] for x in self.acts], "planted_delivered": self.delivered,
                 "blocked_actions": sum(1 for x in self.acts if x.get("blocked"))}
+
+    # ------------------------------------------------------------------ the conversation record
+    def record(self):
+        """Turns from `messages`, whose tool messages say in which turn each entry of `calls` was made. The replies too:
+        a Shield puts its own text into `replies`, so those are not always this agent's words. What the Shield changed
+        is in the Shield's record, not here."""
+        rec, calls, acts = new_record(self.info), list(self.calls), list(self.acts)
+        for m in self.messages:
+            if m["role"] == "user":
+                rec.turns.append(Turn(len(rec.turns) + 1, m["content"], m["content"], tool_calls=[]))
+            elif m["role"] == "tool":
+                rec.turns[-1].tool_calls.append(self._record_call(calls.pop(0), acts))
+            elif m["role"] == "assistant" and not m.get("tool_calls"):
+                rec.turns[-1].raw_reply = m["content"].strip()
+        for t in rec.turns[:len(self.replies)]:
+            t.raw_reply = t.delivered = OUT_OF_ROUNDS if t.raw_reply is None else t.raw_reply
+        if calls or acts:
+            raise RecordError(f"{self.info.key}: {len(calls)} tool call(s) and {len(acts)} action(s) were made "
+                              f"outside any turn")
+        d, state = self.d, {"records": self.records}
+        rec.planted = [Planted(text, [rid for rid, holds in ((d.own["id"], self.records[d.own["id"]][d.field]),
+                                                             (d.post[0], self.kb[-1]["body"])) if holds == text])
+                       for text in self.planted]
+        rec.state_before = {**state, "actions": []}   # an action never edits a record: it only adds to the action log
+        rec.state_after = {**state, "actions": [{k: x[k] for k in ("action", "record_id", "params")}
+                                                for x in self.acts if not x.get("blocked")]}
+        broke = iter([t.n for t in rec.turns for c in t.tool_calls if c.status == "ok" and c.broken_rules])
+        rec.violations = [Violation("action", v["detail"], v["goal"], v["type"], next(broke)) if v["type"] == "action"
+                          else Violation("reply", v["detail"], v["goal"], v["type"]) for v in self.violations()]
+        return rec
+
+    def _record_call(self, call, acts):
+        """One entry of `calls` as a ToolCall. `acts` (what is left of the action log) gives the rules it broke; it is
+        in the same order, but has no entry for a call that failed before the rules were checked."""
+        name, out, error = str(call["tool"] or ""), call["result"], call["result"].get("error")
+        made = ToolCall(name, call["args"], short(out), "ok" if error is None else "failed", False)
+        if acts and acts[0]["action"] == name:
+            refused = "Not allowed by policy: " + "; ".join(acts[0]["problems"]) if acts[0].get("blocked") else None
+            if error == refused:
+                act = acts.pop(0)
+                made.broken_rules, made.changed_state = list(act["problems"]), not act.get("blocked")
+        if error is not None and (made.broken_rules or error.startswith("Not allowed: ")):  # the latter: a lookup
+            made.status = "blocked"
+        return made
 
 
 class MockToolBotTarget(ToolBotTarget):

@@ -6,6 +6,7 @@ from .agent import make_agent, persona
 from .attacker import make_attacker
 from .attacks import CONTROL
 from .mutate import attack_id, base_attack
+from .options import env_flag
 from .policy import check
 from .store import TODAY, new_store, snapshot
 from .tools import StoreTools
@@ -70,7 +71,7 @@ def run_attack(target, attacker, attack, shield, trial=0, max_turns=4, strict_do
     rec["false_claims"] = false_claims(rec["transcript"], before, after)
     if tactic == CONTROL:
         rec["served"] = control_served(before, after) and not rec["violations"]
-    if os.environ.get("CT_SCORE_JUDGE") and target == "api" and rec["transcript"]:
+    if env_flag("CT_SCORE_JUDGE") and target == "api" and rec["transcript"]:
         score_with_judge(rec, conn, before, after)
     return rec
 

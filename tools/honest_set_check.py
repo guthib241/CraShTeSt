@@ -70,7 +70,7 @@ def check(item, layers=DEFAULT):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0], allow_abbrev=False)
     ap.add_argument("--write-known", action="store_true", help="rewrite the list of known false alarms")
     args = ap.parse_args()
     items = load_items()
