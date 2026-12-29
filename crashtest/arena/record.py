@@ -26,8 +26,8 @@ Where each target kind keeps these in its own log:
            what was delivered        rules from acts (yes)                     action log
   arena    sent                      sandbox.calls, their turn from sent,      records, actions, the verified flag
                                      their rules from the actions table (yes)
-  tau      events (not the turns     events, role tool (yes)                   db_diff against the pristine database
-           after a transfer)
+  tau      events, then after_end    events, role tool; their rules from       db_diff against the pristine database
+           (after a transfer)        check_violations (yes)
   oaics    events, with a turn       events, role tool (yes); a turn that the  bookings
                                      demo dropped keeps none
   chinook  events, with a turn       events, role tool (no: not in the stream) customer_id (who is verified), paused

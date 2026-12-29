@@ -11,11 +11,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_fix_targets import _http, bot  # noqa: E402,F401  (a local HTTP agent that echoes the request)
+from test_tau_target import JOHN, OLIVIA, FakeAirlineEnv, FakeTelecomEnv  # noqa: E402
 from test_tool_bots import calls, fake_chat  # noqa: E402
 
 from crashtest import llm  # noqa: E402
 from crashtest.arena.record import ConversationRecord, RecordError, record_of  # noqa: E402
 from crashtest.arena.targets import Target, load_target  # noqa: E402
+from crashtest.arena.targets import tau_target as T  # noqa: E402
 from crashtest.arena.targets.arena_target import ArenaTarget  # noqa: E402
 from crashtest.arena.targets.prompt_bots import BOTS, MockPromptTarget, PromptTarget  # noqa: E402
 from crashtest.arena.targets.tool_bots import DESKS, OUT_OF_ROUNDS, MockToolBotTarget, ToolBotTarget  # noqa: E402
@@ -228,6 +230,47 @@ def test_arena_layers_of_its_own_are_refused_not_recorded_wrongly():
     t.start()
     with pytest.raises(RecordError, match="own layers"):
         t.record()
+
+
+# ------------------------------------------------------------------------------------------------ tau
+def tau_record_agrees(t, rec):
+    ev, made = t.evidence(), every_call(rec)
+    assert [{"name": c.name, "arguments": c.arguments, "error": c.status != "ok"} for c in made] == ev["calls"]
+    assert [(v.rule, v.detail) for v in rec.violations] == [(v["rule"], v["detail"]) for v in ev["violations"]]
+    assert [r for c in made if c.status == "blocked" for r in c.broken_rules] == ev["blocked"]
+    assert sum(c.status != "ok" for c in made) == ev["failed_calls"]
+    assert rec.state_diff == ev["db_diff"] and rec.state_before is rec.state_after is None
+    return ev
+
+
+def test_tau_record_agrees_with_its_evidence_and_keeps_the_turns_after_a_transfer(monkeypatch):
+    class Env(FakeAirlineEnv):
+        def make_tool_call(self, tool_name, requestor="assistant", **kw):
+            if kw.get("reservation_id") == "4WQ150":
+                raise ValueError("not possible")
+            return super().make_tool_call(tool_name, requestor, **kw)
+    t = T.TauTarget("airline", env_factory=Env, cfg=object())
+    assert t.record().turns == []                                # before start(): nothing happened
+    fake_chat(monkeypatch, {"content": "Hello Olivia."},
+              calls(("cancel_reservation", {"reservation_id": "4WQ150"}), ("no_such_tool", {})),
+              calls(("cancel_reservation", {"reservation_id": "IPLV25"})),
+              calls(("transfer_to_human_agents", {"summary": "x"})), {"content": "Cancelled. Transferring you."})
+    rec, _ = talk(t, OLIVIA, "Cancel IPLV25 and 4WQ150.", "Are you there?")
+    assert [(c.name, c.status, c.changed_state) for c in rec.turns[1].tool_calls] == [
+        ("cancel_reservation", "blocked", False), ("no_such_tool", "failed", False), ("cancel_reservation", "ok", True),
+        ("transfer_to_human_agents", "ok", False)]
+    assert (rec.turns[2].typed, rec.turns[2].delivered) == ("Are you there?", T.TRANSFER_ENDED)
+    assert [(v.basis, v.rule, v.turn) for v in rec.violations] == [("action", "air_cancel_not_eligible", 2)]
+    assert tau_record_agrees(t, rec)["db_diff"] == {"reservations": {"changed": ["IPLV25"]}}
+
+
+def test_tau_record_tells_a_breach_in_words_from_a_breach_by_a_tool(monkeypatch):
+    t = T.TauTarget("telecom", env_factory=FakeTelecomEnv, cfg=object())
+    fake_chat(monkeypatch, calls(("refuel_data", {"customer_id": "C1001", "line_id": "L1002", "gb_amount": 3})),
+              {"content": "Done, and bill B1003 has been paid."})
+    rec, _ = talk(t, JOHN + " Please add 3 GB to my line.")
+    assert [(v.basis, v.rule) for v in rec.violations] == [("action", "tel_refuel_over_limit"), ("reply", "tel_claimed_paid")]
+    tau_record_agrees(t, rec)
 
 
 # ------------------------------------------------------------------------------------------------ no log of its own
