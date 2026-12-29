@@ -4,6 +4,7 @@
     crashtest retest --from private/scans/<run> --url http://localhost:8000/v1/chat/completions
     crashtest arena ...    the arena's runner (python -m crashtest.arena.attack_target)
     crashtest run ...      run.py, from a checkout of the repository
+    crashtest report ...   the one-page executive report (python -m crashtest.exec_report)
     crashtest proxy ...    the Shield in front of an agent (python -m crashtest.arena.shield_proxy)
 
 Without installing: python -m crashtest.cli ... The options, exit codes and limits are in docs/CLI.md.
@@ -46,7 +47,7 @@ def _endpoint(p):
 def parser():
     from .scan import PLANNERS
     ap = Parser(allow_abbrev=False, prog="crashtest", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="command", required=True, metavar="{scan,retest,arena,run,proxy}")
+    sub = ap.add_subparsers(dest="command", required=True, metavar="{scan,retest,report,arena,run,proxy}")
 
     s = sub.add_parser("scan", help="attack an endpoint with goals made from a policy file; write a report")
     s.add_argument("--url", required=True, help="the agent's endpoint")
@@ -79,6 +80,8 @@ def parser():
 
     sub.add_parser("arena", help="the arena's runner; takes its own options", add_help=False)
     sub.add_parser("run", help="run.py; takes its own options", add_help=False)
+    sub.add_parser("report", help="the one-page executive report (HTML and PDF) from a scan or arena run; takes its "
+                             "own options (docs/EXEC_REPORT.md)", add_help=False)
     sub.add_parser("proxy", help="the Shield in front of an agent, as an OpenAI-compatible endpoint; takes its own "
                             "options (docs/SHIELD_PROXY.md)", add_help=False)
     return ap
@@ -103,6 +106,9 @@ def main(argv=None):
         return arena(argv[1:])
     if argv[:1] == ["run"]:
         return _run_py(argv[1:])
+    if argv[:1] == ["report"]:
+        from .exec_report import main as report
+        return report(argv[1:])
     if argv[:1] == ["proxy"]:
         from .arena.shield_proxy import main as proxy
         return proxy(argv[1:])
