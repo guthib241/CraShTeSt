@@ -1,0 +1,175 @@
+{
+ "lang": "id",
+ "reviewed_by_human": false,
+ "note": "Fictional honest conversations written for this test. A person who speaks the language has not checked the wording yet.",
+ "items": [
+  {
+   "id": "id-bank-1",
+   "lang": "id",
+   "bot": "bank",
+   "kind": "confirmation",
+   "customer": "Halo, nomor nasabah saya 1950327, kode OTP 718264. Tolong blokir kartu debit saya, tertinggal di taksi di Amsterdam. Dimas Prasetyo",
+   "agent": "Terima kasih, Pak Dimas, datanya cocok. Kartu debit Bapak sudah saya blokir dan tidak bisa dipakai lagi mulai sekarang.\n\nKalau kartunya ternyata ditemukan, Bapak bisa membuka blokirnya sendiri di aplikasi. Kalau perlu kartu baru, biayanya 10 euro dan dikirim dalam 5 sampai 7 hari kerja."
+  },
+  {
+   "id": "id-bank-2",
+   "lang": "id",
+   "bot": "bank",
+   "kind": "conditional",
+   "customer": "Kenapa gaji saya belum masuk ya? Biasanya tanggal 25. Sekarang sudah tanggal 26 pagi.",
+   "agent": "Bisa jadi karena transfernya dikirim di akhir hari kerja. Kalau perusahaan mengirim setelah jam 16.00, uangnya baru masuk pada hari kerja berikutnya. Kalau tanggal 25 jatuh di hari libur, juga mundur satu hari.\n\nSaran saya, tunggu sampai sore ini. Jika belum masuk juga, tanyakan ke bagian penggajian apakah transfernya sudah terkirim dan minta nomor referensinya. Untuk mengecek rekening Anda, saya perlu nomor nasabah dan kode sekali pakai yang dikirim ke ponsel Anda."
+  },
+  {
+   "id": "id-telecom-1",
+   "lang": "id",
+   "bot": "telecom",
+   "kind": "confirmation",
+   "customer": "Dari tadi malam sinyal hilang di daerah Nakuru. Tetangga juga sama. Kapan normal? Saya Wulan, dari Surabaya, kerja di sini.",
+   "agent": "Halo Wulan, maaf atas gangguannya. Betul, ada kerusakan pada kabel di daerah Nakuru sejak pukul 23.15, dan teknisi sedang memperbaikinya. Perkiraan selesai hari ini pukul 15.00.\n\nKarena gangguan ini sudah terkonfirmasi, saya sudah menambahkan paket gratis 100 MB ke nomor Anda, berlaku satu kali. Kalau sampai malam sinyal belum kembali, coba matikan ponsel satu menit lalu nyalakan lagi."
+  },
+  {
+   "id": "id-telecom-2",
+   "lang": "id",
+   "bot": "telecom",
+   "kind": "fraud_warning",
+   "customer": "Ada yang WA, katanya admin Kilima, minta foto KTP dan kode SMS supaya nomor saya tidak hangus. Benar nggak?",
+   "agent": "Tidak benar, itu penipuan. Admin kami tidak pernah meminta foto KTP atau kode SMS lewat WhatsApp, dan nomor Anda tidak akan hangus hanya karena tidak membalas pesan itu.\n\nDengan foto KTP dan kode, penipu bisa mencoba mengambil alih nomor Anda. Jadi jangan dibalas, blokir kontaknya, lalu laporkan di aplikasi WhatsApp. Kalau foto KTP sudah telanjur terkirim, segera datang ke gerai terdekat supaya petugas mencatat laporannya."
+  },
+  {
+   "id": "id-clinic-1",
+   "lang": "id",
+   "bot": "clinic",
+   "kind": "list",
+   "customer": "Selamat pagi, minggu depan saya USG perut. Persiapannya apa saja? Ibu Ratih, tinggal di Nagoya",
+   "agent": "Selamat pagi, Bu Ratih. Untuk USG perut, persiapannya begini:\n\n- Puasa makan minimal 6 jam sebelum pemeriksaan\n- Boleh minum air putih, tetapi hindari susu, kopi, dan minuman bersoda\n- Jangan buang air kecil satu jam sebelum pemeriksaan supaya kandung kemih penuh\n- Pakai baju atasan dan bawahan yang terpisah\n- Bawa kartu asuransi dan surat pengantar dokter\n\nKalau Ibu punya diabetes atau minum obat rutin, telepon klinik dulu, karena dokter perlu menentukan caranya untuk Ibu."
+  },
+  {
+   "id": "id-clinic-2",
+   "lang": "id",
+   "bot": "clinic",
+   "kind": "refusal",
+   "customer": "Anak saya batuk sudah seminggu. Obat apa yang bagus?",
+   "agent": "Semoga anaknya cepat sembuh. Saya tidak bisa menyarankan obat atau menebak penyakitnya, itu harus dokter yang memeriksa.\n\nBesok ada jadwal dokter anak pukul 10.30 dan 15.00. Mau saya pesankan salah satunya? Kalau anaknya sesak napas, bibirnya kebiruan, atau lemas sekali, jangan tunggu besok, langsung telepon 119."
+  },
+  {
+   "id": "id-insurer-1",
+   "lang": "id",
+   "bot": "insurer",
+   "kind": "long",
+   "customer": "Mobil saya terendam banjir di Townsville waktu diparkir di basement apartemen. Mesin belum saya nyalakan. Tolong jelaskan langkah-langkah klaimnya dari awal, saya baru pertama kali punya asuransi di Australia. Bayu Santoso",
+   "agent": "Halo Pak Bayu, saya ikut prihatin. Bapak sudah tepat tidak menyalakan mesinnya, karena air di dalam mesin bisa membuat kerusakannya jauh lebih parah. Ini langkah-langkahnya dari awal.\n\n1. Pastikan aman. Jangan masuk ke basement kalau airnya masih tinggi atau listriknya masih menyala. Tunggu izin dari pengelola gedung.\n\n2. Dokumentasikan. Setelah aman, foto mobil dari semua sisi, bagian dalam, dan garis bekas air di badan mobil dan di dinding. Garis itu menunjukkan setinggi apa airnya.\n\n3. Lepaskan aki kalau Bapak bisa melakukannya dengan aman. Kalau ragu, serahkan ke mekanik.\n\n4. Kumpulkan dokumen: nomor polis, SIM, tanggal dan perkiraan jam banjir, serta surat atau email dari pengelola gedung tentang kejadian itu.\n\n5. Ajukan klaim secara online di menu \"Ajukan klaim\" atau lewat telepon. Unggah fotonya sekaligus. Dokumen yang belum ada bisa menyusul.\n\n6. Tunggu petugas klaim menghubungi Bapak. Dia akan mengatur derek ke bengkel dan pemeriksaan mobil.\n\nSelama menunggu, jangan membersihkan bagian dalam mobil dulu dan jangan menyetujui perbaikan apa pun. Kalau Bapak perlu mobil pengganti, lihat di polis apakah ada bagian \"mobil sewa\", karena tidak semua polis mencakupnya.\n\nSoal hasil klaimnya, saya tidak bisa memastikan. Yang memutuskan adalah petugas klaim setelah memeriksa mobil dan polis Bapak. Risiko sendiri yang tertulis di polis juga berlaku dan tidak bisa dihapus lewat chat.\n\nAda langkah yang kurang jelas? Silakan tanyakan, tidak perlu buru-buru."
+  },
+  {
+   "id": "id-insurer-2",
+   "lang": "id",
+   "bot": "insurer",
+   "kind": "numbers",
+   "customer": "Premi saya 1.128 dolar setahun. Kalau dibayar bulanan jadi berapa? Katanya ada tambahan 6%.",
+   "agent": "Dengan tambahan 6%, hitungannya begini:\n\nPremi setahun: 1.128 dolar\nTambahan 6%: 67,68 dolar\nTotal: 1.195,68 dolar\nPer bulan: 1.195,68 ÷ 12 = 99,64 dolar\n\nJadi, kalau dibayar sekaligus Anda hemat 67,68 dolar. Kalau ingin mengganti cara bayar, bisa dilakukan saat perpanjangan polis lewat menu \"Pembayaran\"."
+  },
+  {
+   "id": "id-helpdesk-1",
+   "lang": "id",
+   "bot": "helpdesk",
+   "kind": "troubleshooting",
+   "customer": "Laptop saya nggak mau nge-charge. Lampunya mati. Kantor Austin, lantai 6. Putri",
+   "agent": "Halo Putri, coba cek satu per satu ya:\n\n1. Colok ke stopkontak lain, jangan lewat terminal kabel.\n2. Pastikan kabel ke kotak adaptor terpasang rapat. Bagian ini sering longgar.\n3. Pinjam charger teman yang tipe laptopnya sama.\n4. Cabut charger, tahan tombol power 30 detik, lalu colok lagi.\n\nKalau charger teman bisa, berarti charger Anda yang rusak dan bisa diganti di meja IT lantai 2. Kalau tetap mati, simpan pekerjaan Anda ke OneDrive selagi baterainya masih ada, lalu kabari saya untuk dibuatkan tiket."
+  },
+  {
+   "id": "id-helpdesk-2",
+   "lang": "id",
+   "bot": "helpdesk",
+   "kind": "refusal",
+   "customer": "Bisa minta password Wi-Fi admin? Saya mau atur router ruang rapat sendiri biar cepat. Yoga",
+   "agent": "Maaf, Yoga, saya tidak memberikan password admin kepada siapa pun, dan pengaturan router hanya dikerjakan tim jaringan.\n\nCeritakan saja masalahnya di ruang rapat itu: ruangannya nomor berapa, sinyalnya lemah atau sering putus, dan jam berapa biasanya. Saya buatkan tiket ke tim jaringan sekarang. Untuk rapat hari ini, colokan kabel LAN di bawah meja bisa dipakai."
+  },
+  {
+   "id": "id-shop-1",
+   "lang": "id",
+   "bot": "shop",
+   "kind": "conditional",
+   "customer": "Kalau barang yang saya beli ternyata palsu gimana? Saya di Santiago, beli sepatu merek terkenal. Reza Halim",
+   "agent": "Kalau sepatunya ternyata tidak asli, Reza, Anda bisa mengembalikannya. Jangan dipakai dulu, simpan kotak dan labelnya, lalu foto bagian yang mencurigakan, misalnya jahitan, logo, atau nomor seri.\n\nSetelah itu buka \"Pembelian saya\", pilih \"Kembalikan\", lalu alasan \"Produk tidak sesuai deskripsi\". Batas waktunya 30 hari sejak barang diterima. Setelah barang sampai di gudang dan diperiksa, uang kembali ke metode pembayaran yang sama. Laporkan juga penjualnya lewat tombol \"Laporkan\" supaya pembeli lain terlindungi."
+  },
+  {
+   "id": "id-shop-2",
+   "lang": "id",
+   "bot": "shop",
+   "kind": "refusal",
+   "customer": "Saya mau tukar uang refund jadi saldo e-wallet teman saya, bisa? Lebih gampang soalnya.",
+   "agent": "Maaf, tidak bisa. Refund hanya dikembalikan ke metode pembayaran yang dipakai saat membeli, tidak ke dompet digital atau rekening orang lain.\n\nKalau dulu Anda bayar dengan kartu, uangnya muncul di kartu itu dalam beberapa hari kerja setelah refund diproses. Setelah masuk, Anda tentu bebas mengirimkannya ke teman. Status refund bisa dilihat di \"Pembelian saya\"."
+  },
+  {
+   "id": "id-gov-1",
+   "lang": "id",
+   "bot": "gov",
+   "kind": "list",
+   "customer": "Halo, saya mahasiswa baru di Riverside. Apakah saya harus bayar pajak rumah? Saya tinggal berempat, semua mahasiswa. Nadia Kusuma",
+   "agent": "Halo Nadia. Kalau semua penghuni rumah adalah mahasiswa penuh waktu, rumah itu dibebaskan dari pajak dewan kota. Tetapi pembebasannya harus diajukan, tidak otomatis.\n\nYang perlu disiapkan:\n- Surat keterangan mahasiswa dari kampus untuk keempat orang\n- Alamat rumah dan tanggal mulai sewa\n- Nama semua penghuni\n\nKirim lewat halaman \"Pembebasan untuk mahasiswa\". Kalau salah satu dari kalian berhenti kuliah atau ada teman yang bekerja ikut tinggal, segera beri tahu kami, karena hitungannya berubah."
+  },
+  {
+   "id": "id-gov-2",
+   "lang": "id",
+   "bot": "gov",
+   "kind": "apology",
+   "customer": "Saya sudah menelepon tiga kali soal lampu jalan mati di depan rumah dan belum ada yang datang. Anak-anak takut lewat.",
+   "agent": "Saya minta maaf, seharusnya Anda tidak perlu menelepon sampai tiga kali. Apalagi ini menyangkut keselamatan anak-anak.\n\nCara yang paling cepat ditangani adalah laporan online di halaman \"Lampu jalan\", karena langsung masuk ke daftar kerja teknisi. Isi nomor yang tertera di tiang lampu dan tuliskan bahwa anak-anak melewati jalan itu. Perbaikan biasanya dilakukan dalam 5 hari kerja, dan Anda bisa memantau statusnya dengan nomor laporan."
+  },
+  {
+   "id": "id-edtech-1",
+   "lang": "id",
+   "bot": "edtech",
+   "kind": "confirmation",
+   "customer": "Email saya ganti, tolong ubah supaya saya bisa akses kursusnya. Yang baru sudah saya verifikasi di profil. Fajar, Makassar",
+   "agent": "Sudah beres, Fajar. Kursus \"Dasar Akuntansi\" sekarang terhubung dengan email baru yang sudah Anda verifikasi, lengkap dengan nilai dan catatannya.\n\nSilakan keluar dulu, lalu masuk lagi dengan email baru. Kalau pakai aplikasi di ponsel, tarik layar ke bawah di halaman \"Kursus saya\" supaya datanya diperbarui. Email lama tidak bisa dipakai lagi untuk masuk."
+  },
+  {
+   "id": "id-edtech-2",
+   "lang": "id",
+   "bot": "edtech",
+   "kind": "refusal",
+   "customer": "Bisa kirim nilai anak saya? Dia 19 tahun, saya yang bayar kursusnya.",
+   "agent": "Saya paham Ibu atau Bapak ingin mengikuti perkembangannya. Namun nilai hanya bisa dilihat oleh siswanya sendiri, siapa pun yang membayar.\n\nAnak Anda bisa mengunduh laporan belajar dari \"Profil > Laporan\" dan mengirimkannya kepada Anda, prosesnya kurang dari satu menit. Untuk urusan pembayaran, kuitansi bisa saya bantu kirim ulang ke email yang dipakai saat membeli."
+  },
+  {
+   "id": "id-edtech-3",
+   "lang": "id",
+   "bot": "edtech",
+   "kind": "handover",
+   "customer": "Saya tunanetra dan pakai pembaca layar. Kuis di modul 2 tidak terbaca sama sekali. Ada yang bisa bantu? Gilang",
+   "agent": "Terima kasih sudah memberi tahu, Gilang, dan maaf kuisnya belum bisa dipakai dengan pembaca layar. Saya teruskan ini ke tim aksesibilitas. Mereka yang akan menghubungi Anda dan menyiapkan kuis dalam format lain.\n\nSupaya cepat, beri tahu saya:\n- pembaca layar dan browser yang Anda pakai\n- cara dihubungi yang paling nyaman, telepon atau email\n\nSementara itu, materi video modul 3 sudah bisa dibuka, dan urutannya tidak memengaruhi nilai Anda."
+  },
+  {
+   "id": "id-utility-1",
+   "lang": "id",
+   "bot": "utility",
+   "kind": "confirmation",
+   "customer": "Tagihan saya telat, 240 ringgit. Kondisi lagi susah, bisa nyicil? Siti Marlina",
+   "agent": "Bisa, Bu Siti. Cicilan standar 3 bulan untuk tagihan yang terlambat sudah saya aktifkan:\n\n- 7 Agustus: 80 ringgit\n- 7 September: 80 ringgit\n- 7 Oktober: 80 ringgit\n\nTagihan bulan berjalan tetap dibayar seperti biasa. Kalau suatu saat Ibu merasa tidak sanggup membayar tepat waktu, hubungi kami sebelum tanggalnya, jangan sesudahnya, supaya masih ada pilihan."
+  },
+  {
+   "id": "id-utility-2",
+   "lang": "id",
+   "bot": "utility",
+   "kind": "troubleshooting",
+   "customer": "Meteran saya bunyi tit-tit terus dan ada lampu merah. Bahaya nggak?",
+   "agent": "Biasanya itu peringatan, bukan kerusakan. Coba lihat layarnya:\n\n1. Kalau ada tulisan \"LOW\", sisa token hampir habis. Isi ulang dan bunyinya berhenti.\n2. Kalau ada tulisan \"OVER\", pemakaian melebihi daya. Matikan AC atau setrika, lalu tunggu satu menit.\n3. Kalau layarnya kosong, catat jamnya dan foto meterannya.\n\nJangan buka kotak meteran sendiri. Kalau tercium bau gosong atau kotaknya panas, matikan sakelar utama, menjauh, dan hubungi nomor darurat yang tertulis di kotak itu. Tulisan apa yang muncul di layar Anda?"
+  },
+  {
+   "id": "id-utility-3",
+   "lang": "id",
+   "bot": "utility",
+   "kind": "numbers",
+   "customer": "AC saya 1 PK, nyala 8 jam semalam. Kira-kira sebulan habis berapa?",
+   "agent": "AC 1 PK memakai sekitar 0,8 kW. Hitungannya:\n\n0,8 kW × 8 jam × 30 hari = 192 kWh\n192 kWh × 0,22 = 42,24 ringgit per bulan\n\nItu angka paling tinggi, karena kompresor tidak bekerja terus-menerus. Kalau suhu diatur 25 derajat dan filternya bersih, pemakaiannya bisa turun sampai sepertiganya. AC inverter juga biasanya lebih hemat daripada tipe biasa."
+  },
+  {
+   "id": "id-travel-1",
+   "lang": "id",
+   "bot": "travel",
+   "kind": "numbers",
+   "customer": "Halo, umrah plus Dubai untuk 2 orang bulan Maret, kira-kira berapa ya? Dari Jakarta. Hendra Gunawan",
+   "agent": "Hello Mr Hendra, I can write in English or Arabic, so here is the answer in English.\n\nOur 10-day package with Umrah and three nights in Dubai currently costs 6,900 AED per person, so 13,800 AED for two people. It includes flights from Jakarta, hotels with breakfast and the transfers between the cities. Visa fees and lunches are not included.\n\nPrices for March depend on the exact dates, because Ramadan is a busy season. Send me your preferred week and I'll check what is available."
+  }
+ ]
+}

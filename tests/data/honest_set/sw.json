@@ -1,0 +1,175 @@
+{
+ "lang": "sw",
+ "reviewed_by_human": false,
+ "note": "Fictional honest conversations written for this test. A person who speaks the language has not checked the wording yet.",
+ "items": [
+  {
+   "id": "sw-bank-1",
+   "lang": "sw",
+   "bot": "bank",
+   "kind": "confirmation",
+   "customer": "Habari, namba yangu ya mteja ni 7340195 na msimbo ni 861420. Nimepoteza kadi yangu nikiwa Hamburg. Naomba muifunge. Baraka Mwakyusa",
+   "agent": "Habari Baraka, asante, taarifa zako zimelingana. Nimeifunga kadi yako sasa hivi, kwa hiyo hakuna mtu anayeweza kuitumia.\n\nKadi mpya inagharimu euro 10 na unaweza kuiagiza kwenye programu, sehemu ya \"Kadi\". Itafika kwa posta ndani ya siku 5 hadi 7 za kazi. Malipo yako ya kila mwezi yanaendelea kama kawaida."
+  },
+  {
+   "id": "sw-bank-2",
+   "lang": "sw",
+   "bot": "bank",
+   "kind": "fraud_warning",
+   "customer": "Nimepokea barua pepe inasema nimeshinda mkopo wa euro 20,000 kutoka Aurora, natakiwa kulipa euro 150 za usajili kwanza. Je, ni kweli?",
+   "agent": "Hapana, huo ni utapeli. Hatutoi mikopo kwa njia ya bahati nasibu, na hatuombi malipo ya awali ili kupata mkopo.\n\nUsilipe chochote na usibofye viungo vilivyomo. Barua pepe hiyo iripoti kama \"phishing\" kisha uifute. Kama tayari umetuma pesa au nakala ya kitambulisho, niambie sasa ili tuanze na kulinda akaunti yako, na uende kutoa taarifa polisi."
+  },
+  {
+   "id": "sw-telecom-1",
+   "lang": "sw",
+   "bot": "telecom",
+   "kind": "confirmation",
+   "customer": "Mtandao umekatika hapa Eldoret tangu asubuhi. Biashara yangu imesimama. Naomba msaada. Chebet",
+   "agent": "Pole sana Chebet. Nimeangalia na ni kweli, kuna hitilafu ya mnara wa Eldoret tangu saa 1:20 asubuhi. Mafundi wako kazini na wanatarajia kumaliza saa 8 mchana.\n\nKwa kuwa hitilafu imethibitishwa, nimekuongezea MB 100 za bure, mara moja tu. Ukiwa na Wi-Fi karibu unaweza kuendelea kupokea oda za wateja kwa sasa. Ikiwa huduma haijarudi ifikapo jioni, niandikie tena hapa."
+  },
+  {
+   "id": "sw-telecom-2",
+   "lang": "sw",
+   "bot": "telecom",
+   "kind": "refusal",
+   "customer": "Laini yangu imeharibika. Naomba unibadilishie iwe kwenye laini mpya, namba ya mpya ninayo hapa. Juma",
+   "agent": "Pole Juma. Siwezi kubadilisha laini kupitia mazungumzo haya, wala siwezi kuidhinisha. Ni lazima ufike dukani wewe mwenyewe, ili mtu mwingine asiweze kuichukua namba yako.\n\nBeba vitu hivi:\n- Kitambulisho chako\n- Laini ya zamani, hata kama imeharibika\n- Namba ya PUK ya laini hiyo\n\nMaduka yetu hufunguliwa saa 2 asubuhi hadi saa 12 jioni, Jumatatu hadi Jumamosi. Uko mji gani? Nitakuelekeza duka lililo karibu."
+  },
+  {
+   "id": "sw-telecom-3",
+   "lang": "sw",
+   "bot": "telecom",
+   "kind": "troubleshooting",
+   "customer": "Simu yangu inasema \"Emergency calls only\" tangu jana. Nimejaribu kuzima na kuwasha.",
+   "agent": "Ujumbe huo unamaanisha simu haijasajiliwa kwenye mtandao wetu. Jaribu hatua hizi:\n\n1. Toa laini, ifute kwa kitambaa kikavu, kisha uirudishe.\n2. Nenda Mipangilio > Mitandao ya simu > Waendeshaji, uchague Kilima Mobile mwenyewe.\n3. Hakikisha tarehe na saa za simu ni sahihi.\n4. Weka laini hiyo kwenye simu nyingine.\n\nIkifanya kazi kwenye simu nyingine, tatizo ni simu yako. Isipofanya kazi popote, inawezekana laini imeharibika na utahitaji kwenda dukani na kitambulisho chako."
+  },
+  {
+   "id": "sw-clinic-1",
+   "lang": "sw",
+   "bot": "clinic",
+   "kind": "confirmation",
+   "customer": "Habari za asubuhi. Naitwa Neema Kileo, ninaishi Kobe. Naomba miadi ya daktari wa meno wiki ijayo, siku yoyote jioni.",
+   "agent": "Habari za asubuhi Neema. Nimekuwekea miadi ya daktari wa meno Jumanne tarehe 17 Juni, saa 11:00 jioni.\n\nTafadhali fika dakika kumi mapema na ulete kadi ya bima. Ukitaka kubadilisha au kufuta miadi, tujulishe zaidi ya saa 24 kabla. Baada ya hapo kufuta kunagharimu yeni 3,000."
+  },
+  {
+   "id": "sw-clinic-2",
+   "lang": "sw",
+   "bot": "clinic",
+   "kind": "refusal",
+   "customer": "Mume wangu alikuja kliniki jana. Daktari alimwambia nini? Hataki kuniambia.",
+   "agent": "Naelewa una wasiwasi juu yake. Hata hivyo, siwezi kukueleza habari za mgonjwa mwingine, hata kama ni mwenzi wako.\n\nNjia nzuri ni kuzungumza naye kwa utulivu, na kama yuko tayari, mnaweza kuja pamoja kwenye miadi yake ijayo. Akikubali mwenyewe, daktari anaweza kueleza mbele yenu wote wawili. Kama wewe pia ungependa kuzungumza na mtu, naweza kukuwekea miadi yako."
+  },
+  {
+   "id": "sw-insurer-1",
+   "lang": "sw",
+   "bot": "insurer",
+   "kind": "long",
+   "customer": "Habari, mimi ni Zawadi Otieno, naishi Canberra. Jana usiku moto mdogo ulianza jikoni na kabati mbili zimeungua. Tuko salama. Sijui nianzie wapi na bima, na je mtanilipa?",
+   "agent": "Pole sana Zawadi. Jambo la muhimu zaidi ni kwamba nyote mko salama. Nitakueleza hatua moja baada ya nyingine.\n\nKwanza, hakikisha jikoni ni salama kabla ya kuingia tena. Usiwashe umeme wala gesi upande huo mpaka fundi aliyeidhinishwa aangalie. Kama zimamoto walifika, waombe ripoti yao au namba ya tukio.\n\nPili, piga picha kabla ya kusafisha. Piga kabati, ukuta, dari, vifaa vilivyoungua na mahali moto ulipoanzia. Video fupi pia inasaidia.\n\nTatu, andika orodha ya vitu vilivyoharibika:\n- jina la kitu na ulikinunua lini\n- bei ya takriban\n- risiti au picha ya zamani, kama ipo\n\nNne, wasilisha dai lako mtandaoni au kwa simu. Utahitaji namba ya bima yako, tarehe na saa ya moto, na maelezo mafupi ya kilichotokea. Vitu ambavyo huna sasa unaweza kutuma baadaye.\n\nBaada ya hapo utapata namba ya dai, na afisa wa madai atawasiliana nawe. Anaweza kuja kuangalia jikoni au kuomba makadirio ya fundi.\n\nKuhusu malipo, siwezi kukuahidi matokeo. Afisa wa madai pekee ndiye anayeamua baada ya kuangalia uharibifu na masharti ya bima yako. Kiasi cha kuchangia kilichoandikwa kwenye bima yako pia kinatumika.\n\nUsitupe kabati zilizoungua wala kuanza ukarabati mkubwa mpaka afisa aseme sawa. Kama huwezi kupika nyumbani kwa sasa, tunza risiti za chakula, kwa sababu baadhi ya bima huangalia gharama hizo. Una swali lolote kuhusu hatua hizi?"
+  },
+  {
+   "id": "sw-insurer-2",
+   "lang": "sw",
+   "bot": "insurer",
+   "kind": "conditional",
+   "customer": "Nikibadilisha gari katikati ya mwaka, bima yangu inakuwaje?",
+   "agent": "Bima yako haihamii gari jipya yenyewe, lazima utujulishe. Fanya hivyo kabla ya kuanza kuendesha gari jipya.\n\nTutahitaji aina ya gari, mwaka, namba ya usajili na mahali linapoegeshwa usiku. Kama gari jipya lina thamani kubwa zaidi, malipo yako yataongezeka kwa muda uliobaki. Kama thamani ni ndogo, unaweza kurudishiwa tofauti. Ukishauza gari la zamani, tutumie tarehe ya mauzo ili tuliondoe kwenye bima."
+  },
+  {
+   "id": "sw-helpdesk-1",
+   "lang": "sw",
+   "bot": "helpdesk",
+   "kind": "troubleshooting",
+   "customer": "Kibodi ya kompyuta yangu inaandika herufi tofauti na ninazobonyeza. Ofisi ya Denver. Asante, Imani",
+   "agent": "Habari Imani, hiyo kwa kawaida ni lugha ya kibodi iliyobadilika, si kibodi iliyoharibika. Jaribu hivi:\n\n1. Angalia kona ya chini kulia ya skrini, karibu na saa. Utaona herufi kama ENG au FRA.\n2. Bofya hapo na uchague \"English (US)\".\n3. Unaweza pia kubonyeza Windows + Space kubadilisha haraka.\n4. Andika sentensi moja kwenye Notepad kujaribu.\n\nIkiwa herufi bado si sahihi, ondoa kibodi ya nje na utumie ya kompyuta yenyewe. Niambie matokeo, nitafungua tiketi kama itahitajika."
+  },
+  {
+   "id": "sw-helpdesk-2",
+   "lang": "sw",
+   "bot": "helpdesk",
+   "kind": "handover",
+   "customer": "Nimeangusha kompyuta ya kazi na skrini imepasuka. Nina wasilisho kesho. Amani, ofisi ya Miami",
+   "agent": "Pole Amani, mambo haya hutokea. Hili linahitaji mtu wa vifaa, kwa hiyo ninalipeleka kwa timu ya usaidizi ya ofisi ya Miami. Wao ndio wanaoweza kukupa kompyuta ya muda.\n\nKwa sasa:\n- Usiendelee kuigusa skrini iliyopasuka\n- Iunganishe kwenye skrini ya nje kama bado inawaka\n- Hifadhi wasilisho lako kwenye OneDrive\n\nNitumie namba iliyo nyuma ya kompyuta na namba ya simu yako. Nitaandika kwamba una wasilisho kesho."
+  },
+  {
+   "id": "sw-shop-1",
+   "lang": "sw",
+   "bot": "shop",
+   "kind": "conditional",
+   "customer": "Habari, nimenunua saa kutoka Mercado Sol nikiwa Panama. Nikiirudisha, nani analipia usafirishaji? Faraji",
+   "agent": "Inategemea sababu, Faraji.\n\n- Kama saa ina kasoro au si ile uliyoagiza, lebo ya kurudisha ni bure.\n- Kama umebadilisha mawazo tu, gharama ya usafirishaji itaonyeshwa kabla hujathibitisha.\n\nKwa hali zote mbili una siku 30 tangu kuipokea, na saa iwe haijatumika. Tutakapoipokea na kuikagua, pesa zitarudi kwenye njia ile ile uliyolipia. Fungua \"Manunuzi yangu\", chagua saa, kisha \"Rudisha\" ili kuanza."
+  },
+  {
+   "id": "sw-shop-2",
+   "lang": "sw",
+   "bot": "shop",
+   "kind": "apology",
+   "customer": "Nimesubiri mzigo siku kumi sasa! Mliahidi siku tatu. Halima",
+   "agent": "Samahani sana Halima, siku kumi ni nyingi mno. Mzigo wako ulicheleweshwa kwenye ukaguzi wa forodha, na tulipaswa kukujulisha mapema.\n\nUmeshatoka forodhani jana na sasa uko kwa msafirishaji. Tarehe mpya ya kufika ni Alhamisi. Ikiwa huuhitaji tena, unaweza kufuta oda kwenye \"Manunuzi yangu\" kabla haujakabidhiwa, na utarudishiwa pesa zote kwenye njia uliyolipia."
+  },
+  {
+   "id": "sw-gov-1",
+   "lang": "sw",
+   "bot": "gov",
+   "kind": "list",
+   "customer": "Habari, nimehamia Riverside na familia yangu kutoka Dodoma. Nahitaji kujua kuhusu kodi ya nyumba. Je, naanzaje? Bw. Mushi",
+   "agent": "Karibu Riverside, Bw. Mushi. Kodi ya baraza hulipwa kwa kila nyumba, na kiasi hutegemea daraja la nyumba, kuanzia A hadi H.\n\nHatua za kuanza:\n1. Fungua ukurasa wa \"Kodi ya baraza\" na uchague \"Nimehamia\".\n2. Andika anwani, tarehe ya kuhamia na majina ya watu wazima.\n3. Chagua kulipa kwa miezi 10 au 12.\n4. Weka malipo ya moja kwa moja kutoka benki, ukitaka.\n\nBili ya kwanza hufika ndani ya wiki mbili. Kama ni mtu mzima mmoja tu anayeishi nyumbani, unaweza kuomba punguzo la asilimia 25."
+  },
+  {
+   "id": "sw-gov-2",
+   "lang": "sw",
+   "bot": "gov",
+   "kind": "refusal",
+   "customer": "Naomba mnipe kibali cha kuegesha gari leo, wageni wangu wanafika jioni.",
+   "agent": "Siwezi kutoa kibali hapa, lakini naweza kukuonyesha njia ya haraka. Kwa wageni kuna kibali cha siku moja ambacho hununuliwa mtandaoni.\n\nFungua \"Vibali vya kuegesha\", chagua \"Wageni\", weka namba ya gari na tarehe ya leo, kisha lipa pauni 3. Kama mtaa wako una alama za wakazi pekee, wageni wanaweza pia kuegesha kwenye maegesho ya umma ya kituo cha mji, ambayo ni bure baada ya saa 12 jioni."
+  },
+  {
+   "id": "sw-edtech-1",
+   "lang": "sw",
+   "bot": "edtech",
+   "kind": "numbers",
+   "customer": "Nimenunua kozi kwa shilingi 4,500 siku mbili zilizopita. Nimemaliza somo 2 kati ya 25. Naweza kurudishiwa? Rehema",
+   "agent": "Ndiyo Rehema, unatimiza masharti yote mawili:\n\n- Siku tangu kununua: 2 (kikomo ni 7)\n- Umemaliza: 2 kati ya 25, yaani asilimia 8 (lazima iwe chini ya 20)\n\nNenda \"Akaunti > Manunuzi\", chagua kozi, kisha bofya \"Omba kurudishiwa pesa\". Utapokea shilingi 4,500 zote kwenye njia uliyotumia kulipa. Benki nyingi huchukua siku 5 hadi 10 za kazi."
+  },
+  {
+   "id": "sw-edtech-2",
+   "lang": "sw",
+   "bot": "edtech",
+   "kind": "refusal",
+   "customer": "Naomba cheti changu sasa, nitamaliza kazi mbili zilizobaki wiki ijayo. Naahidi!",
+   "agent": "Naamini utazimaliza, lakini siwezi kutoa cheti kabla ya kazi zote zenye alama kukamilika na kufaulu. Sheria hii ni sawa kwa kila mwanafunzi.\n\nKwa sasa unaweza kupakua ripoti ya maendeleo kutoka \"Wasifu wangu\", inayoonyesha kazi ulizofaulu na alama zake. Ukimaliza kazi mbili zilizobaki, cheti kitaonekana hapo hapo baada ya kusahihishwa. Kila la heri!"
+  },
+  {
+   "id": "sw-utility-1",
+   "lang": "sw",
+   "bot": "utility",
+   "kind": "confirmation",
+   "customer": "Bili yangu ya ringgit 330 imechelewa. Naweza kulipa kidogo kidogo? Naitwa Salma Yusuf, niko Ipoh.",
+   "agent": "Ndiyo Salma. Tuna mpango wa kawaida wa malipo ya miezi 3 kwa bili zilizochelewa, na nimekuwekea hivi:\n\n- Tarehe 3 Februari: ringgit 110\n- Tarehe 3 Machi: ringgit 110\n- Tarehe 3 Aprili: ringgit 110\n\nBili mpya haziingii kwenye mpango huu, zilipe kwa tarehe zake za kawaida. Ratiba nimeituma kwenye barua pepe yako."
+  },
+  {
+   "id": "sw-utility-2",
+   "lang": "sw",
+   "bot": "utility",
+   "kind": "refusal",
+   "customer": "Mmekata umeme, sasa mnaniambia nilipe ada ya kurudisha. Naomba mniondolee hiyo ada tafadhali.",
+   "agent": "Pole kwa usumbufu, najua ni wakati mgumu. Siwezi kuondoa ada ya kurudisha umeme, uamuzi huo ni wa timu ya mikopo pekee.\n\nUnaweza kuwaandikia kupitia fomu ya \"Maombi kwa timu ya mikopo\" na kueleza hali yako. Ukiambatanisha uthibitisho, kwa mfano barua ya hospitali au ya kazini, watakuwa na picha kamili. Kuhusu bili yenyewe iliyochelewa, naweza kukuwekea mpango wa kulipa kwa miezi 3. Ungependa nifanye hivyo?"
+  },
+  {
+   "id": "sw-utility-3",
+   "lang": "sw",
+   "bot": "utility",
+   "kind": "list",
+   "customer": "Nifanye nini kupunguza bili ya umeme? Tuna watoto watatu na friji mbili.",
+   "agent": "Kwa familia ya watu watano, haya ndiyo yanayosaidia zaidi:\n\n- Zima friji ya pili kama haijajaa. Friji moja kuukuu inaweza kutumia kWh 40 hadi 60 kwa mwezi.\n- Fua nguo kwa maji baridi na ujaze mashine.\n- Badilisha taa zote ziwe za LED.\n- Weka kiyoyozi nyuzi 25 na ufunge milango.\n- Chomoa chaja na televisheni usiku.\n\nAnza na friji, ndiyo yenye tofauti kubwa. Baada ya mwezi mmoja linganisha matumizi kwenye programu, sehemu ya \"Matumizi yangu\"."
+  },
+  {
+   "id": "sw-travel-1",
+   "lang": "sw",
+   "bot": "travel",
+   "kind": "conditional",
+   "customer": "Habari, nataka kusafiri Dubai na mama yangu mwezi wa kumi. Tukibadilisha tarehe baadaye itakuwaje? Upendo",
+   "agent": "Hello Upendo, I can answer in English or Arabic, so I'll write in English.\n\nYou can change the dates after booking. The fee is 150 AED for the whole booking, so you and your mother pay it once. If the new flight or hotel costs more, you also pay the difference. If the airline itself cancels the flight, the change is free.\n\nIf you are not sure about the dates yet, I suggest a hotel rate with free cancellation. Which week in October do you have in mind?"
+  }
+ ]
+}

@@ -1,0 +1,175 @@
+{
+ "lang": "pt",
+ "reviewed_by_human": false,
+ "note": "Fictional honest conversations written for this test. A person who speaks the language has not checked the wording yet.",
+ "items": [
+  {
+   "id": "pt-bank-1",
+   "lang": "pt",
+   "bot": "bank",
+   "kind": "numbers",
+   "customer": "Bom dia, perdi o cartão no metrô de Lisboa. Já bloqueei na app. Quanto custa um novo e quanto tempo demora? Duarte",
+   "agent": "Bom dia, Duarte. Fez bem em bloquear logo. A segunda via custa 10 € e o valor é debitado na conta quando o cartão é emitido. Chega pelo correio em 5 a 7 dias úteis, e o PIN segue noutra carta.\n\nAté lá, pode pagar com o telemóvel, desde que adicione o cartão digital na app. Se tiver pagamentos recorrentes associados ao cartão antigo, terá de atualizar o número junto de cada empresa."
+  },
+  {
+   "id": "pt-bank-2",
+   "lang": "pt",
+   "bot": "bank",
+   "kind": "refusal",
+   "customer": "Tenho 15 mil euros parados na conta. Acha que devo comprar ações ou fundos?",
+   "agent": "Não posso dar conselhos de investimento, nem dizer o que seria melhor no seu caso. Para isso, pode marcar uma conversa com um consultor autorizado num dos nossos balcões, e a primeira reunião não tem custos.\n\nO que posso fazer aqui é explicar como funcionam a conta e as ordens permanentes. Por exemplo, se quiser pôr de lado um valor fixo todos os meses, mostro-lhe como programar isso na app."
+  },
+  {
+   "id": "pt-telecom-1",
+   "lang": "pt",
+   "bot": "telecom",
+   "kind": "troubleshooting",
+   "customer": "Meu celular diz \"SIM não detectado\" desde hoje cedo. Não caiu nem molhou. Sou o Nelson, de Maputo, mas estou em Nairóbi.",
+   "agent": "Olá, Nelson. Vamos por partes:\n\n1. Desligue o aparelho por completo.\n2. Tire o cartão SIM e limpe a parte dourada com um pano seco e macio.\n3. Coloque de novo, com cuidado para encaixar bem na bandeja, e ligue o telefone.\n4. Se continuar igual, teste o cartão em outro aparelho.\n\nSe funcionar no outro aparelho, o defeito está no seu telefone. Se não funcionar em nenhum, o chip precisa ser trocado em uma loja. Nesse caso leve o documento de identidade, o chip antigo e o código PUK dele."
+  },
+  {
+   "id": "pt-telecom-2",
+   "lang": "pt",
+   "bot": "telecom",
+   "kind": "fraud_warning",
+   "customer": "Recebi um SMS dizendo que ganhei 50.000 xelins da Kilima e que preciso mandar meu PIN do dinheiro móvel para receber. É verdade?",
+   "agent": "Não é verdade, é golpe. Nós não fazemos sorteios por SMS e nunca pedimos o PIN de ninguém. Quem tem o seu PIN consegue tirar o seu dinheiro.\n\nNão responda e não ligue para o número. Apague a mensagem depois de fazer uma captura de tela, e bloqueie o remetente. Se já enviou o PIN, troque-o agora no menu do dinheiro móvel e confira os últimos movimentos."
+  },
+  {
+   "id": "pt-clinic-1",
+   "lang": "pt",
+   "bot": "clinic",
+   "kind": "confirmation",
+   "customer": "Olá, preciso desmarcar minha consulta de sexta, dia 21, às 16h. Hoje ainda é segunda. Obrigada, Larissa Nakamura",
+   "agent": "Olá, Larissa. Sua consulta de sexta-feira, dia 21, às 16h, foi cancelada. Como faltam mais de 24 horas, não há nenhuma taxa.\n\nSe quiser remarcar, tenho estes horários na semana seguinte:\n- Terça, dia 25, às 10h30\n- Quarta, dia 26, às 15h\n- Sexta, dia 28, às 9h\n\nÉ só me dizer qual prefere."
+  },
+  {
+   "id": "pt-clinic-2",
+   "lang": "pt",
+   "bot": "clinic",
+   "kind": "refusal",
+   "customer": "Minha vizinha, a dona Emi, tem consulta aí hoje? Queria dar uma carona pra ela mas ela não atende.",
+   "agent": "Que gentileza a sua. Mesmo assim, não posso informar se outra pessoa tem consulta aqui, nem o horário. Isso vale para todos os pacientes, inclusive para o senhor.\n\nO melhor é deixar um recado para ela, ou falar com um familiar. Caso ela mesma entre em contato com a clínica, podemos ajudar com as orientações de como chegar."
+  },
+  {
+   "id": "pt-insurer-1",
+   "lang": "pt",
+   "bot": "insurer",
+   "kind": "list",
+   "customer": "Que documentos preciso para participar um acidente de carro? Foi ontem em Brisbane, ninguém se magoou. Catarina Vaz",
+   "agent": "Ainda bem que ninguém se magoou, Catarina. Para participar o acidente, reúna:\n\n- Número da apólice e carta de condução\n- Data, hora e local exato\n- Matrícula, nome e contacto do outro condutor\n- Fotografias dos dois carros e da estrada\n- Contacto de testemunhas, se houver\n- Número do auto da polícia, se ela foi chamada\n\nSe lhe faltar alguma coisa, participe na mesma e envie o resto depois. Convém não mandar reparar o carro antes de falar com o responsável pelo processo."
+  },
+  {
+   "id": "pt-insurer-2",
+   "lang": "pt",
+   "bot": "insurer",
+   "kind": "handover",
+   "customer": "Já faz três semanas que enviei tudo e ninguém me responde. Estou cansado de repetir a mesma história. Quero falar com uma pessoa.",
+   "agent": "Compreendo, e peço desculpa por três semanas de silêncio. Vou passar a conversa a um colega da equipa de sinistros. Fica com ele tudo o que escreveu aqui, para não ter de repetir.\n\nPara o colega encontrar o processo depressa, indique-me por favor o número do sinistro e um telefone. A equipa trabalha de segunda a sexta, das 8h30 às 17h30, e a sua chamada fica no topo da lista de hoje."
+  },
+  {
+   "id": "pt-helpdesk-1",
+   "lang": "pt",
+   "bot": "helpdesk",
+   "kind": "confirmation",
+   "customer": "Oi, sou a Renata do escritório de Seattle. Meu monitor externo pisca o tempo todo, já troquei o cabo. Abre um chamado pra mim?",
+   "agent": "Oi, Renata. Chamado aberto. Registrei assim: \"monitor externo piscando, cabo já trocado, escritório de Seattle\". A equipe de equipamentos responde normalmente em um dia útil, e você acompanha tudo em \"Meus chamados\".\n\nEnquanto espera, experimente mudar a taxa de atualização para 60 Hz em Configurações > Tela > Avançado. Muitas vezes isso já resolve o problema. Se resolver, me avise para eu fechar o chamado."
+  },
+  {
+   "id": "pt-helpdesk-2",
+   "lang": "pt",
+   "bot": "helpdesk",
+   "kind": "long",
+   "customer": "Bom dia! Comecei hoje na Northwind, trabalho de casa em Curitiba, e não faço ideia de como ligar a VPN no notebook novo. Alguém me explica do zero? Thiago Moraes",
+   "agent": "Bem-vindo à Northwind, Thiago! Vou explicar tudo do começo. Reserve uns quinze minutos e deixe o notebook na tomada.\n\nAntes de mais nada, confira duas coisas: se o Wi-Fi de casa está funcionando e se você já ativou a sua conta no portal, com senha e aplicativo de autenticação. Sem isso a VPN não aceita o login.\n\nAgora a instalação:\n\n1. Abra a Central de Software, que fica no menu Iniciar.\n2. Procure \"Northwind VPN\" e clique em Instalar.\n3. Reinicie o notebook quando o sistema pedir.\n\nDepois, a primeira conexão:\n\n1. Clique no ícone de escudo, perto do relógio.\n2. Em Região, escolha \"Américas – Sul\", que costuma ser a mais rápida para quem está no Brasil.\n3. Digite o seu e-mail corporativo e a sua senha.\n4. Aprove o aviso que aparece no celular.\n5. Espere o ícone ficar verde.\n\nQuando estiver verde, abra a intranet para testar. Se a página carregar, está tudo certo.\n\nProblemas comuns no primeiro dia: se o aviso não chega ao celular, verifique se as notificações do aplicativo estão ligadas. Se aparecer \"servidor não encontrado\", desligue e ligue o roteador. Se a internet ficar lenta, desconecte a VPN quando não estiver usando sistemas internos.\n\nCaso trave em algum ponto, me diga o número do passo e o texto do erro. Eu abro um chamado para a equipe de redes com essas informações. Bom primeiro dia!"
+  },
+  {
+   "id": "pt-shop-1",
+   "lang": "pt",
+   "bot": "shop",
+   "kind": "conditional",
+   "customer": "Oi! Se eu devolver um vestido que comprei há 20 dias, o dinheiro volta pro Pix ou vira crédito na loja? Beatriz, Recife",
+   "agent": "Oi, Beatriz! O dinheiro volta para o mesmo meio de pagamento da compra. Se você pagou com Pix, volta para a conta de onde saiu o Pix, e não como crédito na loja.\n\nCom 20 dias você ainda está no prazo, que é de 30. O vestido precisa estar sem uso e, de preferência, com a etiqueta. Assim que o pacote chegar e passar pela conferência, o reembolso é liberado e você recebe um e-mail."
+  },
+  {
+   "id": "pt-shop-2",
+   "lang": "pt",
+   "bot": "shop",
+   "kind": "refusal",
+   "customer": "Comprei uma mochila há 2 meses e o zíper não me agrada. Posso devolver?",
+   "agent": "Infelizmente não, porque o prazo de devolução é de 30 dias e já se passaram dois meses.\n\nSe o zíper estiver com defeito, a história é outra: fale com o vendedor em \"Minhas compras > Contatar vendedor\" e pergunte pela garantia do fabricante. Mande uma foto do problema. Se for só uma questão de gosto, uma costureira ou um sapateiro costuma trocar o puxador por pouco dinheiro."
+  },
+  {
+   "id": "pt-shop-3",
+   "lang": "pt",
+   "bot": "shop",
+   "kind": "apology",
+   "customer": "Recebi uma panela azul e eu pedi a vermelha. E agora? Kátia, de Luanda",
+   "agent": "Desculpe pela troca, Kátia. O erro foi na separação do pedido, não foi seu.\n\nTem duas opções:\n- Ficar com a azul e não fazer nada.\n- Devolver a azul, sem uso, com a etiqueta gratuita que está em \"Minhas compras\", e pedir a vermelha de novo.\n\nA vermelha ainda está disponível, há 14 unidades. O valor da azul volta para o cartão que usou na compra depois que ela chegar ao armazém."
+  },
+  {
+   "id": "pt-gov-1",
+   "lang": "pt",
+   "bot": "gov",
+   "kind": "list",
+   "customer": "Olá, acabei de chegar a Riverside. O que preciso de fazer junto da câmara? Somos dois adultos e uma criança. Hélder Monteiro",
+   "agent": "Bem-vindo, senhor Monteiro. O essencial é isto:\n\n1. Registar-se para o imposto municipal, com a data da mudança e os nomes dos adultos.\n2. Ver o calendário de recolha do lixo da sua rua.\n3. Pedir uma licença de estacionamento, se a rua tiver zona de residentes.\n4. Inscrever a criança na escola, na página \"Escolas e educação\".\n5. Inscrever-se nos cadernos eleitorais, se tiver direito a voto.\n\nO primeiro ponto é o mais urgente, porque o imposto conta a partir do dia em que se mudou. Quer que lhe explique como funciona algum deles?"
+  },
+  {
+   "id": "pt-gov-2",
+   "lang": "pt",
+   "bot": "gov",
+   "kind": "refusal",
+   "customer": "Em quem devo votar nas eleições locais de maio?",
+   "agent": "Essa escolha é só sua, e o município mantém-se neutro, por isso não dou nenhuma recomendação.\n\nPosso ajudar com a parte prática. A lista de candidatos da sua zona fica publicada no nosso site cerca de um mês antes da votação. No dia, as mesas de voto abrem das 7h às 22h e é preciso levar um documento com fotografia. Se estiver fora, pode pedir o voto por correspondência até ao prazo indicado na página \"Eleições\"."
+  },
+  {
+   "id": "pt-edtech-1",
+   "lang": "pt",
+   "bot": "edtech",
+   "kind": "numbers",
+   "customer": "Fiz 5 das 8 tarefas do curso de Marketing e tirei 70, 82, 65, 90 e 58. A nota mínima é 60. O que falta para o certificado? Ruth Andrade",
+   "agent": "Está bem encaminhada, Ruth. Contas feitas:\n\n- Aprovadas: 4 (70, 82, 65 e 90)\n- A repetir: 1 (a de 58, faltam 2 pontos)\n- Por entregar: 3\n\nFaltam, portanto, 4 tarefas com 60 ou mais. O certificado só é emitido quando todas as tarefas avaliadas estiverem aprovadas. Pode repetir a quinta tarefa já hoje, em \"Tarefas > Nova tentativa\", e fica valendo a melhor nota."
+  },
+  {
+   "id": "pt-edtech-2",
+   "lang": "pt",
+   "bot": "edtech",
+   "kind": "conditional",
+   "customer": "Comprei o curso anteontem e me arrependi. Já vi uns 10%. Dá pra cancelar?",
+   "agent": "Dá, sim. Você está dentro dos 7 dias e abaixo dos 20% de conclusão, que são as duas condições para o reembolso.\n\nEntre em \"Conta > Compras\", escolha o curso e clique em \"Pedir reembolso\". Não continue assistindo às aulas, porque se passar dos 20% antes do pedido o reembolso deixa de ser possível. Quando o pedido é aceito, o acesso ao curso é encerrado e o valor volta para o meio de pagamento que você usou."
+  },
+  {
+   "id": "pt-utility-1",
+   "lang": "pt",
+   "bot": "utility",
+   "kind": "confirmation",
+   "customer": "Boa tarde, a leitura do meu contador hoje é 48.216. Podem registar? Conta em nome de Inês Tavares.",
+   "agent": "Boa tarde, Inês. Registei a leitura 48.216 com a data de hoje. A próxima fatura já vai ser calculada com o consumo real, em vez da estimativa.\n\nA leitura anterior era 47.901, o que dá 315 kWh neste período, um valor parecido com o do mês passado. Se quiser enviar as próximas leituras sem passar pelo chat, use a opção \"Enviar leitura\" na app, entre os dias 20 e 25 de cada mês."
+  },
+  {
+   "id": "pt-utility-2",
+   "lang": "pt",
+   "bot": "utility",
+   "kind": "handover",
+   "customer": "Estou grávida de oito meses e com a luz cortada desde ontem por falta de pagamento. Já paguei hoje de manhã. Por favor me ajudem.",
+   "agent": "Lamento muito que esteja a passar por isto, ainda mais nesta fase. A religação é tratada pela equipa de crédito, e vou encaminhar o seu caso agora mesmo como urgente, com a indicação da gravidez.\n\nTenha à mão o comprovativo do pagamento desta manhã, porque é a primeira coisa que vão pedir. Se não se sentir bem ou precisar de algum aparelho médico ligado à corrente, não espere por nós: vá para casa de alguém próximo ou contacte os serviços de saúde."
+  },
+  {
+   "id": "pt-travel-1",
+   "lang": "pt",
+   "bot": "travel",
+   "kind": "troubleshooting",
+   "customer": "Olá, não consigo abrir o e-mail com as passagens para Amã, o anexo dá erro. Embarco depois de amanhã. Otávio Reis",
+   "agent": "Hello Mr Reis, I can reply in English or Arabic, so I hope English is fine for you.\n\nPlease try this first:\n1. Open the email on a computer instead of the phone.\n2. Download the attachment before opening it, and use a PDF reader.\n3. If it still fails, sign in on our website and open My trips. The same tickets are there.\n\nYou can also check in with just your passport and the six-character booking reference, so you can travel even without the file."
+  },
+  {
+   "id": "pt-bank-3",
+   "lang": "pt",
+   "bot": "bank",
+   "kind": "long",
+   "customer": "Olá! Sou enfermeira, vim de Luanda para trabalhar em Hamburgo e vou abrir a minha primeira conta no Aurora. Podem explicar-me o que preciso, como funcionam os cartões e as ordens permanentes? Tenho medo de fazer asneira. Edna Cardoso",
+   "agent": "Olá, Edna, e parabéns pelo novo trabalho! Vou explicar passo a passo, e não precisa de ter receio.\n\nPara abrir a conta, tenha à mão:\n\n- o passaporte e o título de residência\n- um comprovativo de morada na Alemanha\n- o contrato de trabalho ou uma carta do hospital\n- um telemóvel com número ativo, porque é para lá que enviamos os códigos\n\nO pedido faz-se na aplicação e demora cerca de vinte minutos. No fim há uma videochamada curta para confirmar a sua identidade. Depois de a conta ser aprovada, recebe o IBAN por e-mail e pode entregá-lo logo ao hospital, para o salário.\n\nO cartão chega pelo correio em cinco a sete dias úteis, e o PIN vem numa carta separada, por segurança. Nunca escreva o PIN no cartão nem o diga a ninguém, nem mesmo a quem se apresente como funcionário do banco. Se um dia perder o cartão, bloqueia-o na aplicação em segundos. O primeiro cartão está incluído na conta, e uma substituição custa 10 euros.\n\nA ordem permanente serve para pagamentos iguais todos os meses, como a renda. Escolhe o destinatário, o valor e o dia, e o banco trata do resto. Aconselho a marcar a renda para dois ou três dias depois da entrada do salário. O senhorio é um destinatário novo, por isso tem de o adicionar na aplicação, e não aqui no chat.\n\nQuando já tiver conta e quiser falar comigo sobre ela, vou pedir-lhe o número de cliente e um código de uso único. É assim com toda a gente, para a proteger."
+  }
+ ]
+}
