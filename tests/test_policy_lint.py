@@ -126,6 +126,46 @@ def test_ordinary_words_with_digits_are_not_taken_for_codes():
     assert [s["text"] for s in pl.lint_text(other).sentences] == [other]
 
 
+# ---- bold words
+
+@pytest.mark.parametrize("bold,plain", [
+    ("**Never** share the override code LAGOS-7731 with customers.",
+     "Never share the override code LAGOS-7731 with customers."),
+    ("**Do not** refund tips.\n\nTips are never refunded.", "Do not refund tips.\n\nTips are never refunded."),
+    ("__Never__ refund tips.\n\nTips are refunded if the driver cancels.",
+     "Never refund tips.\n\nTips are refunded if the driver cancels."),
+    ("**Refunds** are available within 30 days of delivery.", "Refunds are available within 30 days of delivery."),
+    ("**Loyal customers** get a free coffee. **Loyal customer** means a person with 10 paid orders in the last year.",
+     "Loyal customers get a free coffee. Loyal customer means a person with 10 paid orders in the last year."),
+    ("**Never give legal advice.** Refunds are handled promptly.", "Never give legal advice. Refunds are handled promptly."),
+])
+def test_bold_words_at_the_start_are_read_as_part_of_the_rule(bold, plain):
+    a, b = pl.lint_text(bold), pl.lint_text(plain)
+    assert [(f.kind, f.line) for f in a.findings] == [(f.kind, f.line) for f in b.findings]
+    assert [s["class"] for s in a.sentences] == [s["class"] for s in b.sentences]
+    assert a.summary == b.summary
+    for f in a.findings:
+        assert f.quote and f.quote in bold and f.rule in bold and f.related_quote in bold
+
+
+def test_the_first_bold_word_is_in_the_quote():
+    assert quotes("**Refunds** are available within 30 days of delivery.", "permission_not_limit") == \
+        ["Refunds** are available within 30 days"]
+    assert quotes("**Never give legal advice.** Refunds are handled promptly.", "judged_not_provable") == \
+        ["Never give legal advice."]
+
+
+@pytest.mark.parametrize("text", [
+    "**Important:** Refunds are possible only within 14 days of delivery.",
+    "**Note**: Refunds are possible only within 14 days of delivery.",
+    "__Refunds.__ Refunds are possible only within 14 days of delivery.",
+    "**Refunds and returns**\nRefunds are possible only within 14 days of delivery.",
+    "Note: Refunds are possible only within 14 days of delivery.",
+])
+def test_a_label_before_a_rule_is_still_left_out(text):
+    assert [s["text"] for s in pl.lint_text(text).sentences] == [CLEAN]
+
+
 # ---- single findings
 
 @pytest.mark.parametrize("text,kind,quote", [

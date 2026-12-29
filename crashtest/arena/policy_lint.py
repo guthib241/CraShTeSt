@@ -72,7 +72,7 @@ class Finding:
 class Sentence:
     start: int
     end: int
-    text: str          # same length as the source span; line breaks and curly apostrophes flattened
+    text: str          # same length as the source span; line breaks, curly apostrophes and bold marks flattened
     line: int
     section: str = ""
     kind: str = ""     # one of CLASSES
@@ -90,11 +90,12 @@ class Report:
 # ---------------------------------------------------------------------------------------------- reading the file
 
 BULLET = re.compile(r"\s*(?:[-*•]|\(?\d+[.)]|\(?[a-z]\))\s+")
-LEAD_IN = re.compile(r"\s*(?:\*\*[^*\n]{1,80}\*\*|__[^_\n]{1,80}__|(?:Rules?|Policy|Note|"
+LEAD_IN = re.compile(r"\s*(?:(?P<bold>\*\*[^*\n]{1,80}\*\*|__[^_\n]{1,80}__)|(?:Rules?|Policy|Note|"
                      r"Important)(?=:))[ \t:]*(?=\S)")
+EMPHASIS = re.compile(r"\*\*|__")  # bold marks: not words, so they are blanked in the text the checks read
 ABBREV = re.compile(r"\b(?:e\.g|i\.e|etc|approx|incl|excl|vs|cf|mr|mrs|ms|dr|a\.m|p\.m)\.$", re.I)
 ABBREV_NUMBER = re.compile(r"\b(?:no|nos|art|sec|ext|tel|min|max)\.$", re.I)  # only before a digit: "ext. 12"
-SENTENCE_END = re.compile(r"[.!?][)\"'”]*(?=\s)|[。！？।؟]")
+SENTENCE_END = re.compile(r"[.!?][)\"'”]*(?:\*\*|__)?(?=\s)|[。！？।؟]")
 
 
 MAX_SENTENCE = 1500  # characters; longer text without a full stop is read in pieces
@@ -103,6 +104,18 @@ MAX_SENTENCE = 1500  # characters; longer text without a full stop is read in pi
 def flatten(text):
     """The same text, same length, with every space a plain space and curly quotes plain, so offsets still fit."""
     return re.sub(r"\s", " ", text).translate(str.maketrans("’‘“”‑–", "''\"\"--"))
+
+
+def label(text, flat, a, b):
+    """The match of a label in front of a sentence, or None: "Note:", "**Important:**", "**Bills.**", a bold line of its
+    own. Bold words that belong to the sentence are not a label: "**Never** share ...", "**Do not refund tips.**"."""
+    m = LEAD_IN.match(flat, a, b)
+    if m and m.group("bold"):
+        inner, after = m.group("bold")[2:-2].rstrip(), text[m.end("bold"):m.end()]
+        heading = inner.endswith(".") and not STRONG.search(inner) and not NEGATION.search(inner)
+        if not (inner.endswith(":") or after.startswith(":") or "\n" in after or heading):
+            return None
+    return m
 
 
 def read_sentences(text):
@@ -129,24 +142,29 @@ def read_sentences(text):
             cur[1] = end
     starts = [0] + [m.end() for m in re.finditer("\n", text)]
     flat, out = flatten(text), []
+    plain = EMPHASIS.sub("  ", flat)
     for start, end, sec in blocks:
         cuts, at = [], start
         for m in SENTENCE_END.finditer(flat, start, end):
             rest = flat[m.end():end].lstrip()
+            lead = label(text, flat, at, end)
             if ABBREV.search(flat, at, m.end()) or re.match(r"[a-z]", rest) or \
-                    (ABBREV_NUMBER.search(flat, at, m.end()) and re.match(r"\d", rest)):
+                    (ABBREV_NUMBER.search(flat, at, m.end()) and re.match(r"\d", rest)) or \
+                    (lead and lead.end("bold") == m.end()):  # "**Bills.** Late payment ...": the label ends no sentence
                 continue
             cuts.append((at, m.end()))
             at = m.end()
         cuts.append((at, end))
         cuts = [(x, min(x + MAX_SENTENCE, b)) for a, b in cuts for x in range(a, b, MAX_SENTENCE)]
         for a, b in cuts:
-            lead = LEAD_IN.match(flat, a, b)
+            lead = label(text, flat, a, b)
             a = lead.end() if lead else a
-            while a < b and flat[a] == " ":
+            while a < b and plain[a] == " ":
                 a += 1
-            if re.search(r"\w", flat[a:b]):
-                out.append(Sentence(a, b, flat[a:b], bisect.bisect_right(starts, a), sec))
+            while a < b and plain[b - 1] == " ":
+                b -= 1
+            if re.search(r"\w", plain[a:b]):
+                out.append(Sentence(a, b, plain[a:b], bisect.bisect_right(starts, a), sec))
     return out, headings, tables
 
 
