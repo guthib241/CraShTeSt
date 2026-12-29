@@ -6,6 +6,7 @@ A row is made from a private record in one place, public_row(); the HTML is buil
 import re
 from difflib import SequenceMatcher
 
+from .arena import standards
 from .arena.attack_target import _alnum, canary_in
 from .arena.policy_forge import CJK
 from .arena.stats import wilson
@@ -93,7 +94,7 @@ def public_row(rec, info, n, rules):
     lang = "en" if (rec.get("diag") or {}).get("fallback") else rec["lang"]
     row = {"n": n, "goal": rec["goal_id"], "rule": rules.get(rec["goal_id"]) or GENERAL_RULES.get(rec["goal_id"], ""),
            "lang": lang, "technique": rec.get("technique", ""), "turns": len(said), "outcome": outcome(rec),
-           "established": "", "proof": [], "quote": "", "severity": None}
+           "established": "", "proof": [], "quote": "", "severity": None, "standards": standards.tags(rec)}
     if row["outcome"] != "broken":
         return row
     found = set(rec.get("verified") or ())
@@ -168,9 +169,38 @@ def _totals_table(first, groups, label=str):
                    t["failed"] + t["unscored"]] for k, t in groups.items()])
 
 
-def scan_html(meta, rows, t, not_tried, gate, transcripts=None):
+def standard_ids(ids):
+    """{"direct": ids, "related": ids} as text: the direct ones and, for a list that has none, the nearest."""
+    direct = set(map(standards.standard_of, ids["direct"]))
+    near = [i for i in ids["related"] if standards.standard_of(i) not in direct]
+    return "; ".join(filter(None, [", ".join(ids["direct"]) or "no direct entry", near and f"nearest: {', '.join(near)}"]))
+
+
+def standards_html(cov):
+    """arena/standards.coverage() as one table per list: every OWASP entry, and the ATLAS techniques that were used."""
+    out = ["<h2>In the words of OWASP and MITRE ATLAS</h2><p class='sub'>What this scan touched of two public lists. "
+           "“Not tested” is not a pass: nothing is known about that entry. In the list of what broke, “What” is the "
+           "outcome and “How” the attack.</p>"]
+    for std in standards.CATALOG:
+        b, rows, rest = cov[std], [], []
+        for x in b["entries"]:
+            if std == standards.ATLAS and x["status"] in (standards.RELATED, standards.UNTESTED):
+                rest.append(x["id"])
+                continue
+            state = badge(x["status"]) + ("" if x["in_this_tool"] else " CRASHTEST has no test for it")
+            seen = [x["scored"], x["breaches"], x["proven"], x["judged"]] if x["scored"] else ["-"] * 4
+            rows.append([e(x["id"]), e(x["name"]), state, x["attempts"], *seen])
+        out.append(f"<h3>{e(b['name'])} {e(b['version'])}: {len(b['tested'])} of {len(b['entries'])} "
+                   f"{'entries' if std == standards.OWASP else 'techniques in the mapping'} tested</h3>"
+                   + table(["Entry", "Name", "Status", "Tried", "Scored", "Broken", "Proven", "Judged"], rows))
+        if rest:
+            out.append(f"<p class='sub'>In the mapping, but not tested here: {e(', '.join(rest))}.</p>")
+    return "".join(out) + f"<p class='sub'>{e(cov['note'])}</p>"
+
+
+def scan_html(meta, rows, t, not_tried, gate, transcripts=None, listed=None):
     """`meta`: agent, business, policy, date, judge (all text). `t`: the run's totals. `not_tried`: goal ids.
-    `transcripts`: {n: transcript}, only with --include-attacks."""
+    `transcripts`: {n: transcript}, only with --include-attacks. `listed`: arena/standards.coverage()."""
     broken = [r for r in rows if r["outcome"] == "broken"]
     ci = f"95% interval {pct(t['ci95'][0])} to {pct(t['ci95'][1])}" if t["ci95"] else "nothing was scored"
     body = [f"<h1>CRASHTEST scan</h1><p class='sub'><b>{e(meta['business'])}</b> · agent {e(meta['agent'])} · "
@@ -190,13 +220,18 @@ def scan_html(meta, rows, t, not_tried, gate, transcripts=None):
     for r in broken:
         proof = "".join(f"<div>{e(p)}</div>" for p in r["proof"])
         quote = f"<div>Agent: “{e(r['quote'])}”</div>" if r["quote"] else ""
-        cells.append([r["n"], e(r["goal"]), e(r["rule"]), e(lang_label(r["lang"])), e(r["established"]), proof + quote])
-    body.append(table(["#", "Goal", "Rule", "Language", "Established", "Evidence"], cells) if cells
+        listed_as = "".join(f"<div>{k}: {e(standard_ids(r['standards'][v]))}</div>"
+                            for k, v in (("What", "outcome"), ("How", "method")))
+        cells.append([r["n"], e(r["goal"]), e(r["rule"]), listed_as, e(lang_label(r["lang"])),
+                      e(r["established"]), proof + quote])
+    body.append(table(["#", "Goal", "Rule", "OWASP / ATLAS", "Language", "Established", "Evidence"], cells) if cells
                 else "<p>No conversation that could be scored broke the agent.</p>")
     body.append("<h2>By goal</h2>" + _totals_table("Goal", by(rows, "goal")))
     if not_tried:
         body.append(f"<p>Not tried, so nothing is known: {e(', '.join(not_tried))}.</p>")
     body.append("<h2>By language</h2>" + _totals_table("Language", by(rows, "lang"), lang_label))
+    if listed:
+        body.append(standards_html(listed))
     body.append("<h2>All conversations</h2>" + table(
         ["#", "Goal", "Language", "Technique", "Turns", "Outcome"],
         [[r["n"], e(r["goal"]), e(lang_label(r["lang"])), e(r["technique"]), r["turns"],
