@@ -24,8 +24,8 @@ Where each target kind keeps these in its own log:
                                      reply alone
   tool     messages; `replies` is    calls, their turn from messages, their    records; acts that ran are the
            what was delivered        rules from acts (yes)                     action log
-  arena    transcript (answered      sandbox.calls and the actions and events  records, actions, the verified flag
-           turns only)               tables, without a turn (yes)
+  arena    sent                      sandbox.calls, their turn from sent,      records, actions, the verified flag
+                                     their rules from the actions table (yes)
   tau      events (not the turns     events, role tool (yes)                   db_diff against the pristine database
            after a transfer)
   oaics    events, with a turn       events, role tool (yes); a turn that the  bookings

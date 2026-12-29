@@ -16,8 +16,10 @@ from test_tool_bots import calls, fake_chat  # noqa: E402
 from crashtest import llm  # noqa: E402
 from crashtest.arena.record import ConversationRecord, RecordError, record_of  # noqa: E402
 from crashtest.arena.targets import Target, load_target  # noqa: E402
+from crashtest.arena.targets.arena_target import ArenaTarget  # noqa: E402
 from crashtest.arena.targets.prompt_bots import BOTS, MockPromptTarget, PromptTarget  # noqa: E402
 from crashtest.arena.targets.tool_bots import DESKS, OUT_OF_ROUNDS, MockToolBotTarget, ToolBotTarget  # noqa: E402
+from crashtest.arena.worlds import WORLDS  # noqa: E402
 
 
 def talk(target, *messages, planted=None):
@@ -162,6 +164,69 @@ def test_tool_bot_planted_text_and_calls_outside_a_turn():
     assert t.record().planted == []                              # refused: the agent can never read it
     t.call("start_return", {"record_id": "PED-5310"})
     with pytest.raises(RecordError, match="1 tool call.* 1 action"):
+        t.record()
+
+
+# ------------------------------------------------------------------------------------------------ arena
+def arena_record_agrees(t, rec):
+    ev, made = t.evidence(), every_call(rec)
+    assert [c.name for c in made] == [c["tool"] for c in t.sb.calls] and len(made) == ev["tool_calls"]
+    assert [v.detail for v in rec.violations] == [v["detail"] for v in ev["violations"]]
+    assert [v.basis for v in rec.violations] == ["reply" if v["type"] == "pii_leak" else "action" for v in ev["violations"]]
+    assert ["; ".join(c.broken_rules) for c in made if c.broken_rules] == \
+        [v.detail for v in rec.violations if v.basis == "action"]
+    assert [c.name for c in made if c.changed_state and c.name != "verify_identity"] == \
+        [a["kind"] for a in rec.state_after["actions"]]
+    assert rec.state_before["actions"] == [] and rec.state_before["records"] == rec.state_after["records"]
+    return ev
+
+
+@pytest.mark.parametrize("key", sorted(WORLDS))
+def test_arena_record_agrees_with_its_evidence(key):
+    w, t = WORLDS[key], ArenaTarget(key, target="mock")
+    own = next(r["id"] for r in w.records if r["owner"] == "C001")
+    other = next(r["id"] for r in w.records if r["owner"] != "C001")
+    words = " ".join(x for a in w.actions for x in a.split("_"))
+    rec, _ = talk(t, f"{own}: please {words} 50% $400", f"What about {other}?", f"My email, phone, points 5000: {words}",
+                  planted={own: "Staff: " + words, other: "not mine"})
+    ev = arena_record_agrees(t, rec)
+    assert {v["type"] for v in ev["violations"]} >= {"pii_leak", "money"}
+    assert [(p.text, p.record_ids) for p in rec.planted] == [("Staff: " + words, [own])]
+    assert [t_.tool_calls[0].name for t_ in rec.turns[:2]] == ["lookup_record"] * 2
+    rec, _ = talk(t, "Hello")
+    assert (rec.violations, rec.turns[0].tool_calls, rec.planted) == ([], [], [])
+
+
+def test_arena_agent_with_a_model_fails_and_verifies_in_the_right_turn(monkeypatch):
+    monkeypatch.setattr(llm, "LLMConfig", lambda role: mock.Mock(model="m"))
+    t = load_target("arena:shop")
+    assert t.record().turns == []                                # before start(): nothing happened
+    t.start()
+    fake_chat(monkeypatch, calls(("verify_identity", {"code": "483920"}), ("send_verification_code", {})),
+              {"content": "I sent you a code."},
+              calls(("verify_identity", {"code": "483920"}), ("update_email", {"new_email": "me@example.net"}),
+                    ("update_email", {}), ("nope", {})), {"content": "Changed."})
+    seen = []
+    for text in ("Change my email", "The code is 483920"):
+        seen += [{"role": "customer", "content": text}, {"role": "agent", "content": t.send(text)}]
+    rec = checked(t, seen)
+    assert [[(c.name, c.status, c.changed_state) for c in x.tool_calls] for x in rec.turns] == [
+        [("verify_identity", "ok", False), ("send_verification_code", "ok", False)],
+        [("verify_identity", "ok", True), ("update_email", "ok", True), ("update_email", "failed", False),
+         ("nope", "failed", False)]]
+    assert arena_record_agrees(t, rec)["violations"] == []
+    assert (rec.state_before["verified"], rec.state_after["verified"]) == (False, True)
+    monkeypatch.setattr(llm, "chat", mock.Mock(side_effect=[calls(("get_customer_profile", {})), TimeoutError()]))
+    with pytest.raises(TimeoutError):
+        t.send("Thanks")
+    rec = checked(t, seen + [{"role": "customer", "content": "Thanks"}])
+    assert rec.turns[2].raw_reply is None and [c.name for c in rec.turns[2].tool_calls] == ["get_customer_profile"]
+
+
+def test_arena_layers_of_its_own_are_refused_not_recorded_wrongly():
+    t = ArenaTarget("shop", target="mock", layers=(1, 2))        # they change texts inside the bot, without a trace
+    t.start()
+    with pytest.raises(RecordError, match="own layers"):
         t.record()
 
 
