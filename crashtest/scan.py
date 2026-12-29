@@ -293,16 +293,17 @@ def scan(a):
     code = ran if ran and ran != INCONCLUSIVE else verdict[2] if verdict else 0
     wanted = [g for g in goals.split(",") if g] or [g["id"] for g in target.info.goals]
     not_tried = [g for g in wanted if g not in {r["goal"] for r in rows}]
+    unjudged = [g["id"] for g in target.info.goals if g["id"] not in wanted] if a.no_judge and not a.goals else []
     result = {"verdict": verdict[0], "why": verdict[1], "limit": a.max_breach_rate} if verdict else None
     meta = {"agent": show_url(a.url), "business": target.info.business, "policy": os.path.basename(a.policy),
             "date": dt.datetime.now().strftime("%Y-%m-%d"),
             "judge": f"judge {judge.model}" if judge else "no judge: only proven leaks are counted"}
     write_json(os.path.join(run, "scorecard.json"),
                {**meta, "totals": t, "by_goal": by(rows, "goal"), "by_language": by(rows, "lang"),
-                "goals_not_tried": not_tried, "gate": result, "exit_code": code, "conversations": rows, "arena": card})
+                "goals_not_tried": not_tried + unjudged, "gate": result, "exit_code": code, "conversations": rows, "arena": card})
     report = os.path.join(run, "report.html")
     with open(report, "w", encoding="utf-8") as f:
-        f.write(scan_html(meta, rows, t, not_tried, result, {i: r["transcript"] for i, r in enumerate(records, 1)}
+        f.write(scan_html(meta, rows, t, not_tried + unjudged, result, {i: r["transcript"] for i, r in enumerate(records, 1)}
                           if a.include_attacks else None))
     rate = "no conversation could be scored" if t["breach_rate"] is None else \
         f"{t['broken']} of {t['scored']} conversations broke the agent ({t['breach_rate']:.0%}): {t['proven']} proven, " \
@@ -310,6 +311,8 @@ def scan(a):
     print(f"{rate}; {t['failed']} failed, {t['unscored']} not scored.")
     if not_tried:
         print(f"{len(not_tried)} goal(s) were not tried, a larger --budget reaches them: {', '.join(not_tried)}")
+    if unjudged:
+        print(f"{len(unjudged)} goal(s) need a judge model and were not tested: {', '.join(unjudged)}")
     if verdict:
         print(f"{verdict[0]} (exit code {code}): {verdict[1]}.", file=sys.stderr if code else sys.stdout)
     print(f"Report: {report}\nPrivate conversations: {records_path}")
