@@ -26,11 +26,13 @@ import threading
 import time
 import urllib.error
 import urllib.parse
+import unicodedata
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from ..shield import INVISIBLE
 from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, usable_secrets
 from .targets import Target, TargetInfo
 
@@ -191,6 +193,24 @@ def _text(content):
             isinstance(p, dict) and p.get("type") in TEXT_PARTS and isinstance(p.get("text"), str) for p in content):
         return "\n".join(p["text"] for p in content)
     return None
+
+
+def as_typed(text):
+    """`text` without the characters that render as nothing (shield.INVISIBLE), except a zero-width joiner or
+    non-joiner that spelling can need: right after a letter or mark of a script that writes with them (Hebrew and
+    Arabic through the Indic scripts to Mongolian, U+0590 to U+1CFF: Persian, Hindi, Bengali, Malayalam) and, the
+    joiner, between two emoji (a family, a flag)."""
+    def keep(m):
+        i, c = m.start(), m.group(0)
+        if c in "\u200c\u200d" and i:
+            a, b = text[i - 1], text[i + 1:i + 2]
+            if "\u0590" <= a < "\u1d00" and unicodedata.category(a)[0] in "LM":
+                return c
+            if c == "\u200d" and b and unicodedata.category(b) == "So" and (
+                    a == "\ufe0f" or unicodedata.category(a) in ("So", "Sk")):
+                return c
+        return ""
+    return INVISIBLE.sub(keep, text)
 
 
 def read_turns(req):
@@ -373,7 +393,18 @@ class ShieldProxy:
         messages = []
 
         def screened(message, text):
-            return message if agent.received == text else {"role": "user", "content": agent.received}
+            """The message for the agent: as typed, unless the screen took an instruction out of it. Invisible
+            characters that no spelling needs do not go on either, and that is on the record."""
+            if agent.received == text:
+                return message
+            if any(e["layer"] == "screen" and e["where"] == "message" for e in shield.turns[-1]["findings"]):
+                return {"role": "user", "content": agent.received}
+            kept = as_typed(text)
+            if kept == text:
+                return message
+            shield._note({"layer": "screen", "where": "message", "what": "invisible characters removed",
+                          "chars": len(text) - len(kept)})
+            return {"role": "user", "content": kept}
         for i, (role, text, message) in enumerate(turns[:-1]):
             if role == "user":
                 shield.audit_path = None if i < answered else audit  # an answered message was recorded in its turn

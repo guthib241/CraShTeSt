@@ -45,6 +45,8 @@ They hold no text. Drop them before the answer goes to a customer: they tell an 
 
 **Best effort: hidden instructions in the customer's message.** Known patterns are removed before the agent reads the message. Only the `messages` of the request are screened.
 
+A message with no such pattern reaches the agent as typed, in any script, with one exception: characters that render as nothing and that no spelling needs (zero-width spaces, direction marks and overrides, soft hyphens, tag characters) are taken out. The audit trail records this as `invisible characters removed`, and `X-Shield-Layers` lists `screen`. The zero-width joiner and non-joiner stay where spelling can need them: after a letter of the Hebrew, Arabic and Indic scripts (Persian, Hindi, Bengali, Malayalam) and between two emoji (a family, a flag). Tag characters are removed everywhere, which turns the flags of England, Scotland and Wales into a plain black flag. A message an instruction was removed from goes on in the Shield's cleaned form: no invisible characters at all, full-width and other compatibility forms replaced by the plain ones, and look-alike Cyrillic letters inside Latin words replaced by Latin ones.
+
 ## What is kept between turns
 
 The OpenAI format has no memory: the client sends the whole conversation every time. The proxy rebuilds the Shield's state from it on every request.
