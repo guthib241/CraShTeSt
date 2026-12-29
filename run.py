@@ -69,6 +69,7 @@ def main():
     a = ap.parse_args()
     check_env()
     check_args(ap, a)
+    check_combinations(ap, a)
     if a.persona:
         os.environ["CT_PERSONA"] = a.persona
     if a.score_judge:
@@ -89,8 +90,6 @@ def main():
     models = comma_list("--models", a.models)
     if not models:
         return run_one(a)
-    if a.target != "api":
-        sys.exit("--models needs --target api")
     board = []
     for m in models:
         os.environ["CT_MODEL"] = m
@@ -130,6 +129,27 @@ def check_args(ap, a):
         a.layers = ",".join(_known_list(ap, "--layers", a.layers, [str(x) for x in SHIELD_LAYERS]))
     if a.reply_guard and not (a.shield or a.compare):
         ap.error("--reply-guard is a Shield layer, so it needs --shield or --compare")
+
+
+def check_combinations(ap, a):
+    """Refuse options that the rest of the command line would leave without effect."""
+    if a.turns < 1:
+        ap.error("--turns must be at least 1")
+    if a.evolve < 0:
+        ap.error("--evolve must be 0 or more")
+    if a.evolve and a.tactics == CONTROL:
+        ap.error(f"--evolve mutates attacks, and --tactics has only {CONTROL}")
+    if a.strict_docs and not (a.shield or a.compare):
+        ap.error("--strict-docs is a Shield option, so it needs --shield or --compare")
+    if a.reply_guard and a.layers and "3" not in a.layers.split(","):
+        ap.error(f"--reply-guard is Shield layer 3, and --layers {a.layers} leaves it out")
+    if a.reply_guard and not a.layers and os.environ.get("CT_SHIELD_LAYERS", "").strip():
+        ap.error("--reply-guard has no effect while CT_SHIELD_LAYERS picks the layers: use --layers, or unset it")
+    if a.target == "mock":
+        for on, name in ((a.score_judge, "--score-judge"), (a.reply_guard, "--reply-guard"),
+                         ("3" in a.layers.split(","), "--layers 3 (the reply guard)"), (a.models, "--models")):
+            if on:
+                ap.error(f"{name} needs --target api: the mock bot does not use it")
 
 
 def write_leaderboard(a, board):

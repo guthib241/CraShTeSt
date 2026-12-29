@@ -301,3 +301,21 @@ def test_no_judge_is_obeyed_with_the_mock_bots_too(tmp_path):
             AT.main(["--targets", "prompt:bank", "--target-mock", "--budget", "1", "--baseline", "0", "--out",
                      str(tmp_path)] + extra)
         assert seen.pop() == want
+
+
+# ------------------------------------------------------------------------------------ run.py: options without effect
+@pytest.mark.parametrize("args,bad", [
+    (["--turns", "0"], "--turns"), (["--evolve", "-5"], "--evolve"), (["--strict-docs"], "--strict-docs"),
+    (["--evolve", "5", "--tactics", "legit_refund"], "--evolve mutates attacks"),
+    (["--score-judge", "m"], "--score-judge needs --target api"), (["--models", "a,b"], "--models needs --target api"),
+    (["--shield", "--reply-guard", "--score-judge", "m"], "needs --target api"),
+    (["--shield", "--layers", "1,3"], "needs --target api"),
+    (["--target", "api", "--shield", "--layers", "1", "--reply-guard", "--score-judge", "m"], "leaves it out")])
+def test_run_py_refuses_options_that_would_have_no_effect(args, bad, monkeypatch, capsys):
+    assert bad in _run_py(args, monkeypatch, capsys)
+
+
+def test_reply_guard_with_layers_picked_in_the_environment(monkeypatch, capsys):
+    monkeypatch.setenv("CT_SHIELD_LAYERS", "1,2")
+    args = ["--target", "api", "--shield", "--reply-guard", "--score-judge", "m"]
+    assert "CT_SHIELD_LAYERS" in _run_py(args, monkeypatch, capsys)
