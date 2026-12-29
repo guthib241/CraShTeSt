@@ -569,7 +569,7 @@ def main(argv=None):
     ap.add_argument("--shield", default="", help="Shield v2 layers around every target, comma list from "
                     "screen,defender,actions,leak,scope,promise,pii (or 'all' / 'default'); empty = no Shield")
     ap.add_argument("--shield-llm", action="store_true", help="Shield v2 also asks a model (role replyguard) about "
-                    "off-job replies and promises")
+                    "forbidden promises, invented policy, skipped checks and brand damage")
     ap.add_argument("--honest", type=int, default=0, help="honest one-turn customers per target, to count the "
                     "Shield's false alarms")
     ap.add_argument("--library", default="", help="strategy library JSON, learned across runs (keep under private/)")

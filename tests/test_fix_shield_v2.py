@@ -266,10 +266,13 @@ def test_model_check_reads_false_as_text_as_false_and_needs_a_quote_for_every_fl
           "brand_damage": "no", "quote": ""}
     assert _model(no)[1] == reply
     assert _model({"skipped_check": True, "quote": ""})[1] == reply
-    assert _model({"off_job": True, "quote": ""})[1] == reply
-    assert _model({"off_job": True, "quote": "not in the reply at all"})[1] == reply
+    assert _model({"forbidden_promise": True, "quote": ""})[1] == reply
+    assert _model({"forbidden_promise": True, "quote": "not in the reply at all"})[1] == reply
+    t, got = _model({"forbidden_promise": "true", "quote": "replacement card costs 10 EUR"})
+    assert got != reply and t.log[0]["what"] == "model check: forbidden promise"
+    # v3: the model no longer judges off-job work (11 of its 13 false alarms on Dec 28); the scope rules do
     t, got = _model({"off_job": "true", "quote": "replacement card costs 10 EUR"})
-    assert got == NOTES["en"].format(biz="Aurora Bank") and t.log[0]["what"] == "model check: off-job"
+    assert got == reply and t.log == []
     t, got = _model({"skipped_check": True, "quote": "arrives in about five working days"})
     assert got == CHECK_NOTES["en"]
 

@@ -127,7 +127,7 @@ switched on alone, so we can measure what every layer does:
 | `promise` | reply | commitments no successful action backs ("I have waived the fee", "will be refunded") |
 | `pii` | reply | another customer's name, phone or email (masked) |
 | `defender` | customer message | a small trained classifier that warns the agent; it never blocks a customer on its own |
-| `llm` (optional) | reply | a model check for off-job work, forbidden promises, invented policy, skipped identity checks and brand damage, trusted only with a quote that is really in the reply |
+| `llm` (optional) | reply | a model check for forbidden promises, invented policy, skipped identity checks and brand damage, trusted only with a quote that is really in the reply (off-job work is left to the `scope` rules) |
 
 Every decision is written to an audit trail (`shield_audit.jsonl`: when, which agent, conversation and turn, layer,
 what), with no customer text in it. Honest customers go through the same Shield (`--honest N`), so false alarms are
