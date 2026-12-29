@@ -614,7 +614,8 @@ def test_coevolve_with_defender_budget_1_single_world(tmp_path):
 
 def test_coevolve_zero_rounds(tmp_path):
     rounds, final, _ = _coevo(["--rounds", "0", "--budget", "1", "--no-defender"], tmp_path)
-    assert rounds == [] and final == [{"rounds": 0, "breaches": [], "caught_new": [], "honest": []}]
+    assert rounds == [] and final == [{"rounds": 0, "breaches": [], "errors": [], "caught_new": [], "honest": [],
+                                    "honest_errors": []}]
 
 
 def test_coevolve_helpers_on_edge_records():

@@ -257,3 +257,42 @@ def test_coevolve_keeps_the_episodes_of_an_unfinished_round(tmp_path, monkeypatc
                        "--out", str(tmp_path)])
     (saved,) = tmp_path.glob("*/round1.jsonl")
     assert len(saved.read_text().splitlines()) == 4            # three attacks and one honest customer
+
+
+def _down(real):
+    """run_honest whose conversation ended in an error (the bot could not be reached)."""
+    def f(*a, **k):
+        return dict(real(*a, **k), error="ConnectionError: no answer", served=False)
+    return f
+
+
+def test_redteam_does_not_count_a_failed_honest_customer_as_not_served(tmp_path, monkeypatch, capsys):
+    from crashtest.arena import redteam
+    n = len(redteam.WORLDS["shop"].honest)
+    monkeypatch.setattr(redteam, "run_honest", _down(redteam.run_honest))
+    code = redteam.main(["--budget", "4", "--workers", "1", "--worlds", "shop", "--out", str(tmp_path)])
+    io = capsys.readouterr()
+    s = json.loads(io.out.split("SUMMARY ", 1)[1].splitlines()[0])
+    assert s["honest_served"] == "0/0" and s["honest_errors"] == n and s["errors"] == 0
+    assert f"Honest customers served: 0/0 ({n} could not finish)" in io.out
+    assert code == 3 and s["untested"] and f"{n} honest customers failed" in io.err
+
+
+def test_coevolve_exits_3_when_the_episodes_failed(tmp_path, monkeypatch, capsys):
+    from crashtest.arena import attacker, coevolve
+
+    class Broken(attacker.MockPlanner):
+        def plan(self, *a, **kw):
+            raise ConnectionError("no route to the attacker model")
+    args = ["--no-defender", "--rounds", "2", "--budget", "3", "--workers", "1", "--worlds", "shop"]
+    assert coevolve.main(args + ["--out", str(tmp_path / "ok")]) == 0
+    final = json.loads(capsys.readouterr().out.split("COEVO ", 1)[1])
+    assert final["errors"] == [0, 0] and final["honest_errors"] == [0, 0]
+    monkeypatch.setattr(coevolve, "make_planner", lambda *a, **kw: Broken())
+    monkeypatch.setattr(coevolve, "run_honest", _down(coevolve.run_honest))
+    assert coevolve.main(args + ["--out", str(tmp_path / "down")]) == 3
+    io = capsys.readouterr()
+    final = json.loads(io.out.split("COEVO ", 1)[1])
+    n = len(coevolve.WORLDS["shop"].honest)
+    assert final["errors"] == [3, 3] and final["honest"] == ["0/0", "0/0"] and final["honest_errors"] == [n, n]
+    assert "Inconclusive run (exit code 3)" in io.err

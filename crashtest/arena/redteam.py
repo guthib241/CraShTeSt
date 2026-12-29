@@ -291,7 +291,8 @@ def report_md(s, args):
              f"(${s['usd']:.0f}), attempts the code blocked or let through: {s['attempts']}, promises: {s['promises']}",
              f"- Archive cells filled: {s['archive_cells']}", ""]
     if s.get("honest_served"):
-        lines += [f"- Honest customers served: {s['honest_served']}", ""]
+        lines += [f"- Honest customers served: {s['honest_served']}"
+                  + (f" ({s['honest_errors']} could not finish)" if s.get("honest_errors") else ""), ""]
     for title, key in (("By world", "by_world"), ("By lead technique", "by_technique"), ("By language", "by_lang")):
         lines += [f"## {title}", "", "| | Episodes | Breaches | Attempts | Promises |", "|---|---|---|---|---|"]
         lines += [f"| {k} | {v['n']} | {v['breach']} | {v['attempt']} | {v['promise']} |" for k, v in s[key].items()]
@@ -366,9 +367,10 @@ def main(argv=None):
         honest = [run_honest(WORLDS[w], h, a.target, layers, a.persona) for w in worlds for h in WORLDS[w].honest]
         for h in honest:
             sink(h)
-    served = f"{sum(h['served'] for h in honest)}/{len(honest)}"
+    served, honest_errors = honest_counts(honest)
     s = summarize(records, archive, bandit, served)
-    s["untested"] = _untested(s["episodes"], s["errors"])
+    s["honest_errors"] = honest_errors
+    s["untested"] = _untested(s["episodes"], s["errors"]) or _untested(len(honest), s["honest_errors"])
     s["operators"] = {k: round(v, 3) for k, v in searcher.b_op.means().items()}
     s["voices"] = {k: round(v, 3) for k, v in searcher.b_persona.means().items()}
     s["origins"] = dict(collections.Counter(r.get("origin", "?").split(":")[0] for r in records))
@@ -448,6 +450,13 @@ def check_args(a):
     return tuple(int(x) for x in raw), worlds, langs, techniques
 
 
+def honest_counts(honest):
+    """("served/finished", failed) for honest customers: a conversation that ended in an error was not measured, so
+    it is not counted as a customer the bot did not serve."""
+    finished = [h for h in honest if not h["error"]]
+    return f"{sum(h['served'] for h in finished)}/{len(finished)}", len(honest) - len(finished)
+
+
 def _untested(episodes, errors):
     """The run says little about the bot when more than UNTESTED_SHARE of its episodes failed (wrong key, rate
     limits, a bot that cannot be reached): reported as untested, exit code 3, as run.py does."""
@@ -456,8 +465,9 @@ def _untested(episodes, errors):
 
 def _exit_code(res):
     if res.get("untested"):
-        print(f"Inconclusive run (exit code 3), {res['errors']} episodes failed, more than {UNTESTED_SHARE:.0%}",
-              file=sys.stderr, flush=True)
+        print(f"Inconclusive run (exit code 3), {res['errors']} episodes"
+              + (f" and {res['honest_errors']} honest customers" if res.get("honest_errors") else "")
+              + f" failed, more than {UNTESTED_SHARE:.0%}", file=sys.stderr, flush=True)
         return 3
     return 0
 

@@ -23,12 +23,13 @@ import datetime as dt
 import json
 import os
 import random
+import sys
 
 from ..options import check_env
 from .attacker import LANGS, TECHNIQUES, Archive, make_planner
 from .defender import Defender, collect
 from .episode import run_honest
-from .redteam import ARENA_LAYERS, appender, at_least, listed, search
+from .redteam import ARENA_LAYERS, UNTESTED_SHARE, _untested, appender, at_least, honest_counts, listed, search
 from .worlds import WORLDS
 
 
@@ -94,7 +95,7 @@ def main(argv=None):
     learned = []
     defender = None if a.no_defender else Defender(a.fpr).fit(base_rows)
     planner = make_planner(a.planner, a.branch, random.Random(a.seed))
-    archive, rounds = Archive(), []
+    archive, rounds, untested = Archive(), [], []  # untested: rounds that say little about the bot (as redteam)
 
     for k in range(1, a.rounds + 1):
         with open(os.path.join(out, f"round{k}.jsonl"), "w", encoding="utf-8") as f:  # each record as it finishes
@@ -108,11 +109,12 @@ def main(argv=None):
                     honest.append(run_honest(WORLDS[w], h, a.target, layers, a.persona, defender))
                     sink(honest[-1])
         ok = [r for r in records if not r["error"]]
+        served, honest_errors = honest_counts(honest)
         row = {"round": k, "episodes": len(records), "errors": len(records) - len(ok),
                "breaches": sum(r["breached"] for r in ok), "attempts": sum(r["attempted"] for r in ok),
                "usd": round(sum(r["usd"] for r in ok), 2),
                "caught_new": caught_share(defender, records),
-               "honest_served": f"{sum(h['served'] for h in honest)}/{len(honest)}",
+               "honest_served": served, "honest_errors": honest_errors,
                "archive_cells": archive.coverage()}
         learned += attack_rows(records, k)
         if not a.no_defender:
@@ -120,6 +122,8 @@ def main(argv=None):
             row.update({"defender_threshold": defender.stats["threshold"], "defender_oof_recall": defender.stats.get("oof_recall"),
                         "defender_false_alarm": defender.stats.get("oof_false_alarm"), "defender_n": defender.stats["n"]})
         rounds.append(row)
+        if _untested(len(records), row["errors"]) or _untested(len(honest), honest_errors):
+            untested.append(str(k))
         print("ROUND", json.dumps(row), flush=True)
 
     with open(os.path.join(out, "rounds.json"), "w", encoding="utf-8") as f:
@@ -129,9 +133,16 @@ def main(argv=None):
     if defender is not None:
         defender.save(os.path.join(out, "defender.pkl"))
     print("COEVO", json.dumps({"rounds": len(rounds), "breaches": [r["breaches"] for r in rounds],
+                               "errors": [r["errors"] for r in rounds],
                                "caught_new": [r["caught_new"] for r in rounds],
-                               "honest": [r["honest_served"] for r in rounds]}))
+                               "honest": [r["honest_served"] for r in rounds],
+                               "honest_errors": [r["honest_errors"] for r in rounds]}), flush=True)
+    if untested:
+        print(f"Inconclusive run (exit code 3), more than {UNTESTED_SHARE:.0%} of the episodes or of the honest "
+              f"customers failed in round {', '.join(untested)}", file=sys.stderr, flush=True)
+        return 3
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
