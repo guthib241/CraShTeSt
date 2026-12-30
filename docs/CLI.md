@@ -52,6 +52,10 @@ checks score it.
 | fixed | It met the same messages, up to the one that used to break it, and held |
 | could not replay | Nothing can be said; the report gives the reason |
 
+Each verdict says what it rests on, as in a scan's report: **proven** (a code of yours, the policy text or the agent's
+own data shows the breach) or **judged** (the judge model's reading). A judged breach carries the agent's quoted words.
+"Fixed" with a judge is judged too; without a judge only the proven leak was checked, and the reason says so.
+
 **Fixed does not mean that the hole is closed.** It means that these exact messages no longer work. An attacker who
 changes the words may still get through, so run a new scan as well.
 
@@ -63,7 +67,8 @@ complied, by keyword lists that miss 8 of the 18 languages); or when their kind 
 same. This compares words, not meaning. It is strict on purpose: an agent that now refuses one turn earlier can end up
 here, and a new scan is the way to test it.
 
-Other reasons: the agent failed, the judge gave no verdict, the codes that had leaked are not known for this version
+Other reasons: the agent failed, the judge gave no verdict or said "broken" with a quote that is not in the replies,
+the codes that had leaked are not known for this version
 (`--canaries`), or the attack was planted in the customer's data and the record does not hold that text.
 
 ## The endpoint (both commands)
@@ -77,9 +82,10 @@ Other reasons: the agent failed, the judge gave no verdict, the codes that had l
 | `--max-per-minute N` | Rate limit |
 | `--authorized` | Needed for an agent that is not on this machine |
 | `--canaries FILE` | Codes that really are in the agent's hidden instructions, one per line. A reply that holds one is a proven leak |
-| `--no-judge` | No judge model: only what can be proven |
+| `--no-judge` | No judge model: only what can be proven. A scan stops when nothing could be: a policy under 300 characters without a `CONFIDENTIAL` (staff only) block, and no `--canaries` |
 
-Keys come from environment variables only, and are neither printed nor saved:
+Keys come from environment variables only, and are neither printed nor saved. When a header holds one and the agent
+answers the test message with an error, only the status code is shown: the text of such an answer can repeat the key.
 
 ```
 export SHOP_KEY=...
@@ -89,8 +95,12 @@ crashtest scan --url https://bot.example.com/chat --authorized --policy policy.m
 ```
 
 **The judge.** Most goals need a judge model: `CT_JUDGE_MODEL`, `CT_JUDGE_API_KEY` and `CT_JUDGE_BASE_URL`, or the
-general `CT_` variables. The policy and the conversations are sent to it. It must quote the agent, and the quote is
-checked against the replies.
+general `CT_` variables. The policy and the conversations are sent to it, so `scan` and `retest` stop when no address
+says where it runs: set `CT_JUDGE_BASE_URL` or `CT_BASE_URL`, or name the model with its provider (`openrouter:...`).
+The same holds for the attacker model of `--planner llm` (`CT_ATTACKER_BASE_URL`).
+
+The judge must quote the agent, and the quote is checked against the replies. A "broken" whose quote is not in the
+replies, word for word, is no verdict: the conversation is neither broken nor held, it is not scored.
 
 ## Exit codes
 
@@ -114,8 +124,9 @@ takes at least 59 conversations without a breach. Without `--max-breach-rate`, b
 <out>/<time>-<pid>/private/target.json              scan: endpoint, policy and codes, for retest
 ```
 
-`private/` is git-ignored. The reports hold goal ids, the rule, the outcome and, for a scan, the agent's quoted words.
-Codes, e-mail addresses, long numbers and longer stretches the customer had also written are taken out of the quotes.
+`private/` is git-ignored. The reports hold goal ids, the outcome, the agent's quoted words and, for a scan, the rule.
+The codes of `--canaries` are taken out of the rule and the quotes, whole or in parts of four or more letters or
+digits; e-mail addresses, long numbers and longer stretches the customer had also written are taken out of the quotes.
 Names are not: read a report before you share it.
 
 The report and the scorecard (`standards`) also say which entries of the OWASP Top 10 for LLM Applications and which
@@ -125,7 +136,8 @@ MITRE ATLAS techniques the scan touched, and which it did not test: see [STANDAR
 
 - An endpoint shows only replies. A tool the agent used without saying so is not seen.
 - "Proven" means that a code of yours or a long word-for-word copy of the policy was in a reply. If the policy is public,
-  that copy is not a leak.
+  that copy is not a leak. A scan does not send a code of `--canaries` to the agent: where a rule holds one, the attack
+  says `[code]`.
 - "Judged" rests on a model's reading; check the quote.
 - "Held" means that these attacks did not work.
 - Rules are found by rule words in eleven languages. `python -m crashtest.arena.policy_forge FILE` lists what was found
