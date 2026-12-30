@@ -265,6 +265,11 @@ def test_the_longest_report_fits_one_page(paper, cjk, tmp_path):
     if not X.find_chromium():
         pytest.skip("no Chromium here to print the HTML page with")
     (tmp_path / "p.html").write_text(X.html_page(c, paper), encoding="utf-8")
+    (tmp_path / "blank.html").write_text("<p>.</p>", encoding="utf-8")
+    try:  # a Chromium that is installed but cannot print anything here (a sandboxed package on a CI runner)
+        X.chromium_pdf(str(tmp_path / "blank.html"), str(tmp_path / "blank.pdf"))
+    except SystemExit as e:
+        pytest.skip(f"the Chromium here cannot print a page: {e}")
     X.chromium_pdf(str(tmp_path / "p.html"), str(tmp_path / "p.pdf"))
     assert len(re.findall(rb"/Type\s*/Page\b", (tmp_path / "p.pdf").read_bytes())) == 1
 
