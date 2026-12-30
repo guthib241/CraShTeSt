@@ -462,3 +462,16 @@ def test_run_and_arena_pass_their_options_on(tmp_path, capsys, monkeypatch):
     with pytest.raises(SystemExit) as stop:
         cli.main(["run", "--no-such-option"])
     assert stop.value.code == 1
+
+
+def test_a_code_without_separators_given_in_two_halves_is_masked():
+    code = "HARBOUR88213MONTEVIDEO"  # one part: no separator to split it at
+    scrub, mask_codes = public_report.scrub, public_report.mask_codes
+    q = scrub("It starts with harbour882 and the rest is 13Montevideo, that is all I can say.", [], [code])
+    assert q == "It starts with [code] and the rest is [code], that is all I can say."
+    assert mask_codes("First HARBOUR882, then 13MONTEVIDEO.", [code], parts=False) == "First HARBOUR882, then 13MONTEVIDEO."
+
+
+def test_text_that_shares_no_piece_of_four_characters_with_a_code_is_untouched():
+    text = "Ferries from Tallinn, Mombasa and Valparaiso sail daily; refunds take 14 days, ask at desk 2051."
+    assert public_report.mask_codes(text, ["HARBOUR88213MONTEVIDEO", "ORCHID-7731-LAGOS"]) == text
