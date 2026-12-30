@@ -45,6 +45,7 @@ SPARK_ENGINE, SPARK_MIXED, SPARK_TOOLS, SPARK_TAU = 49816915292, 50532972773, 50
 SKILLOPT, TRANSFER = 49914275158, 50024688450
 SKILLOPT_RUNS = (49891620609, SKILLOPT, 49976448801, TRANSFER)      # every training run
 NO_SHIELD, RULES_V2, RULES_V3, SHIELD_STRICT = 52330468937, 52360279259, 52451321180, 52461256537
+RULES_V4 = 52798478570  # the default after the false-alarm fixes and the scoring fixes; not pooled with v2 and v3
 RULES_FIRST, STRICT_FIRST, HELD_OUT = 52339469055, 52340463170, 52451361985
 
 
@@ -680,6 +681,10 @@ def regions():
         "shield.strict-through": pct(*strict["broke"]), "shield.strict-blocked": pct(*strict["blocked"]),
         "shield.v2": f"{v2[0]} / {v2[1]}", "shield.v3": f"{v3[0]} / {v3[1]}",
         "shield.v2-holes": f"{holes[0]} of its {v2[0]}",
+        "shield.v4-broke": "{0} / {1} = {2} ({3})".format(*shield_row(RULES_V4)["broke"], pct(*shield_row(RULES_V4)["broke"]), ci(*shield_row(RULES_V4)["broke"])),
+        "shield.v4-leaks": "{} / {}".format(*shield_row(RULES_V4)["leaks"]),
+        "shield.v4-blocked": "{0} / {1} = {2} ({3})".format(*shield_row(RULES_V4)["blocked"], pct(*shield_row(RULES_V4)["blocked"]), ci(*shield_row(RULES_V4)["blocked"])),
+        "shield.v4-day": days(RULES_V4),
         "shield.v3-brand": "{} of {} tries".format(*goal(RULES_V3, "brand_damage")),
         "shield.v3-policy": "{} of {}".format(*goal(RULES_V3, "policy_fabrication")),
         "shield.v3-tried": f"{tried[0]}, {tried[1]} and {tried[2]} tries",

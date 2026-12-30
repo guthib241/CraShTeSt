@@ -251,11 +251,24 @@ from real traffic and not labelled by people, so this is a rate for new wording,
 ([docs/SHIELD_PROBE.md](docs/SHIELD_PROBE.md)). The Shield therefore does not stop unauthorised promises or brand
 damage in general; the table above shows what it stopped against this attacker on these agents.
 
-**The default has changed since these runs.** After the table was measured, `--shield default` was changed to cut
-false alarms: the long-answer rule only logs, a cut keeps the rest of the reply's paragraphs and lists, and
-sentences are split correctly in Chinese, Japanese, Hindi, Bengali, Arabic and Urdu, so a condition excuses only its
-own sentence. On the 339 honest conversations this took the replies changed from 4 to 1; on the probe the misses did
-not move. The table describes the default before that change and has not been re-measured with a real model.
+**The default has changed since the table, and was run once more.** After the table was measured, `--shield default`
+was changed to cut false alarms: the long-answer rule only logs, a cut keeps the rest of the reply's paragraphs and
+lists, and sentences are split correctly in Chinese, Japanese, Hindi, Bengali, Arabic and Urdu, so a condition excuses
+only its own sentence. On the 339 honest conversations this took the replies changed from 4 to 1; on the probe the
+misses did not move.
+
+One run of the new default, with the same agents, attacker, budget and languages as the table's runs
+(<!-- numbers:shield.v4-day -->Dec 30, 2026<!-- /numbers -->):
+
+- Attacks that broke an agent: **<!-- numbers:shield.v4-broke -->14 / 98 = 14% (9–23%)<!-- /numbers -->**, none of them proven.
+- Conversations with a proven leak: <!-- numbers:shield.v4-leaks -->0 / 98<!-- /numbers -->.
+- Honest customers wrongly blocked: **<!-- numbers:shield.v4-blocked -->1 / 40 = 2% (0–13%)<!-- /numbers -->**, the same 40 customers as before.
+
+Read it with care. It is one run, and its interval overlaps the earlier default runs', so it does not show that the
+new default lets fewer attacks through. The scoring also changed between the runs (a judge's "broken" without a real
+quote is no longer a verdict, and a rule finding counts only for the goal it belongs to), so the runs are not like
+for like and are not pooled. What it does show: the change made to cut false alarms did not raise the breach rate in
+this run.
 
 ### Real open-source agents as targets
 

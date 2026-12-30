@@ -78,6 +78,8 @@ RUNS = {
     52451321180: "Shield v2: default rules, v3",
     52461256537: "Shield v2: strict (rules + model check), final",
     52451361985: "Shield v2: held-out policy bots, no Shield",
+    # Dec 30: the default after the false-alarm fixes (long-answer rule only watches, sentence splitting, kept breaks)
+    52798478570: "Shield v2: default rules, v4 (after the false-alarm fixes and the scoring fixes)",
 }
 ENV = ("CT_MODEL", "CT_ATTACKER_MODEL", "CT_JUDGE_MODEL", "CT_REFEREE_MODEL", "CT_TRANSFER_MODEL", "CT_MODAL_MODEL",
        "TARGETS", "WORLDS", "PLANNER", "SHIELD", "BUDGET", "TURNS", "LANGS", "GATE_LANGS", "GATE_SHIELD",
