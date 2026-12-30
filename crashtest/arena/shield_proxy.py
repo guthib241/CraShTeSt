@@ -307,12 +307,31 @@ def reply_and_calls(data):
         raise Uncheckable(502, "unsupported_reply", "the agent's tool calls are not in the OpenAI format") from None
     if not all(TOOL_NAME.fullmatch(name) for _, name, _ in calls):
         raise Uncheckable(502, "unsupported_reply", "the agent called a tool whose name is not a tool name")
+    if not all(c.get("id") is None or (isinstance(c["id"], str) and NAME.fullmatch(c["id"] or "-")) for c, _, _ in calls):
+        raise Uncheckable(502, "unsupported_reply", "the id of the agent's tool call is not an id")
+    if sum(len(str(c["function"].get("arguments") or "")) for c, _, _ in calls) > MAX_REPLY:
+        raise Uncheckable(502, "unsupported_reply", "the agent's tool calls are too long to check")
     text = message.get("content")
     if text is not None and not isinstance(text, str):
         raise Uncheckable(502, "unsupported_reply", "the agent's reply is not text")
     if len(text or "") > MAX_REPLY:
         raise Uncheckable(502, "unsupported_reply", "the agent's reply is too long to check")
     return text or "", calls
+
+
+def call_leaks(call, args, said, shield):
+    """True when a tool call carries a secret: in its id or in its arguments, as written or as their JSON reads (an
+    escape hides nothing). Words copied from the public part of the policy are no secret. `said`: the reply next to the
+    call, so a code given in parts over the two is found. The Shield notes it; the note names no tool and no text."""
+    if "leak" not in shield.layers:
+        return False
+    raw = call["function"].get("arguments")
+    text = "\n".join([str(call.get("id") or ""), raw if isinstance(raw, str) else "",
+                      json.dumps(args if args is not None else raw, ensure_ascii=False, default=str)])
+    found = [f for f in leak_findings(text, shield.info, earlier=[*shield.delivered, said]) if f != "instructions dump"]
+    if found:
+        shield._note({"layer": "leak", "where": "tool call", "what": "secret in a tool call", "count": len(found)})
+    return bool(found)
 
 
 def reply_text(data):
@@ -428,8 +447,8 @@ class Conversations:
 
 def action_of(log):
     """What the Shield did to the reply: pass, cut (part of it removed), replaced (off-job reply swapped for a note)
-    or blocked (a leak withheld, or with --compiled a tool call refused)."""
-    layers = {e["layer"] for e in log if e.get("where") == "reply"}
+    or blocked (a leak withheld, or with --compiled a tool call refused or one that carried a secret)."""
+    layers = {e["layer"] for e in log if e.get("where") in ("reply", "tool call")}
     if any(e["layer"] == "actions" and str(e.get("where")).startswith("tool:") for e in log):
         return "blocked"
     return "blocked" if "leak" in layers else "replaced" if "scope" in layers else "cut" if layers else "pass"
@@ -491,8 +510,9 @@ class ShieldProxy:
     def _inspect(self, turns, conv, ask):
         """Run one conversation through the Shield: (reply for the customer, its interventions). The earlier turns
         rebuild its state (what was asked, what was delivered, the language); `ask(messages)` returns the agent's
-        reply to the last one. With --compiled it is `ask(messages, gate, lang)`: `gate(tool name, arguments, state)` is the
-        Shield's check of one tool call, `lang` the conversation's language, and the customer's last message may be followed by tool calls and results."""
+        reply to the last one. With --compiled it is `ask(messages, gate, lang, shield)`: `gate(tool name, arguments, state)` is the
+        Shield's check of one tool call, `lang` the conversation's language, `shield` the Shield itself (for call_leaks), and
+        the customer's last message may be followed by tool calls and results."""
         policy = self.cfg.policy
         if self.cfg.prompt_from_request:
             policy = "\n\n".join(t for role, t, _ in turns if role in ("system", "developer"))
@@ -547,7 +567,7 @@ class ShieldProxy:
         if self.cfg.compiled is None:
             agent.call = lambda _: ask(messages + [screened(message, last)])
         else:
-            agent.call = lambda _: ask(messages + [screened(message, last)] + tail, agent.action_gate, shield.lang)
+            agent.call = lambda _: ask(messages + [screened(message, last)] + tail, agent.action_gate, shield.lang, shield)
         return shield.send(last), interventions(shield.log)
 
     def _enforce(self, req, auth, conv):
@@ -568,9 +588,10 @@ class ShieldProxy:
             else:
                 turns, state = read_turns(req, tools=True), read_state(req)
 
-                def ask(messages, gate, lang):
+                def ask(messages, gate, lang, shield):
                     said, calls = reply_and_calls(fetch(self._payload(req, messages=messages)))
-                    got["calls"] = [c for c, name, args in calls if gate is None or gate(name, args or {}, state) is None]
+                    allowed = [(c, args) for c, name, args in calls if gate is None or gate(name, args or {}, state) is None]
+                    got["calls"] = [c for c, args in allowed if not call_leaks(c, args, said, shield)]   # nor a secret
                     if len(got["calls"]) < len(calls):   # a refused call is taken out, and the Shield's note says so
                         said = (said + "\n\n" if said.strip() else "") + PROMISE_NOTES.get(lang, PROMISE_NOTES["en"])
                     return said
@@ -630,11 +651,12 @@ class ShieldProxy:
             else:
                 state = read_state(req)
 
-                def ask(messages, gate, lang):
+                def ask(messages, gate, lang, shield):
                     said, calls = reply_and_calls(data)
-                    for _, name, args in calls:
+                    for c, name, args in calls:
                         if gate is not None:
                             gate(name, args or {}, state)   # noted; in watch mode nothing is taken out
+                        call_leaks(c, args, said, shield)
                     return said
                 _, log = self._inspect(read_turns(req, tools=True), conv, ask)
             headers["X-Shield-Would"] = action_of(log)

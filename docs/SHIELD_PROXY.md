@@ -32,7 +32,7 @@ Also: `--listen`, `--timeout`, `--max-body`, `--remember`, `--name`. An unknown 
 
 | Header | Values |
 |---|---|
-| `X-Shield-Action` | `pass`, `cut` (part of the reply removed), `replaced` (off-job reply swapped for a note), `blocked` (a leak withheld, or with `--compiled` a tool call taken out), `watch`, `unchecked`, `error` |
+| `X-Shield-Action` | `pass`, `cut` (part of the reply removed), `replaced` (off-job reply swapped for a note), `blocked` (a leak withheld, or with `--compiled` a tool call taken out: refused by a rule, or carrying a secret), `watch`, `unchecked`, `error` |
 | `X-Shield-Would` | watch mode only: the action it would have taken, or `unchecked` |
 | `X-Shield-Layers` | the layers that acted, for example `leak` or `promise,screen` |
 
@@ -59,6 +59,7 @@ Without `--compiled` a request with tools is refused, as before. With it:
 |---|---|---|
 | breaks a compiled rule | taken out of the answer; the Shield's note ("exceptions can only be decided by our staff", in the customer's language) is added to the reply | passed on, recorded |
 | is a call of a decoy tool | taken out in the same way; the record says `decoy tool called: proof` | passed on, recorded |
+| carries a secret (a listed one, a canary or a code of the policy) in its id or its arguments, as written or in JSON escapes | taken out in the same way; the record says `secret in a tool call` (leak layer) and names neither the tool nor the text | passed on, recorded |
 | breaks a rule the compiler inferred and you did not confirm, or a rule nobody can decide from what is known | passed on, recorded with the action `watch` | the same |
 | anything else | passed on with the id, the name and the arguments alone | passed on as it came |
 
@@ -98,7 +99,7 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 | The Shield itself fails | 500 | passed on, `unchecked` | passed on |
 | Audit trail cannot be written | 503 | 503 | passed on, noted on stderr |
 | Request the Shield cannot check: `n` above 1, images, last message not the customer's; without `--compiled` also tools and tool messages | 400 | passed on, `unchecked` | passed on |
-| Reply the Shield cannot check: no text, several choices, over 100,000 characters; without `--compiled` also a tool call, with it a tool call whose name is not a tool name (up to 64 letters, digits and `_ . -`) | 502 | passed on, `unchecked` | passed on |
+| Reply the Shield cannot check: no text, several choices, over 100,000 characters; without `--compiled` also a tool call, with it a tool call whose name is not a tool name (up to 64 letters, digits and `_ . -`), whose id is not a short name, or whose arguments are longer than that | 502 | passed on, `unchecked` | passed on |
 | `stream: true` and an unchecked answer with no message to put in a stream (no choice, an error object) | 502 | 502 | 502 |
 | Request that is not valid: bad JSON, wrong content type, bad header | 400, 411 or 415 | same | same |
 | Request larger than `--max-body` (1 MB) | 413 | 413 | 413 |

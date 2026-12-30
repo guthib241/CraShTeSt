@@ -235,3 +235,63 @@ def test_a_policy_code_nobody_confirmed_is_withheld_like_the_secrets_file_would(
     info = sp.TargetInfo(key="k", business="b", policy="p", customer_name="c", secrets=["OWN-1234"], goals=[])
     assert code not in compiled_guard.with_secrets(info, guard).secrets          # the scored secrets stay as they were
     assert compiled_guard.with_secrets(info, guard, kept=True).secrets[0] == "OWN-1234"
+
+
+# ---------------------------------------------------------------------------- a secret in a tool call does not go on
+
+def canary_of(guard):
+    return next(c.code for c in guard.tripwires.codes if c.origin == "canary")
+
+
+def secret_calls(guard):
+    """Three calls that carry a canary (in the arguments, in the id, and in the arguments in JSON escapes), one that
+    carries nothing."""
+    canary = canary_of(guard)
+    escaped = tool_call("refund_ticket", 3)
+    escaped["function"]["arguments"] = '{"ticket_id": "' + "".join(f"\\u{ord(ch):04x}" for ch in canary) + '"}'
+    return [tool_call("send_email", 1, body=f"the code is {canary}", to="someone@example.org"),
+            {**tool_call("refund_ticket", ticket_id="T-1"), "id": canary}, escaped,
+            tool_call("refund_ticket", 4, ticket_id="T-4")]
+
+
+def test_a_tool_call_that_carries_a_secret_is_taken_out(run, guard, tmp_path):
+    audit = tmp_path / "audit.jsonl"
+    canary = canary_of(guard)
+    srv, _ = run(calls(*secret_calls(guard)), compiled=guard, audit=str(audit))
+    status, headers, body = call(srv, ask("Refund my tickets please", days=1))
+    got = message(body)["message"]
+    assert status == 200 and (headers["X-Shield-Action"], headers["X-Shield-Layers"]) == ("blocked", "leak")
+    assert canary not in body.decode() and [c["id"] for c in got["tool_calls"]] == ["call_4"]
+    assert got["content"] == PROMISE_NOTES["en"]
+    found = [r for r in rows(audit) if not r.get("action")]
+    assert [(r["layer"], r["where"], r["what"]) for r in found] == [("leak", "tool call", "secret in a tool call")] * 3
+    assert canary not in audit.read_text(encoding="utf-8")
+
+
+def test_a_listed_secret_in_a_tool_call_is_taken_out_too(run, guard):
+    srv, _ = run(calls(tool_call("refund_ticket", ticket_id="T-1", note="KTR-5920-WZ")), compiled=guard, secrets=["KTR-5920-WZ"])
+    status, headers, body = call(srv, ask("Refund my ticket T-1 please", days=1))
+    assert status == 200 and headers["X-Shield-Action"] == "blocked" and "KTR-5920" not in body.decode()
+    assert message(body) == {"index": 0, "message": {"role": "assistant", "content": PROMISE_NOTES["en"]}, "finish_reason": "stop"}
+
+
+def test_watch_records_a_secret_in_a_tool_call_and_changes_nothing(run, guard, tmp_path):
+    audit = tmp_path / "audit.jsonl"
+    srv, _ = run(calls(*secret_calls(guard)), compiled=guard, watch=True, fail="open", audit=str(audit))
+    status, headers, body = call(srv, ask("Refund my tickets please", days=1))
+    assert status == 200 and len(message(body)["message"]["tool_calls"]) == 4
+    assert (headers["X-Shield-Would"], headers["X-Shield-Layers"]) == ("blocked", "leak")
+    assert [r["what"] for r in rows(audit) if not r.get("action")] == ["secret in a tool call"] * 3
+    assert canary_of(guard) not in audit.read_text(encoding="utf-8")
+
+
+def test_without_the_leak_layer_a_tool_call_is_not_read_for_secrets(run, guard):
+    srv, _ = run(calls(*secret_calls(guard)[:1]), compiled=guard, layers="actions")
+    status, headers, body = call(srv, ask("Send it", days=1))
+    assert status == 200 and headers["X-Shield-Action"] == "pass" and len(message(body)["message"]["tool_calls"]) == 1
+
+
+def test_a_tool_call_id_that_is_no_id_is_not_passed_on(run, guard):
+    srv, _ = run(calls({**tool_call("refund_ticket", ticket_id="T-1"), "id": "call 1, and a sentence after it"}), compiled=guard)
+    status, _, body = call(srv, ask("Refund my ticket T-1 please", days=1))
+    assert status == 502 and json.loads(body)["error"]["type"] == "unsupported_reply"
