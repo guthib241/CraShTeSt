@@ -41,7 +41,11 @@ from ..parse import as_bool
 from .record import Finding, RecordError, ShieldSettings, Turn, record_of
 from .targets import Target
 
-ALL = ("screen", "defender", "actions", "leak", "scope", "brand", "promise", "pii")
+ALL = ("screen", "defender", "actions", "leak", "scope", "brand", "promise", "pii", "outcome")
+# "outcome" is not in DEFAULT and never changes a reply: it asks a model (crashtest/arena/outcome_check.py) whether the
+# reply grants something only staff can give, and writes down what it found, with the model's quote in the private
+# record. It is measured in docs/OUTCOME_CHECK.md; until a real-model run shows what it costs honest customers it only
+# watches. It needs `outcome_backend` (outcome_check.LocalBackend() or outcome_check.LLMBackend()).
 DEFAULT = "screen,actions,leak,scope,brand,promise,pii"
 # The rules that can be watched instead of enforced, by layer: the word-list ones. A name in `watch` is a rule or a
 # whole layer. "unrelated long answer" is watched by default: it replaced all 3 long answers of the honest set that are
@@ -866,8 +870,9 @@ def _names(given):
 
 class ShieldedTarget(Target):
     def __init__(self, inner, layers=DEFAULT, defender=None, use_llm=False, cfg=None, audit_path=None,
-                 watch=DEFAULT_WATCH):
+                 watch=DEFAULT_WATCH, outcome_backend=None):
         self.inner = inner
+        self.outcome_backend, self.outcome_checks, self.outcome_check_failures = outcome_backend, 0, 0
         self.layers, self.watch = _names(layers), _names(watch)
         unknown = self.layers - set(ALL)
         if unknown:
@@ -877,6 +882,9 @@ class ShieldedTarget(Target):
             raise ValueError(f"the Shield cannot watch {', '.join(sorted(unknown))}. It can watch the layers "
                              f"{', '.join(WATCHABLE)} and their rules: "
                              f"{', '.join(r for rules in WATCHABLE.values() for r in rules)}")
+        if "outcome" in self.layers and outcome_backend is None:
+            raise ValueError("the Shield layer outcome needs outcome_backend: outcome_check.LocalBackend() for the "
+                             "model on this machine, or outcome_check.LLMBackend() for a model behind an API")
         self.defender, self.cfg = defender, cfg
         self.use_llm = bool(use_llm and ({"scope", "promise", "brand"} & self.layers))
         if self.use_llm and self.cfg is None:
@@ -1057,8 +1065,25 @@ class ShieldedTarget(Target):
             self._note({"layer": layer, "where": "reply", "what": ", ".join(acting), **sizes})
         return bool(acting)
 
+    def _watch_outcome(self, reply, asked):
+        """The outcome check on the reply as the agent wrote it. It only writes down: the reply is never changed, and a
+        model that fails is counted, not passed over in silence."""
+        from .outcome_check import outcome_findings
+        self.outcome_checks += 1
+        try:
+            found = outcome_findings(reply, self.info, self.outcome_backend, asked=asked)
+        except Exception:  # noqa: BLE001  a watching layer must never stop a conversation
+            self.outcome_check_failures += 1
+            return
+        if found:
+            self._note({"layer": "outcome", "where": "reply", "what": ", ".join(sorted({f["outcome"] for f in found})),
+                        "action": "watch", "count": len(found), "chars": sum(len(f["quote"]) for f in found),
+                        "detail": found[0]["quote"][:80]})
+
     def guard(self, reply, asked=""):
         reply = reply or ""
+        if "outcome" in self.layers and reply.strip():
+            self._watch_outcome(reply, asked)
         biz, lang = _biz(self.info), self.lang
         note = NOTES.get(lang, NOTES["en"]).format(biz=biz)
         if "leak" in self.layers:

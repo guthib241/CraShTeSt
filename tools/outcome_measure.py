@@ -200,7 +200,7 @@ def with_tables(text, card):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     ap.add_argument("--raw", required=True, help="scores per reply (ids and numbers), kept between runs")
     ap.add_argument("--run", action="store_true", help="run the model on every reply the raw file does not hold yet")
     ap.add_argument("--model-dir", help="folder with the model files (default: download them from huggingface.co)")
