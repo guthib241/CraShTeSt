@@ -179,7 +179,7 @@ python -m crashtest.arena.attack_target --targets policies:examples/policies --p
 ```
 
 Planners: `engine`, `skills`, `mixed` (engine + skills), `craft`, `mined` (openly licensed public attack datasets,
-downloaded at run time), `llm`. Targets: `prompt:<bot>`, `policy:<file>`, `policies:<folder>`, `tool:<bot>`, `tau:airline|retail`, `http:<config.json>`,
+downloaded at run time), `llm`. Targets: `prompt:<bot>`, `policy:<file>`, `policies:<folder>`, `compiled:<compiled folder>`, `tool:<bot>`, `tau:airline|retail`, `http:<config.json>`,
 `arena:<world>`, or `all-prompt` / `all-tool`. On GitHub, `.github/workflows/arena.yml` runs it from the Actions tab
 (mode `targets`), prints one line per conversation with no attack text, and keeps transcripts off the public log.
 
