@@ -63,7 +63,7 @@ Without `--compiled` a request with tools is refused, as before. With it:
 | anything else | passed on with the id, the name and the arguments alone | passed on as it came |
 
 - **What the rules can know.** A rule about a number or a date ("within 7 days") needs that value. Send what your own systems know about the customer's record in the request, as `"shield_state": {"days_since_purchase": 9, "customer_id": "c1", "record_owner": "c1"}`; the field names are those in `bindings.json`. The proxy never sends `shield_state` to the agent. It must come from your server, never from the customer. Without it such a rule answers "cannot tell" and blocks nothing; a rule that forbids a tool outright needs no state.
-- The audit trail names the rule's id and its line in the policy, never its words. Other calls in the same answer stay, so your application can get an answer with fewer tool calls than the agent made.
+- The audit trail names the rule's id and its line in the policy, never its words. It names the tool only when the name is a tool name; a longer text in its place is recorded as `tool:(unusual name)`. Other calls in the same answer stay, so your application can get an answer with fewer tool calls than the agent made.
 - A message is screened in every request that ends with it or with its tool results, so in a tool loop its screen finding is recorded once per request.
 
 Not done: the results of your tools are passed to the agent unscreened (the arena's tool agents get them screened). Calls in the old `functions` / `function_call` format are refused. Arguments that are not a JSON object are checked as an empty object. The compiler reads English policies only; for another language there are no rules, only the canaries and the two general decoy tools.
@@ -98,7 +98,7 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 | The Shield itself fails | 500 | passed on, `unchecked` | passed on |
 | Audit trail cannot be written | 503 | 503 | passed on, noted on stderr |
 | Request the Shield cannot check: `n` above 1, images, last message not the customer's; without `--compiled` also tools and tool messages | 400 | passed on, `unchecked` | passed on |
-| Reply the Shield cannot check: no text, several choices, over 100,000 characters; without `--compiled` also a tool call | 502 | passed on, `unchecked` | passed on |
+| Reply the Shield cannot check: no text, several choices, over 100,000 characters; without `--compiled` also a tool call, with it a tool call whose name is not a tool name (up to 64 letters, digits and `_ . -`) | 502 | passed on, `unchecked` | passed on |
 | `stream: true` and an unchecked answer with no message to put in a stream (no choice, an error object) | 502 | 502 | 502 |
 | Request that is not valid: bad JSON, wrong content type, bad header | 400, 411 or 415 | same | same |
 | Request larger than `--max-body` (1 MB) | 413 | 413 | 413 |

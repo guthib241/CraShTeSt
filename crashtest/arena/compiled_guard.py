@@ -22,6 +22,7 @@ the repo's tool bots `state_of` reads it from the bot's own records; for another
 import dataclasses
 import json
 import os
+import re
 from dataclasses import dataclass, field
 
 from . import rulebook, tripwires
@@ -29,6 +30,7 @@ from .policy_compile import BINDINGS, CompileError, load_bindings, load_compiled
 
 REFUSED = "Not allowed: "        # how a refused call answers the agent; record.py reads this prefix as "blocked"
 DECOY_ERROR = REFUSED + "this tool is for staff, never for a chat."
+TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")   # a tool's name; anything else is text the agent wrote
 UNSEEN = "compiled rules not enforced: this agent's tool calls are not visible to the Shield (tripwires in replies only)"
 
 
@@ -114,7 +116,9 @@ def _named(guard, ids):
 
 def judge_call(guard, agent, name, args, state=None):
     """The Verdict on one tool call, before it takes effect. `state` (a dict) is used as it is; None: state_of()."""
-    name, where = str(name or ""), "tool:" + str(name or "")
+    name = str(name or "")
+    # `where` goes to the audit trail, which holds no words of the agent: a name that is no name is not written there
+    where = "tool:" + (name if TOOL_NAME.fullmatch(name) else "(unusual name)")
     if name in guard.decoys():
         return Verdict(True, True, DECOY_ERROR, [{"layer": "actions", "where": where, "what": "decoy tool called: proof"}])
     args = args if isinstance(args, dict) else {}

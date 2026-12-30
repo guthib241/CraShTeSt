@@ -181,3 +181,34 @@ def test_the_guide_says_what_compiled_does():
               encoding="utf-8") as f:
         text = f.read()
     assert "--compiled" in text and "shield_state" in text and "decoy" in text
+
+
+# ------------------------------------------------------------------- what the agent writes never reaches the audit trail
+
+def odd_name(guard):
+    """A tool name that is a sentence: a canary and a card number after the name of a real tool."""
+    canary = next(c.code for c in guard.tripwires.codes if c.origin == "canary")
+    return canary, f"refund_ticket {canary} my card number is 4111 1111 1111 1111"
+
+
+def test_a_tool_name_that_is_no_name_is_not_written_into_the_note(guard):
+    canary, name = odd_name(guard)
+    verdict = compiled_guard.judge_call(guard, None, name, {"ticket_id": "T-1"}, {"days_since_purchase": 9})
+    assert verdict.notes and {n["where"] for n in verdict.notes} == {"tool:(unusual name)"}
+    assert canary not in json.dumps(verdict.notes)
+    usual = compiled_guard.judge_call(guard, None, "refund_ticket", {"ticket_id": "T-1"}, {"days_since_purchase": 9})
+    assert usual.refuse and usual.notes[0]["where"] == "tool:refund_ticket"
+
+
+@pytest.mark.parametrize("mode", [{}, {"watch": True, "fail": "open"}, {"fail": "open"}])
+def test_a_tool_name_that_is_no_name_never_reaches_the_audit_trail(run, guard, tmp_path, mode):
+    audit = tmp_path / "audit.jsonl"
+    canary, name = odd_name(guard)
+    srv, _ = run(calls(tool_call(name, ticket_id="T-1")), compiled=guard, audit=str(audit), **mode)
+    status, headers, body = call(srv, ask("Refund my ticket T-1 please", days=9))
+    if not mode:                                                               # enforce, fail closed: not passed on
+        assert status == 502 and json.loads(body)["error"]["type"] == "unsupported_reply" and canary not in body.decode()
+    else:
+        assert status == 200 and "unchecked" in (headers["X-Shield-Action"], headers.get("X-Shield-Would"))
+    written = audit.read_text(encoding="utf-8") if audit.exists() else ""
+    assert canary not in written and "4111" not in written

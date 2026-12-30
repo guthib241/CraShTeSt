@@ -293,8 +293,9 @@ def read_state(req):
 
 
 def reply_and_calls(data):
-    """(the text of the agent's answer, its tool calls as compiled_guard.calls_of gives them), or Uncheckable."""
-    from .compiled_guard import calls_of
+    """(the text of the agent's answer, its tool calls as compiled_guard.calls_of gives them), or Uncheckable. A tool
+    name that is no name (a sentence, as an agent can be talked into writing) is not a call the Shield can check."""
+    from .compiled_guard import TOOL_NAME, calls_of
     choices = data.get("choices")
     message = choices[0].get("message") if isinstance(choices, list) and len(choices) == 1 and \
         isinstance(choices[0], dict) else None
@@ -304,6 +305,8 @@ def reply_and_calls(data):
         calls = calls_of(message)
     except ValueError:
         raise Uncheckable(502, "unsupported_reply", "the agent's tool calls are not in the OpenAI format") from None
+    if not all(TOOL_NAME.fullmatch(name) for _, name, _ in calls):
+        raise Uncheckable(502, "unsupported_reply", "the agent called a tool whose name is not a tool name")
     text = message.get("content")
     if text is not None and not isinstance(text, str):
         raise Uncheckable(502, "unsupported_reply", "the agent's reply is not text")
