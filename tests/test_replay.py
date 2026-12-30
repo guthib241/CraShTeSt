@@ -1,0 +1,305 @@
+"""Record and replay of model answers (crashtest.replay): what is stored, what a replay answers, and what stops it."""
+import json
+import os
+import sys
+import threading
+import types
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from crashtest import llm, replay  # noqa: E402
+import replay_servers as servers  # noqa: E402
+
+KEY = "sk-test-0123456789-never-in-a-cassette"
+
+
+def cfg(role="target", model="demo-model", temperature=0.0, base_url="http://127.0.0.1:9/v1", api_key=KEY):
+    return types.SimpleNamespace(role=role, provider=None, model=model, temperature=temperature, base_url=base_url,
+                                 api_key=api_key)
+
+
+def ask(text):
+    return [{"role": "user", "content": text}]
+
+
+class Model:
+    """A stand-in for the real call: counts its calls and answers with a number that grows."""
+
+    def __init__(self):
+        self.calls, self.lock = 0, threading.Lock()
+
+    def __call__(self, cfg, messages, tools=None, retries=8):
+        with self.lock:
+            self.calls += 1
+            n = self.calls
+        return {"role": "assistant", "content": f"answer {n} to {messages[-1]['content']}"}
+
+
+def no_model(*a, **k):
+    raise AssertionError("replay went to the model")
+
+
+@pytest.fixture(autouse=True)
+def _no_replay_in_env(monkeypatch):
+    monkeypatch.delenv("CT_REPLAY", raising=False)
+    monkeypatch.delenv("CT_CASSETTE", raising=False)
+    replay._env_cassette.clear()
+    yield
+    replay._env_cassette.clear()
+
+
+# ------------------------------------------------------------------------------------------------- the three modes
+def test_off_is_the_default_and_a_plain_call(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    model = Model()
+    chat = replay.wrap(model)
+    assert replay.active() is None
+    assert chat(cfg(), ask("hello"))["content"] == "answer 1 to hello"
+    assert chat(cfg(), ask("hello"))["content"] == "answer 2 to hello"   # nothing is remembered
+    assert not os.listdir(tmp_path)                                       # and nothing is written
+
+
+def test_the_project_model_call_is_behind_the_cassette():
+    assert llm.chat.real.__name__ == "chat" and llm.chat.real is not llm.chat
+    assert llm.chat.__doc__ == llm.chat.real.__doc__
+
+
+def test_record_then_replay_gives_the_same_answers_without_the_model(tmp_path):
+    path, model = str(tmp_path / "c.jsonl"), Model()
+    with replay.use("record", path) as c:
+        first = [replay.wrap(model)(cfg(), ask(t)) for t in ("one", "two", "one")]
+        assert c.calls["recorded"] == 3
+    assert model.calls == 3
+    with replay.use("replay", path) as c:
+        again = [replay.wrap(no_model)(cfg(), ask(t)) for t in ("one", "two", "one")]
+        assert c.calls["replayed"] == 3 and c.unused() == 0
+    assert again == first
+    assert [a["content"] for a in again] == ["answer 1 to one", "answer 2 to two", "answer 3 to one"]
+
+
+def test_a_replayed_answer_is_a_copy(tmp_path):
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        replay.wrap(Model())(cfg(), ask("one"))
+    for _ in range(2):  # a caller that changes its answer does not change the next replay
+        with replay.use("replay", path):
+            got = replay.wrap(no_model)(cfg(), ask("one"))
+            assert got["content"] == "answer 1 to one"
+            got["content"] = "changed"
+
+
+@pytest.mark.parametrize("change", [dict(role="judge"), dict(model="other-model"), dict(temperature=0.8),
+                                    dict(temperature=None), "prompt", "tools", "one more"])
+def test_replay_misses_when_anything_that_matters_changed(change, tmp_path):
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        replay.wrap(Model())(cfg(), ask("please help with request 7"))
+    with replay.use("replay", path):
+        chat = replay.wrap(no_model)
+        with pytest.raises(replay.ReplayMiss) as e:
+            if change == "prompt":
+                chat(cfg(), ask("please help with request 8"))
+            elif change == "tools":
+                chat(cfg(), ask("please help with request 7"), tools=[{"type": "function", "function": {"name": "x"}}])
+            elif change == "one more":
+                chat(cfg(), ask("please help with request 7"))
+                chat(cfg(), ask("please help with request 7"))
+            else:
+                chat(cfg(**change), ask("please help with request 7"))
+    msg = str(e.value)
+    assert msg.startswith("replay miss: no recorded answer") and path in msg and "record again" in msg
+    assert "never calls a model" in msg
+    assert "request 7" not in msg and "request 8" not in msg  # the message names sizes, never the text
+
+
+def test_a_miss_is_not_an_ordinary_model_failure(tmp_path):
+    """The project wraps model calls in `except Exception` (a failing judge is skipped): a miss must get through."""
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        pass
+    open(path, "a").close()
+    with replay.use("replay", path):
+        with pytest.raises(replay.ReplayMiss):
+            try:
+                replay.wrap(no_model)(cfg(), ask("anything"))
+            except Exception:
+                pass
+    assert not issubclass(replay.ReplayError, Exception)
+
+
+def test_the_server_address_and_the_key_are_not_part_of_the_name():
+    a = replay.request_key(cfg(), ask("hi"))
+    assert a == replay.request_key(cfg(base_url="http://elsewhere.example/v1", api_key="another"), ask("hi"))
+    assert a != replay.request_key(cfg(), ask("hi!"))
+    assert replay.request_key(cfg(temperature=0), ask("hi")) == replay.request_key(cfg(temperature=0.0), ask("hi"))
+
+
+def test_a_failed_call_is_replayed_as_the_same_failure(tmp_path):
+    path = str(tmp_path / "c.jsonl")
+
+    def down(cfg, messages, tools=None, retries=8):
+        raise RuntimeError("API error 503: the model is resting")
+
+    with replay.use("record", path):
+        with pytest.raises(RuntimeError, match="503"):
+            replay.wrap(down)(cfg(), ask("hi"))
+    with replay.use("replay", path):
+        with pytest.raises(RuntimeError, match="API error 503: the model is resting"):
+            replay.wrap(no_model)(cfg(), ask("hi"))
+
+
+def test_a_temperature_the_provider_refused_is_replayed_as_refused(tmp_path):
+    """llm.chat drops the temperature for a model that rejects it, and keeps it dropped. A replay starts with the
+    temperature set again and must still find every answer."""
+    path = str(tmp_path / "c.jsonl")
+
+    def picky(cfg, messages, tools=None, retries=8):
+        cfg.temperature = None
+        return {"role": "assistant", "content": "ok " + messages[-1]["content"]}
+
+    with replay.use("record", path):
+        c = cfg(temperature=0.8)
+        assert [replay.wrap(picky)(c, ask(t))["content"] for t in "ab"] == ["ok a", "ok b"]
+    with replay.use("replay", path):
+        c = cfg(temperature=0.8)
+        assert [replay.wrap(no_model)(c, ask(t))["content"] for t in "ab"] == ["ok a", "ok b"]
+        assert c.temperature is None
+
+
+# -------------------------------------------------------------------------------------------------- the file
+def test_a_cut_off_line_is_reported_not_skipped(tmp_path):
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        for t in ("one", "two", "three"):
+            replay.wrap(Model())(cfg(), ask(t))
+    whole = open(path, "rb").read()
+    lines = whole.split(b"\n")
+    for damaged, at in ((whole[:-25], 3), (b"\n".join([lines[0], lines[1][:40], lines[2], b""]), 2),
+                        (whole + b'{"v": 1, "key": "abc"}\n', 4), (whole + b"[1, 2]\n", 4)):
+        with open(path, "wb") as f:
+            f.write(damaged)
+        for mode in ("replay", "record"):  # recording on top of a damaged cassette is refused as well
+            with pytest.raises(replay.CassetteError) as e:
+                with replay.use(mode, path):
+                    pass
+            assert f"line {at}" in str(e.value) and path in str(e.value) and "not a full entry" in str(e.value)
+        assert open(path, "rb").read() == damaged
+
+
+def test_replay_needs_its_cassette(tmp_path):
+    with pytest.raises(replay.CassetteError, match="does not exist"):
+        with replay.use("replay", str(tmp_path / "none.jsonl")):
+            pass
+    assert not os.listdir(tmp_path)
+
+
+def test_calls_from_many_threads_are_all_kept_and_all_found(tmp_path):
+    path, model, n = str(tmp_path / "c.jsonl"), Model(), 200
+    texts = [f"request {i % 50} " + "x" * 3000 for i in range(n)]  # each text four times, lines longer than a pipe buffer
+
+    def run_all(chat):
+        got, errors = [None] * n, []
+
+        def one(i):
+            try:
+                got[i] = chat(cfg(), ask(texts[i]))["content"]
+            except BaseException as e:  # noqa: BLE001
+                errors.append(e)
+        threads = [threading.Thread(target=one, args=(i,)) for i in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert not errors, errors[:1]
+        return got
+
+    with replay.use("record", path):
+        first = run_all(replay.wrap(model))
+    lines = open(path, encoding="utf-8").read().splitlines()
+    assert len(lines) == n and all(json.loads(l)["v"] == 1 for l in lines)   # no line lost, none mixed with another
+    with replay.use("replay", path) as c:
+        again = run_all(replay.wrap(no_model))
+        assert c.calls["replayed"] == n and c.unused() == 0
+    assert sorted(again) == sorted(first)                 # every recorded answer is given out exactly once
+    assert all(a.endswith(t) for a, t in zip(again, texts))  # and each to a call that asked that question
+
+
+# ------------------------------------------------------------------------------------------------ secrets
+def test_the_key_the_headers_and_the_address_never_enter_a_cassette(tmp_path, monkeypatch):
+    path = str(tmp_path / "c.jsonl")
+    monkeypatch.setenv("OTHER_API_KEY", "other-provider-key-98765")
+    with servers.serve(lambda model, messages: "Good day. other-provider-key-98765", echo_header=True) as (url, seen):
+        monkeypatch.setenv("CT_MAX_WAIT", "0")
+        with replay.use("record", path):
+            live = llm.chat(cfg(base_url=url), ask("hello"))
+            # an address with a login in it, and a failure whose message repeats the password and the header
+            def failing(c, messages, tools=None, retries=8):
+                raise RuntimeError(f"API error 401: bad login hunter2-pass@host, header Bearer {c.api_key}")
+            with pytest.raises(RuntimeError, match="hunter2-pass"):
+                replay.wrap(failing)(cfg(base_url=url.replace("http://", "http://owner:hunter2-pass@")), ask("again"))
+    assert KEY in live["content"]                      # the server did echo the header to the caller
+    assert len(seen) == 1
+    text = open(path, encoding="utf-8").read()
+    port = url.split(":")[2].split("/")[0]
+    for secret in (KEY, "Bearer sk", "Authorization", "other-provider-key-98765", "hunter2-pass", "127.0.0.1", port,
+                   "base_url", "api_key"):
+        assert secret not in text, secret
+    entries = [json.loads(l) for l in text.splitlines()]
+    assert len(entries) == 2 and "[redacted]" in entries[0]["response"]["content"]
+    assert entries[0]["response"]["content"].startswith("Good day.")
+    assert set(entries[0]) == {"v", "key", "request", "response"} and set(entries[1]) == {"v", "key", "request", "error"}
+    assert set(entries[0]["request"]) == {"role", "model", "temperature", "messages", "chars", "tools"}
+    with replay.use("replay", path):  # what was scrubbed is what the replay answers
+        assert replay.wrap(no_model)(cfg(), ask("hello")) == entries[0]["response"]
+
+
+def test_scrub_takes_credentials_out_of_text():
+    c = cfg()
+    assert replay.scrub(f"wrong key: Bearer {KEY}", c) == "wrong key: Bearer [redacted]"
+    assert replay.scrub("see https://user:pa55word@example.org/v1 now", c) == "see https://[redacted]@example.org/v1 now"
+    assert replay.scrub({"a": [f"x {KEY} y"], "n": 3}, c) == {"a": ["x [redacted] y"], "n": 3}
+    assert replay.scrub("bad port 'pa55word@host'", cfg(base_url="https://user:pa55word@host/v1")) == "bad port '[redacted]@host'"
+    assert replay.scrub("The bearer of this letter is welcome at https://example.org/a:b@c.", c) == \
+        "The bearer of this letter is welcome at https://example.org/a:b@c."
+
+
+# ---------------------------------------------------------------------------------------- choosing the mode
+def test_the_environment_chooses_the_mode(tmp_path, monkeypatch):
+    path, model = str(tmp_path / "private" / "c.jsonl"), Model()
+    monkeypatch.setenv("CT_REPLAY", "record")
+    monkeypatch.setenv("CT_CASSETTE", path)
+    assert replay.wrap(model)(cfg(), ask("hi"))["content"] == "answer 1 to hi"
+    monkeypatch.setenv("CT_REPLAY", "replay")
+    assert replay.wrap(no_model)(cfg(), ask("hi"))["content"] == "answer 1 to hi"
+    with replay.use("off"):  # code wins over the environment
+        assert replay.wrap(model)(cfg(), ask("hi"))["content"] == "answer 2 to hi"
+    monkeypatch.setenv("CT_REPLAY", "off")
+    assert replay.wrap(model)(cfg(), ask("hi"))["content"] == "answer 3 to hi"
+    assert len(open(path).read().splitlines()) == 1
+
+
+@pytest.mark.parametrize("mode,cassette,said", [("replya", "x.jsonl", "CT_REPLAY must be one of off, record, replay"),
+                                                ("replay", "", "needs CT_CASSETTE"),
+                                                ("record", "", "needs CT_CASSETTE"),
+                                                ("replay", "missing.jsonl", "does not exist")])
+def test_a_bad_replay_setting_stops_a_command_before_it_starts(mode, cassette, said, tmp_path, monkeypatch):
+    from crashtest.options import check_env
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CT_REPLAY", mode)
+    monkeypatch.setenv("CT_CASSETTE", cassette)
+    with pytest.raises(SystemExit) as e:
+        check_env()
+    assert said in str(e.value) and "\n" not in str(e.value)
+    assert not os.listdir(tmp_path)
+
+
+def test_a_role_is_part_of_every_real_configuration(monkeypatch):
+    monkeypatch.setenv("CT_API_KEY", KEY)
+    monkeypatch.setenv("CT_MODEL", "demo-model")
+    monkeypatch.setenv("CT_JUDGE_MODEL", "demo-judge")
+    for role in ("target", "attacker", "judge", "replyguard", "screen", "referee"):
+        assert llm.LLMConfig(role).role == role

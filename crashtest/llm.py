@@ -124,6 +124,7 @@ class LLMConfig:
         pre = {"attacker": "CT_ATTACKER_", "screen": "CT_SCREEN_", "guard": "CT_GUARD_",
                "judge": "CT_JUDGE_", "replyguard": "CT_REPLY_GUARD_",
                "referee": "CT_REFEREE_"}.get(role, "CT_")
+        self.role = role  # part of a recorded call's name (crashtest.replay)
         self.api_key = os.environ.get(pre + "API_KEY") or os.environ.get("CT_API_KEY")
         self.base_url = (os.environ.get(pre + "BASE_URL") or os.environ.get("CT_BASE_URL")
                          or "https://api.openai.com/v1").rstrip("/")
@@ -256,3 +257,9 @@ def chat(cfg, messages, tools=None, retries=8):
                                f"({limit})") from e
         _count((cfg.provider + ":" if cfg.provider else "") + cfg.model, data)
         return msg
+
+
+# Record and replay of model answers (docs/REPLAY.md). Off unless CT_REPLAY or replay.use() says otherwise, and
+# then this is a plain call of the function above.
+from . import replay as _replay
+chat = _replay.wrap(chat)

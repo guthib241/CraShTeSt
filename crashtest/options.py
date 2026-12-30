@@ -9,6 +9,7 @@ _NUMBERS = tuple(f"CT_{r}TEMPERATURE" for r in _ROLES) + ("CT_MAX_WAIT",)
 _FLAGS = ("CT_REPLY_GUARD", "CT_SCORE_JUDGE", "CT_LOG_RECORDS", "CT_LOG_TRANSCRIPTS")
 KNOWN_ENV = frozenset(f"CT_{r}{k}" for r in _ROLES for k in ("API_KEY", "BASE_URL", "MODEL")) | frozenset(_NUMBERS + _FLAGS) | {
     "CT_PERSONA", "CT_SHIELD_LAYERS", "CT_MINED_PAYLOADS",
+    "CT_REPLAY", "CT_CASSETTE",                                            # crashtest.replay
     "CT_SKILLOPT_TURNS", "CT_TRANSFER_MODEL", "CT_TRANSFER_WORKERS",       # skillopt_env
     "CT_MODAL_MODEL", "CT_MODAL_GPU", "CT_LLM_KEY",                        # modal/llm_server.py
     "CT_API_KEYMETA",                                                      # the repository secret behind META_API_KEY
@@ -73,3 +74,5 @@ def check_env():
         if name.endswith("TEMPERATURE") and os.environ.get(name, "").strip().lower() == "none":
             continue  # do not send a temperature
         env_number(name, "0")
+    from . import replay  # CT_REPLAY / CT_CASSETTE: a wrong mode or a missing or damaged cassette stops now
+    replay.check_env()
