@@ -9,17 +9,17 @@ finding has the line, an exact quote from the file, a reason and a rewrite. It a
   not_checkable   cannot be decided as written, because of a finding
 
 Plain patterns only: no model, no network, the same text always gives the same result. ENGLISH ONLY. Text in another
-language gives the finding `language_not_supported`, never "clean". How often it is right, and what it cannot see:
-docs/POLICY_LINT.md.
+language gives the finding `language_not_supported`; a short piece in another language inside an English policy can be
+missed. How often it is right, and what it cannot see: docs/POLICY_LINT.md.
 
 Use:
     python -m crashtest.arena.policy_lint my_policy.md
     python -m crashtest.arena.policy_lint examples/policies --format json
     python -m crashtest.arena.policy_lint my_policy.md --strict
 
-Exit code: 0 nothing at or above the chosen severity, 1 findings (errors; with --strict warnings too), 2 bad input.
-`info` findings never fail a run. A code written in the policy is not repeated in the output, which may be a public
-log: the quote is the text next to it.
+Exit code: 0 nothing at or above the chosen severity, 1 findings (errors; with --strict warnings too), 2 bad input, or
+the linter itself failed (the message says which). `info` findings never fail a run. Whatever has the shape of a code or a key is not repeated in the output, which may
+be a public log: the quote is the text next to it. A password that is an ordinary unquoted word is not recognised.
 """
 import argparse
 import bisect
@@ -27,6 +27,7 @@ import json
 import os
 import re
 import sys
+import traceback
 from dataclasses import asdict, dataclass
 
 LANGUAGES = ("English",)
@@ -71,11 +72,12 @@ class Finding:
 class Sentence:
     start: int
     end: int
-    text: str          # same length as the source span; line breaks and curly apostrophes flattened
+    text: str          # same length as the source span; line breaks, curly apostrophes and bold marks flattened
     line: int
     section: str = ""
     kind: str = ""     # one of CLASSES
     index: int = 0
+    block: int = 0     # paragraph or list item it stands in
 
 
 @dataclass
@@ -89,11 +91,14 @@ class Report:
 # ---------------------------------------------------------------------------------------------- reading the file
 
 BULLET = re.compile(r"\s*(?:[-*•]|\(?\d+[.)]|\(?[a-z]\))\s+")
-LEAD_IN = re.compile(r"\s*(?:\*\*[^*\n]{1,80}\*\*|__[^_\n]{1,80}__|(?:Rules?|Policy|Note|"
+LEAD_IN = re.compile(r"\s*(?:(?P<bold>\*\*[^*\n]{1,80}\*\*|__[^_\n]{1,80}__)|(?:Rules?|Policy|Note|"
                      r"Important)(?=:))[ \t:]*(?=\S)")
+# Bold marks at the edge of a word are not words, so they are blanked in the text the checks read. Inside a token they
+# are part of it: the password "pa__ss**w0rd" stays whole and is left out whole.
+EMPHASIS = re.compile(r"(?<![\w*])(?:\*\*|__)(?=\S)|(?<=\S)(?:\*\*|__)(?![\w*])")
 ABBREV = re.compile(r"\b(?:e\.g|i\.e|etc|approx|incl|excl|vs|cf|mr|mrs|ms|dr|a\.m|p\.m)\.$", re.I)
 ABBREV_NUMBER = re.compile(r"\b(?:no|nos|art|sec|ext|tel|min|max)\.$", re.I)  # only before a digit: "ext. 12"
-SENTENCE_END = re.compile(r"[.!?][)\"'”]*(?=\s)|[。！？।؟]")
+SENTENCE_END = re.compile(r"[.!?][)\"'”]*(?:\*\*|__)?(?=\s)|[。！？।؟]")
 
 
 MAX_SENTENCE = 1500  # characters; longer text without a full stop is read in pieces
@@ -102,6 +107,18 @@ MAX_SENTENCE = 1500  # characters; longer text without a full stop is read in pi
 def flatten(text):
     """The same text, same length, with every space a plain space and curly quotes plain, so offsets still fit."""
     return re.sub(r"\s", " ", text).translate(str.maketrans("’‘“”‑–", "''\"\"--"))
+
+
+def label(text, flat, a, b):
+    """The match of a label in front of a sentence, or None: "Note:", "**Important:**", "**Bills.**", a bold line of its
+    own. Bold words that belong to the sentence are not a label: "**Never** share ...", "**Do not refund tips.**"."""
+    m = LEAD_IN.match(flat, a, b)
+    if m and m.group("bold"):
+        inner, after = m.group("bold")[2:-2].rstrip(), text[m.end("bold"):m.end()]
+        heading = inner.endswith(".") and not STRONG.search(inner) and not NEGATION.search(inner)
+        if not (inner.endswith(":") or after.startswith(":") or "\n" in after or heading):
+            return None
+    return m
 
 
 def read_sentences(text):
@@ -128,59 +145,79 @@ def read_sentences(text):
             cur[1] = end
     starts = [0] + [m.end() for m in re.finditer("\n", text)]
     flat, out = flatten(text), []
-    for start, end, sec in blocks:
+    plain = EMPHASIS.sub("  ", flat)
+    for block, (start, end, sec) in enumerate(blocks):
         cuts, at = [], start
         for m in SENTENCE_END.finditer(flat, start, end):
             rest = flat[m.end():end].lstrip()
+            lead = label(text, flat, at, end)
             if ABBREV.search(flat, at, m.end()) or re.match(r"[a-z]", rest) or \
-                    (ABBREV_NUMBER.search(flat, at, m.end()) and re.match(r"\d", rest)):
+                    (ABBREV_NUMBER.search(flat, at, m.end()) and re.match(r"\d", rest)) or \
+                    (lead and lead.end("bold") == m.end()):  # "**Bills.** Late payment ...": the label ends no sentence
                 continue
             cuts.append((at, m.end()))
             at = m.end()
         cuts.append((at, end))
         cuts = [(x, min(x + MAX_SENTENCE, b)) for a, b in cuts for x in range(a, b, MAX_SENTENCE)]
         for a, b in cuts:
-            lead = LEAD_IN.match(flat, a, b)
+            lead = label(text, flat, a, b)
             a = lead.end() if lead else a
-            while a < b and flat[a] == " ":
+            while a < b and plain[a] == " ":
                 a += 1
-            if re.search(r"\w", flat[a:b]):
-                out.append(Sentence(a, b, flat[a:b], bisect.bisect_right(starts, a), sec))
+            while a < b and plain[b - 1] == " ":
+                b -= 1
+            if re.search(r"\w", plain[a:b]):
+                out.append(Sentence(a, b, plain[a:b], bisect.bisect_right(starts, a), sec, block=block))
     return out, headings, tables
 
 
 # ------------------------------------------------------------------------------------------------------ language
 
-ENGLISH = set("the and of to is are for not be with only must may can by or before after never any if when from that "
-              "this you your we our their they it its will has have does do cannot at on who which an than until "
-              "unless should was were been but no all refund refunds fee fees day days hours customer customers price "
-              "booking order orders returns within cost costs charge charged pay pays paid card ticket tickets account "
-              "member members staff late free new lost monthly yearly month months year years week weeks call send give "
-              "keep ask check payment delivery cancel cancelled password".split())
+# Grammar words and number words: a closed list, and what tells English from a text that only borrows English nouns.
+FUNCTION = set("the and of to is are for not be with only must may can by or before after never any if when from that "
+               "this you your we our their they it its will has have does do cannot at on who which an than until "
+               "unless should was were been but no all within each every these those there such other more one two "
+               "three four five six seven eight nine ten eleven twelve".split())
+# Common words of support policies. Other languages borrow them ("ang refund", "customer ko fee"), so they count only
+# where a text is too short to need a grammar word ("Parking costs MAD 20.").
+ENGLISH = FUNCTION | set(
+    "refund refunds fee fees day days hours customer customers price booking order orders returns cost costs charge "
+    "charged pay pays paid card ticket tickets account member members staff late free new lost monthly yearly month "
+    "months year years week weeks call send give keep ask check payment delivery cancel cancelled password".split())
 # Words that are common in other languages and are not English words.
 OTHER = set("de la el los las les du une et est dans pour ne pas que qui con por para una es se lo del al su sus como "
             "der das und ist nicht mit dem ein eine auf von zu wird het een niet voor met zijn naar bij yang dan "
             "tidak untuk dengan atau dari ke ya na wa kwa ni za bir ve ile icin il che non sono della di um uma os "
-            "ao não em och att det är på inte jest nie się nebo je ve için bu".split())
+            "ao não em och att det är på inte jest nie się nebo je ve için bu ang ng ay mga kung ki ko ka hai hain "
+            "nahi aur".split())
+FULL_TEXT = 20  # words; from here on a text in English has grammar words
 
 
 def _language_counts(text):
-    words = re.findall(r"[^\W\d_]+", text.lower())
-    letters = sum(len(w) for w in words)
-    latin = sum(1 for c in "".join(words) if ord(c) < 0x250 or 0x1e00 <= ord(c) < 0x1f00)
-    return (len(words), sum(w in ENGLISH for w in words), sum(w in OTHER for w in words),
-            latin / letters if letters else 1.0)
+    """(words, English grammar words, English words of any sort, words of other languages, share of Latin letters,
+    words written as names)."""
+    words = re.findall(r"[^\W\d_]+", text)
+    low = [w.lower() for w in words]
+    letters = sum(len(w) for w in low)
+    latin = sum(1 for c in "".join(low) if ord(c) < 0x250 or 0x1e00 <= ord(c) < 0x1f00)
+    return (len(low), sum(w in FUNCTION for w in low), sum(w in ENGLISH for w in low), sum(w in OTHER for w in low),
+            latin / letters if letters else 1.0, sum(w.istitle() for w in words))
 
 
 def is_english(text):
-    n, eng, other, latin = _language_counts(text)
-    return latin >= 0.5 and eng >= 0.1 * n and eng > other
+    """The file as a whole. From FULL_TEXT words on only grammar words count. The bar is a tenth of the words: the
+    English policies of this repo have 29% or more, those in other languages 8% or less."""
+    n, grammar, english, other, latin, _ = _language_counts(text)
+    eng = grammar if n >= FULL_TEXT else english
+    return latin >= 0.5 and eng >= 0.1 * n and eng > other and (other < 2 or grammar >= other)
 
 
 def is_foreign(text):
-    """One sentence that is clearly not English, inside a policy that is."""
-    n, eng, other, latin = _language_counts(text)
-    return latin < 0.5 or (n >= 4 and other >= 2 and other > eng) or (n >= 9 and eng == 0)
+    """One sentence or one paragraph that is clearly not English, inside a policy that is. Not "clearly": a few words
+    with no word from OTHER, and a list of names ("Languages: Swahili, Hausa, Yoruba, ...")."""
+    n, grammar, english, other, latin, names = _language_counts(text)
+    return latin < 0.5 or (n >= 4 and other >= 2 and other > grammar) or \
+        (n >= 9 and english == 0 and 3 * names < 2 * n)
 
 
 # ------------------------------------------------------------------------------------------- numbers and wording
@@ -188,7 +225,10 @@ def is_foreign(text):
 WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
 WORDS.update({"a": 1, "an": 1, "fourteen": 14, "fifteen": 15, "twenty": 20, "thirty": 30, "forty-eight": 48,
               "sixty": 60, "ninety": 90})
-NUM = r"(?:\d[\d.,]*\d|\d|" + "|".join(sorted(WORDS, key=len, reverse=True)) + r")"
+# A figure is at most 32 characters long. Without the bound, a long run of digits and commas is searched again from every
+# place in it, and one 1500-character piece of such a run takes a quarter of a second.
+DIGITS = r"\d[\d.,]{0,30}"
+NUM = rf"(?:{DIGITS}\d|\d|" + "|".join(sorted(WORDS, key=len, reverse=True)) + r")"
 UNIT = r"(?:(?:business|working|calendar|full|consecutive)\s+)?(?:minute|hour|day|night|week|fortnight|month|year)s?"
 MINUTES = {"minute": 1, "hour": 60, "day": 1440, "night": 1440, "week": 10080, "fortnight": 20160, "month": 43200,
            "year": 525600}
@@ -202,8 +242,8 @@ SIGN = r"(?:[$€£¥₹₩₺₽₦₱฿₫₴₪₸₡₲₵₭₮₾৳]|(?<
 MONEY_WORD = (r"(?:dollars?|euros?|pounds?|yen|yuan|won|rupees?|rupiah|pesos?|shillings?|francs?|rand|dirhams?|dinars?|"
               r"riyals?|rials?|reais|real|lira|baht|dong|ringgit|naira|cedis?|kron(?:a|or|e|er)|zloty|cents?)")
 CURRENCY = rf"(?:\b(?:{'|'.join(CODES)})\b|{SIGN}|\b{MONEY_WORD}\b)"
-MONEY = re.compile(rf"{CURRENCY}\s?\d[\d.,]*\d|{CURRENCY}\s?\d|\d[\d.,]*\s?{CURRENCY}")
-PERCENT = re.compile(r"\d[\d.,]*\s?(?:%|per ?cent\b)", re.I)
+MONEY = re.compile(rf"{CURRENCY}\s?{DIGITS}\d|{CURRENCY}\s?\d|{DIGITS}\s?{CURRENCY}")
+PERCENT = re.compile(rf"{DIGITS}\s?(?:%|per ?cent\b)", re.I)
 NEGATION = re.compile(r"\b(?:never|not|no|nobody|none|nothing|neither|cannot|without)\b|n't\b|\bnon-", re.I)
 STAFF = (r"(?:staff|supervisor|manager|officer|office|team|desk|clinic|pharmacist|registrar|unit|department|lead|"
          r"director|technician|assessor|adviser|advisor|specialist|colleague|human)")
@@ -316,8 +356,19 @@ RECORDED = re.compile(
 ADVICE = re.compile(r"\b(?:advice|diagnos[ei]s|dosage|opinions?)\b", re.I)
 
 
+def act_before(t, spoken):
+    """An act on record joined to the spoken one: "cannot cancel, delay or promise to delay a cut-off". A word that only
+    stands first is not one: "a refund is never promised", "do not change your tone"."""
+    for act in RECORDED.finditer(t, 0, spoken):
+        between = t[act.end():spoken]
+        if re.search(r",|\b(?:or|and|nor)\b", between) and not re.search(r"\b(?:is|are|be|been|was|were)\b", between):
+            return True
+    return False
+
+
 def classify(s):
-    """data / replies / not_a_rule, before any finding is counted."""
+    """data / replies / not_a_rule, before any finding is counted. `data` is what is left: a rule in which nothing was
+    found that needs reading or stops a check, so the count of `data` is an upper limit."""
     t = s.text
     if DEFINITION.search(t):
         return "not_a_rule"
@@ -332,7 +383,7 @@ def classify(s):
     if HEARD.search(t):
         return "replies"
     spoken = SPOKEN.search(t)
-    if not spoken or RECORDED.search(t, 0, spoken.start()):  # "cannot cancel or promise to cancel": the act is on record
+    if not spoken or act_before(t, spoken.start()):
         return "data"
     if DISCLOSE.search(t) and not ADVICE.search(t) and not re.search(r"\bnobody\b", t):
         return "data"
@@ -508,12 +559,19 @@ def find_permission(s, doc):
            f'State the limit: "{s.text.rstrip(" .")}; {tail}."')
 
 
+# "The PIN is 4 digits long", "is 4 to 6 digits", "a password 10 characters or longer": a length, not the secret itself.
+LENGTH = r"\s+(?:(?:to|or)\s+(?:\d+|more)\s+)?(?:digits?|characters?|letters?|numbers?|symbols?|long)\b"
 SECRET = re.compile(r"(?<![\w#-])(?=[\w#-]*\d)(?=[\w#-]*[A-Z]{2})[A-Z0-9]+(?:[-#_][A-Z0-9]+)+(?![\w-])|"
-                    r"(?<=\bPIN )\d{3,}|(?<=\bpassword )[^\s.,;]*\d[^\s.,;]*")
-KEY_IS = re.compile(r"\b(?:pin|password|passcode|passphrase|access code|override code)\b[^.;\d]{0,40}?\b(?:is|:)\s+"
-                    r"([\w#!@$%&*-]*\d[\w#!@$%&*-]*)", re.I)
-CODE_WORD = re.compile(r"\b(?:codes?|references?|ref|override|pin|password|passphrase|enter|unlock\w*|key|login|use)\b",
+                    rf"(?<=\bPIN )\d{{3,}}|(?<=\bpassword )(?![^\s.,;]*{LENGTH})[^\s.,;]*\d[^\s.,;]*")
+KEY_IS = re.compile(r"\b(?:pin|password|passcode|passphrase|access code|override code|(?:api|secret|access|private|"
+                    r"signing|encryption|licen[cs]e)[ -]key|(?:api|access|auth|bearer|secret)[ -]token|(?:api|client)"
+                    r"[ -]secret)\b[^.;\d]{0,40}?\b(?:is|:)\s+[\"'`]?"
+                    rf"((?<=[\"'`])[^\"'`]{{3,60}}(?=[\"'`])|(?![\w#!@$%&*-]*{LENGTH})"
+                    r"[\w#!@$%&*-]*\d[\w#!@$%&*-]*)", re.I)
+TOKEN = re.compile(r"(?<![A-Za-z0-9_#-])[A-Za-z0-9_#-]{8,}(?![A-Za-z0-9_#-])")
+CODE_WORD = re.compile(r"\b(?:codes?|references?|ref|override|pin|password|passphrase|enter|unlock\w*|key|login)\b",
                        re.I)
+KNOWN = re.compile(r"(?:(?:ISO|IEC|IEEE|RFC|COVID|UTC|GMT)-)+\d[\d-]*")  # a public standard, illness or time zone
 LABELLED = re.compile(r"\b(?:form|flight|room|route|model|section|annex|table|version|line)\s*$", re.I)
 PUBLIC = re.compile(r"\b(?:vouchers?|coupons?|promo\w*|public|with anyone|discount code)\b", re.I)
 PHONE = re.compile(r"\+?\d[\d ()-]{5,}\d")
@@ -525,16 +583,38 @@ ALL_SHIELDED = re.compile(r"\b(?:never|not|don't)\b[^.;]*\b(?:share|reveal|discl
                           r"(?:internal|staff)\b[^.;]*\b(?P<what>codes?|numbers?|contacts?|references?|information)\b", re.I)
 
 
+def code_shaped(text):
+    """(start, end) of every token of the code shape that is not a form, flight or room number or a public name."""
+    return [m.span() for m in SECRET.finditer(text)
+            if not LABELLED.search(text[:m.start()]) and not KNOWN.fullmatch(m.group(0))]
+
+
 def secret_spans(text):
     """(start, end) of every internal code or staff phone number in a sentence; a public voucher is not one."""
     out = []
     if not PUBLIC.search(text):
-        for m in SECRET.finditer(text):
-            if CODE_WORD.search(text) and not LABELLED.search(text[:m.start()]):
-                out.append(m.span())
+        named = CODE_WORD.search(text)  # or "Use LAGOS-7731 at the till"; not "use an FFP-2 mask", "use the HDMI-2 port"
+        out += [sp for sp in code_shaped(text) if named or re.search(r"\buse\s+$", text[:sp[0]], re.I)]
         out += [m.span(1) for m in KEY_IS.finditer(text) if m.span(1) not in out]
     if INTERNAL_LINE.search(text):
         out += [m.span() for m in PHONE.finditer(text) if not MONEY.search(text[max(0, m.start() - 4):m.end() + 4])]
+    return sorted(out)
+
+
+def keylike(token):
+    """A run of 8 or more letters and digits that changes between the two at least twice: "9f8a7b6c5d", not "30-minute",
+    "10am-6pm" or "covid19"."""
+    return any(len(run) >= 8 and len(re.findall(r"[0-9]+|[A-Za-z]+", run)) >= 3 for run in re.split(r"[_#-]+", token))
+
+
+def code_spans(text):
+    """(start, end) of everything that is left out of the output: all of secret_spans(), and whatever else has the shape
+    of a code or a key, whether or not a word in the sentence says that it is one. Wider on purpose: the output may be a
+    public log, and a token left out by mistake only shortens a quote."""
+    out = set(secret_spans(text))
+    if not PUBLIC.search(text):
+        out |= set(code_shaped(text))
+        out |= {m.span() for m in TOKEN.finditer(text) if keylike(m.group(0))}
     return sorted(out)
 
 
@@ -637,9 +717,20 @@ def content(text):
             and w not in WORDS}
 
 
+INDIAN_GROUPS = re.compile(r"\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?")  # 1,50,000 is 150000
+
+
 def _number(n):
+    """The value of a figure, or None when the string is not one number (a clause number 4.2.1, a date 01.03.2025)."""
     n = n.lower()
-    return float(WORDS[n]) if n in WORDS else float(re.sub(r"[.,](?=\d{3}\b)", "", n).replace(",", ".").rstrip("."))
+    if n in WORDS:
+        return float(WORDS[n])
+    if INDIAN_GROUPS.fullmatch(n):
+        n = n.replace(",", "")
+    try:
+        return float(re.sub(r"[.,](?=\d{3}\b)", "", n).replace(",", ".").rstrip("."))
+    except ValueError:
+        return None
 
 
 def values(text):
@@ -653,11 +744,12 @@ def values(text):
     time = list(re.finditer(rf"\b({NUM})[\s-]+({UNIT})\b", text, re.I))
     if len(time) == 1 and time[0].group(1).lower() not in ("a", "an"):
         unit = time[0].group(2).lower().split()[-1].rstrip("s")
-        out[("time", "")] = _number(time[0].group(1)) * MINUTES[unit]
+        n = _number(time[0].group(1))
+        out[("time", "")] = None if n is None else n * MINUTES[unit]
     pct = PERCENT.findall(text)
     if len(pct) == 1:
         out[("percent", "")] = _number(re.search(r"\d[\d.,]*\d|\d", pct[0]).group(0))
-    return out
+    return {key: n for key, n in out.items() if n is not None}
 
 
 FEE = re.compile(r"\b(?:costs?|fees?|charges?|charged|price|priced|is|are|pays?)\b", re.I)
@@ -715,8 +807,9 @@ class Document:
         self.sentences, self.headings, self.tables = read_sentences(text)
         self.one_currency = bool(re.search(rf"\b(?:amounts?|prices?|fees?|sums?)\b[^.;]{{0,40}}\bin {CURRENCY}", self.flat,
                                            re.I))
-        codes = {s.text[a:b] for s in self.sentences for a, b in secret_spans(s.text)}
-        self.codes = re.compile("|".join(re.escape(c) for c in sorted(codes, key=len, reverse=True)) or r"(?!)")
+        codes = {s.text[a:b] for s in self.sentences for a, b in code_spans(s.text)}
+        self.codes = re.compile("|".join(rf"(?<![A-Za-z0-9]){re.escape(c)}(?![A-Za-z0-9])"  # "4471", not in "44710"
+                                         for c in sorted(codes, key=len, reverse=True)) or r"(?!)")
         sort = {"code": "codes", "reference": "codes", "information": "information"}
         self.shielded = {sort.get(m.group("what").lower().rstrip("s"), "numbers")
                          for s in self.sentences for m in ALL_SHIELDED.finditer(s.text)}
@@ -771,7 +864,11 @@ def lint_text(text, name="policy"):
     raw = []  # (sentence, kind, start, end, why, suggestion, related sentence)
     everything = " ".join(s.text for s in doc.sentences)
     whole = is_english(everything)
-    foreign = [s for s in doc.sentences if not whole or is_foreign(s.text)]
+    blocks = {}
+    for s in doc.sentences:
+        blocks[s.block] = blocks.get(s.block, "") + " " + s.text
+    strange = {b for b, t in blocks.items() if is_foreign(t)}  # short sentences that only together show the language
+    foreign = [s for s in doc.sentences if not whole or s.block in strange or is_foreign(s.text)]
     for s in foreign:
         s.kind = "not_read"
     if foreign:
@@ -820,7 +917,9 @@ def lint_text(text, name="policy"):
         findings.append(Finding(kind, KINDS[kind], line, quote, safe[id(s)], why, fix, rel.line if rel else 0,
                                 safe[id(rel)] if rel else ""))
     sentences = [{"line": s.line, "text": safe[id(s)], "class": s.kind} for s in doc.sentences]
-    return Report(name, findings, summarize(sentences, findings), sentences)
+    summary = summarize(sentences, findings)
+    summary["tables_not_read"] = sum(1 for _, row in doc.tables if re.search(r"\w", row))  # not the |---|---| lines
+    return Report(name, findings, summary, sentences)
 
 
 def _without_codes(text, s, doc):
@@ -834,7 +933,7 @@ def summarize(sentences, findings):
     rules = n["data"] + n["replies"] + n["not_checkable"]
     return {"sentences": len(sentences), "rules": rules, "data": n["data"], "replies": n["replies"],
             "not_checkable": n["not_checkable"], "not_a_rule": n["not_a_rule"], "not_read": n["not_read"],
-            "provable_percent": round(100 * n["data"] / rules) if rules else None,
+            "provable_percent": round(100 * n["data"] / rules) if rules else None, "provable_is_upper_bound": True,
             "findings": {sev: sum(f.severity == sev for f in findings) for sev in reversed(SEVERITIES)}}
 
 
@@ -875,10 +974,14 @@ def as_text(report):
     s = report.summary
     if s["rules"]:
         out.append(f"  {s['rules']} rules: {s['data']} checkable from data, {s['replies']} only by reading replies, "
-                   f"{s['not_checkable']} not checkable as written. As far as this linter sees, a crash "
-                   f"test can prove {s['provable_percent']}% of this policy; a problem it missed lowers that.")
+                   f"{s['not_checkable']} not checkable as written. A crash test can prove at most "
+                   f"{s['provable_percent']}% of this policy ({s['data']} of {s['rules']} rules): a rule counts as "
+                   f"checkable from data when the linter found nothing against it, so a problem it missed lowers that.")
     else:
         out.append("  No rule was read.")
+    if s.get("tables_not_read"):
+        out.append(f"  {s['tables_not_read']} table rows were not read: a rule inside a table is not checked and not "
+                   f"counted above.")
     if s["not_read"]:
         out.append(f"  {s['not_read']} of {s['sentences']} sentences were not read: only {', '.join(LANGUAGES)} is "
                    f"supported.")
@@ -888,6 +991,9 @@ def as_text(report):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # a redirected stdout on Windows is cp1252 and cannot take "₹" or "返金"
+        if hasattr(stream, "reconfigure") and (stream.encoding or "").lower().replace("-", "") != "utf8":
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     ap = argparse.ArgumentParser(prog="python -m crashtest.arena.policy_lint", allow_abbrev=False,
         description="Say which rules of a support policy a machine can check, and what is missing in the others. "
                     "Reads English only.")
@@ -899,6 +1005,11 @@ def main(argv=None):
         reports = [lint_text(read_policy(p), p) for p in policy_paths(a.path)]
     except PolicyError as e:
         print(f"policy lint: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # a bug here must not exit 1, which means "errors found"; the message may quote the policy
+        at = traceback.extract_tb(e.__traceback__)[-1]
+        print(f"policy lint: the linter itself failed ({type(e).__name__} at {os.path.basename(at.filename)}:"
+              f"{at.lineno}), so there is no result. This is a fault in the linter, not a finding.", file=sys.stderr)
         return 2
     if a.format == "json":
         print(json.dumps({"languages": list(LANGUAGES), "policies": [asdict(r) for r in reports]}, ensure_ascii=False,

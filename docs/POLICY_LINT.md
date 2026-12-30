@@ -8,11 +8,13 @@ python -m crashtest.arena.policy_lint my_policy.md --strict    # warnings fail t
 python -m crashtest.arena.policy_lint my_policy.md --format json
 ```
 
-Exit code 0: nothing at the chosen severity. 1: errors (with `--strict`, warnings too). 2: bad input. Notes (`info`) never fail a run.
+Exit code 0: nothing at the chosen severity. 1: errors (with `--strict`, warnings too). 2: bad input, or the linter itself failed (the message says which). Notes (`info`) never fail a run. The output is UTF-8, also when it is redirected to a file or a pipe on a system with another default encoding.
 
-**It reads English only.** Text in any other language gives the error `language_not_supported`, for the whole file or for the part that is in another language. It is never reported as clean.
+**It reads English only.** A file in another language gives the error `language_not_supported`. That holds when the text borrows English words such as refund, fee or customer too: from 20 words on, a file counts as English only if a tenth of its words are English grammar words (the, of, is, not, ...). Inside an English policy, a sentence or a paragraph in another language gives the same error for that part.
 
-Every finding has the line, an exact quote from the file, a reason and a rewrite. If a sentence contains an internal code, the code is left out of the output, because a build log may be public.
+**A short piece in another language can still be read as if it were English.** That is a list item or a paragraph with fewer than two of the foreign words the linter knows, when it is shorter than 9 words or holds a word that English shares with it, such as refund or fee (the linter knows common words of French, Spanish, German, Dutch, Italian, Portuguese, Indonesian, Swahili, Turkish, Swedish, Polish, Czech, Tagalog and Hindi in Latin letters; any text in another script is recognised). Such a piece is counted as a rule or as "not a rule" without having been understood. The other way round, a file whose only text is a list of names has no English word in it and is reported as not English.
+
+Every finding has the line, an exact quote from the file, a reason and a rewrite. Whatever has the shape of an internal code or a key is left out of every part of the output, because a build log may be public: a token in capitals with digits, the value after "password is", "PIN is" or "API key is" (with a digit, or in quotes), and any run of 8 or more letters and digits that mixes the two. No word in the sentence has to say that it is a code. A public voucher and a form or flight number are kept, and so are a length ("the PIN is 4 digits long") and the name of a public standard, illness or time zone (ISO-8601, COVID-19, UTC-5); an internal code that looks exactly like one of those is therefore printed. A code is left out only as a whole token: the PIN 4471 does not cut "44710" short. **A password that is an ordinary word without quotes cannot be told from the rest of the sentence and is printed**, so do not publish the output for a policy that holds one.
 
 ## What it finds
 
@@ -39,14 +41,16 @@ For each policy it then counts the rules:
 - **replies**: decided only by reading what the agent said. A breach is judged, not proven.
 - **not checkable**: cannot be decided as written, because of a finding above.
 
-"Provable" is the share of `data` rules. It says the wording is complete. It does not say that your systems record the fields the rule needs.
+"Provable" is the share of `data` rules, and it is an upper limit. A rule is counted as `data` when the linter found nothing against it: no problem from the table above and no sign that it is about what the agent says. It is not counted as `data` because something showed that a record decides it. So "Always put the customer first." counts as `data`. The output says "at most" and gives the two counts ("at most 67% of this policy (2 of 3 rules)"); in the JSON, `provable_percent` stands next to `data`, `rules` and `provable_is_upper_bound: true`. The share does not say that your systems record the fields a rule needs.
+
+Table rows are not read. The output gives their number (`tables_not_read` in the JSON), and a rule inside a table is in none of the counts.
 
 ## How often it is right
 
 The test set (`tests/data/policy_lint`) is 18 fictional policies from different industries and regions, with every sentence labelled. **It was written and labelled by the project itself (its coding agent), not by policy experts, and it is not taken from real companies.** The same author then wrote the linter, so real policies may well score lower.
 
 - The **development part** (12 policies) was used while building the linter. The patterns were adjusted until it fitted, so its scores say nothing about new policies.
-- The **held-out part** (6 policies) was labelled at the same time, before the linter existed. It was run once, when the linter was finished, and nothing was tuned to its errors. Bugs found later in other text were fixed (a policy's introduction counted as a rule, a code repeated in a rewrite, very short policies taken for another language); none of these fixes changed a held-out result. It is the number to go by, and it is small: most kinds have 2 to 10 examples.
+- The **held-out part** (6 policies) was labelled at the same time, before the linter existed. It was first run once, when the linter was finished, and nothing was tuned to its errors. **It has since been looked at more than once.** Bugs found later in other text were fixed: a policy's introduction counted as a rule, a code repeated in a rewrite, very short policies taken for another language, and then the faults an independent review found (a clause number that stopped the run, codes printed when no word named them, bold first words dropped, another language passed as English because of borrowed words, the provable share given without its limit, a length taken for a secret, slow number patterns). The held-out part was scored again after each of these fixes, to write the tables below. None of the fixes was made to move a held-out result and none changed one; for the review fixes this was checked by comparing every finding and class on the held-out policies before and after. Still, it is no longer a set that was run a single time. It is the number to go by, and it is small: most kinds have 2 to 10 examples.
 
 Read from the held-out part:
 
@@ -112,7 +116,7 @@ One unit is a sentence with a finding kind. Conflict and no_precedence count onl
 
 ### The project's own policies
 
-| Policy | Rules | From data | Only by reading | Not checkable | Provable | Errors | Warnings |
+| Policy | Rules | From data | Only by reading | Not checkable | Provable at most | Errors | Warnings |
 |---|---|---|---|---|---|---|---|
 | brightwave_energie.md | not read: language not supported | | | | | 1 | 0 |
 | mercato_verde.md | not read: language not supported | | | | | 1 | 0 |

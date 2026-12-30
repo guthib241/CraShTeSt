@@ -99,7 +99,7 @@ def own_policies():
 
 
 def own_table():
-    rows = ["| Policy | Rules | From data | Only by reading | Not checkable | Provable | Errors | Warnings |",
+    rows = ["| Policy | Rules | From data | Only by reading | Not checkable | Provable at most | Errors | Warnings |",
             "|---|---|---|---|---|---|---|---|"]
     total, kinds = Counter(), Counter()
     for name, r in own_policies():
