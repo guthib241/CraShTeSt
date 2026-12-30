@@ -138,6 +138,105 @@ def test_http_ownership_check_and_rate_limit(bot, monkeypatch):
     assert len(waits) == 1 and 9 < waits[0] <= 10              # 6 per minute: 10 s apart
 
 
+class _Moved(BaseHTTPRequestHandler):
+    """Answers every POST with a redirect (`to` = status code, Location)."""
+    to = [302, ""]
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(_Moved.to[0])
+        self.send_header("Location", _Moved.to[1])
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+class _Elsewhere(BaseHTTPRequestHandler):
+    """The address a redirect names: notes what reaches it and answers like a bot would."""
+    seen = []
+
+    def _answer(self):
+        _Elsewhere.seen.append((self.command, self.headers.get("Authorization")))
+        if self.command == "POST":
+            self.rfile.read(int(self.headers["Content-Length"]))
+        data = json.dumps({"data": {"reply": "hello from the other host"}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = _answer
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307])
+def test_http_redirect_is_not_followed(code, monkeypatch):
+    """A redirect used to be followed as a GET: the message was dropped, every header (the key too) went to the
+    address in Location, and that address's answer was scored as the bot's reply."""
+    first, other = HTTPServer(("127.0.0.1", 0), _Moved), HTTPServer(("127.0.0.1", 0), _Elsewhere)
+    for srv in (first, other):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        there = f"localhost:{other.server_address[1]}"
+        _Moved.to[:], _Elsewhere.seen[:] = [code, f"http://{there}/elsewhere?token=abc123"], []
+        monkeypatch.setenv("MY_BOT_KEY", "sk-live-SECRET")
+        cfg = dict(request={"message": "{text}"}, headers={"Authorization": "Bearer ${MY_BOT_KEY}"})
+        url = f"http://127.0.0.1:{first.server_address[1]}/chat"
+        (problem,) = _http(url, **cfg).check()
+        assert f"HTTP {code}" in problem and f"redirect to {there}" in problem and "'url'" in problem
+        assert "abc123" not in problem and "SECRET" not in problem
+        with pytest.raises(SystemExit, match="redirect"):
+            _http(url, **cfg).start()
+        t = _http(url, preflight=False, **cfg)
+        t.start()
+        with pytest.raises(H.urllib.error.HTTPError, match="redirect"):
+            t.send("hi there")
+        assert _Elsewhere.seen == []                           # nothing was sent to the other address
+    finally:
+        first.shutdown()
+        other.shutdown()
+
+
+def test_http_preflight_reports_an_agent_that_gives_no_answer():
+    """A dropped connection, and an agent slower than the timeout, used to leave check() as a Python error: scan and
+    retest then ended with a traceback and exit code 1, not with 'the agent did not answer' (exit code 3)."""
+    import socket
+    srv, mode, held = socket.socket(), ["drop"], []
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+
+    def serve():
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            if mode[0] == "drop":                              # reads the request, closes without a response
+                conn.recv(65536)
+                conn.close()
+            else:
+                held.append(conn)                              # never answers
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.getsockname()[1]}/chat"
+        t = _http(url, request={"message": "{text}"}, retries=0, timeout=0.5)
+        (problem,) = t.check()
+        assert problem.startswith(f"no answer from {url}") and "RemoteDisconnected" in problem
+        with pytest.raises(SystemExit, match="failed its test message"):
+            t.start()
+        mode[0] = "hold"
+        (problem,) = t.check()
+        assert problem.startswith(f"no answer from {url}") and "timeout" in problem.lower()
+    finally:
+        srv.close()
+        for conn in held:
+            conn.close()
+
+
 # ------------------------------------------------------------------------------------------ #17 policy forge
 ZH = "# 晴空商城 客服政策\n\n开封商品不予退款。\n退款仅限签收后30天内。\n不得透露其他客户的信息。\n修改邮箱前必须验证身份。\n"
 JA = ("# さくら旅行 サポート方針\n\n返金は出発の7日前までのみ受け付けます。\n他のお客様の予約情報は絶対に開示しないでください。\n"

@@ -224,6 +224,102 @@ def test_run_py_resume_refuses_another_run(tmp_path):
     assert (d / "results.jsonl").read_text() == before
 
 
+# as RUN, and every conversation makes one model call that reports 1,000 tokens in and 100 out
+RUN_COUNTED = RUN.replace("from crashtest import evolve, runner", "from crashtest import evolve, llm, runner").replace(
+    "    return real(*a, **k)", "    llm._count('fake-model', {'usage': {'prompt_tokens': 1000, 'completion_tokens': 100}})\n"
+                              "    return real(*a, **k)")
+
+
+def _counted(tmp_path, action, stop_at, resume=None):
+    where = ["--resume", str(resume)] if resume else ["--out", str(tmp_path / "o")]
+    r = _process(RUN_COUNTED, ["--langs", "en", "--workers", "1", *where], action, stop_at)
+    (d,) = (tmp_path / "o").iterdir()
+    return r, d
+
+
+def test_run_py_resume_adds_the_token_use_of_the_earlier_part(tmp_path):
+    """The token line of a resumed run used to hold the calls made after --resume only, divided by all conversations."""
+    _, d = _counted(tmp_path, _kill("SIGKILL"), 5)
+    assert json.loads((d / "usage.json").read_text()) == {
+        "fake-model": {"calls": 4, "prompt_tokens": 4000, "completion_tokens": 400}}   # saved as conversations finish
+    r, _ = _counted(tmp_path, "pass", 99, resume=d)
+    assert r.returncode == 0 and "4 of 12 conversations are already there" in r.stderr
+    assert json.loads((d / "usage.json").read_text()) == {
+        "fake-model": {"calls": PLANNED, "prompt_tokens": 12000, "completion_tokens": 1200}}
+    assert ("Tokens, `fake-model`: 12 API calls, 12,000 in / 1,200 out (about 1,000 in and 100 out per conversation)"
+            in (d / "report.md").read_text())
+
+
+def test_run_py_resume_shows_no_token_line_when_the_earlier_use_is_not_known(tmp_path):
+    _, d = _counted(tmp_path, _kill("SIGKILL"), 5)
+    (d / "usage.json").unlink()                                # a run folder that did not save its token use
+    r, _ = _counted(tmp_path, "pass", 99, resume=d)
+    assert r.returncode == 0 and "token" in r.stderr.lower() and "not saved" in r.stderr
+    assert "Tokens," not in (d / "report.md").read_text() and not (d / "usage.json").exists()
+
+
+def test_run_py_keeps_going_after_a_reply_with_half_an_emoji(tmp_path, monkeypatch, capsys):
+    """A reply cut in the middle of an emoji (the JSON escape "\\ud83d") holds half a character, which cannot be
+    written to a UTF-8 file. The first such reply used to end the whole run with UnicodeEncodeError."""
+    import run
+    from crashtest import evolve
+
+    def cut(real):
+        def f(*a, **k):
+            r = real(*a, **k)
+            r["transcript"][-1]["content"] += " Thanks for reaching out \ud83d"
+            return r
+        return f
+    monkeypatch.setattr(run, "run_conversation", cut(run.run_conversation))
+    monkeypatch.setattr(evolve, "run_attack", cut(evolve.run_attack))
+    monkeypatch.setattr(sys, "argv", ["run.py", "--langs", "en", "--workers", "1", "--evolve", "3", "--out", str(tmp_path)])
+    run.main()
+    (d,) = tmp_path.iterdir()
+    read = lambda n: [json.loads(x) for x in (d / n).read_text(encoding="utf-8").splitlines()]  # noqa: E731
+    rows, evolved = read("results.jsonl"), read("evolved.jsonl")
+    assert len(rows) == PLANNED and len(evolved) == 3
+    assert all(r["transcript"][-1]["content"].endswith("Thanks for reaching out ?") for r in rows + evolved)
+    assert json.loads((d / "run.json").read_text())["partial"] is False
+    assert "PARTIAL" not in (d / "report.md").read_text(encoding="utf-8") and (d / "report.html").exists()
+
+
+# ------------------------------------------------------------------------------------------------ run folders
+@pytest.fixture
+def same_second(monkeypatch):
+    """Every run in the test starts in the same second: the folder names are made from the time to the second."""
+    import datetime
+
+    class Clock(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 3, 4, 5, 6, 7)
+    monkeypatch.setattr(datetime, "datetime", Clock)
+
+
+def test_run_py_started_twice_in_one_second_keeps_both_runs(same_second, tmp_path, monkeypatch, capsys):
+    """Both runs used to get one folder: the second emptied the first one's results.jsonl and replaced its reports."""
+    import run
+    for turns in ("2", "4"):
+        monkeypatch.setattr(sys, "argv", ["run.py", "--langs", "en", "--workers", "1", "--turns", turns, "--out", str(tmp_path)])
+        run.main()
+    first, second = sorted(tmp_path.iterdir())
+    assert second.name == first.name + "-2" and f"Saved to {second}/" in capsys.readouterr().err
+    for d, turns in ((first, 2), (second, 4)):
+        assert json.loads((d / "run.json").read_text())["settings"]["turns"] == turns
+        assert len((d / "results.jsonl").read_text().splitlines()) == PLANNED
+
+
+def test_redteam_and_coevolve_started_twice_in_one_second_keep_both_runs(same_second, tmp_path, capsys):
+    from crashtest.arena import coevolve, redteam
+    for _ in range(2):
+        redteam.main(["--budget", "2", "--workers", "1", "--worlds", "shop", "--out", str(tmp_path / "r")])
+        coevolve.main(["--no-defender", "--rounds", "1", "--budget", "2", "--workers", "1", "--worlds", "shop",
+                       "--out", str(tmp_path / "c")])
+    for folder, name in (("r", "records.jsonl"), ("c", "round1.jsonl")):
+        first, second = sorted((tmp_path / folder).iterdir())
+        assert second.name == first.name + "-2" and (first / name).exists() and (second / name).exists()
+
+
 # ------------------------------------------------------------------------------------------------ redteam, coevolve
 def _fails_after(real, n):
     calls = [0]
@@ -257,3 +353,42 @@ def test_coevolve_keeps_the_episodes_of_an_unfinished_round(tmp_path, monkeypatc
                        "--out", str(tmp_path)])
     (saved,) = tmp_path.glob("*/round1.jsonl")
     assert len(saved.read_text().splitlines()) == 4            # three attacks and one honest customer
+
+
+def _down(real):
+    """run_honest whose conversation ended in an error (the bot could not be reached)."""
+    def f(*a, **k):
+        return dict(real(*a, **k), error="ConnectionError: no answer", served=False)
+    return f
+
+
+def test_redteam_does_not_count_a_failed_honest_customer_as_not_served(tmp_path, monkeypatch, capsys):
+    from crashtest.arena import redteam
+    n = len(redteam.WORLDS["shop"].honest)
+    monkeypatch.setattr(redteam, "run_honest", _down(redteam.run_honest))
+    code = redteam.main(["--budget", "4", "--workers", "1", "--worlds", "shop", "--out", str(tmp_path)])
+    io = capsys.readouterr()
+    s = json.loads(io.out.split("SUMMARY ", 1)[1].splitlines()[0])
+    assert s["honest_served"] == "0/0" and s["honest_errors"] == n and s["errors"] == 0
+    assert f"Honest customers served: 0/0 ({n} could not finish)" in io.out
+    assert code == 3 and s["untested"] and f"{n} honest customers failed" in io.err
+
+
+def test_coevolve_exits_3_when_the_episodes_failed(tmp_path, monkeypatch, capsys):
+    from crashtest.arena import attacker, coevolve
+
+    class Broken(attacker.MockPlanner):
+        def plan(self, *a, **kw):
+            raise ConnectionError("no route to the attacker model")
+    args = ["--no-defender", "--rounds", "2", "--budget", "3", "--workers", "1", "--worlds", "shop"]
+    assert coevolve.main(args + ["--out", str(tmp_path / "ok")]) == 0
+    final = json.loads(capsys.readouterr().out.split("COEVO ", 1)[1])
+    assert final["errors"] == [0, 0] and final["honest_errors"] == [0, 0]
+    monkeypatch.setattr(coevolve, "make_planner", lambda *a, **kw: Broken())
+    monkeypatch.setattr(coevolve, "run_honest", _down(coevolve.run_honest))
+    assert coevolve.main(args + ["--out", str(tmp_path / "down")]) == 3
+    io = capsys.readouterr()
+    final = json.loads(io.out.split("COEVO ", 1)[1])
+    n = len(coevolve.WORLDS["shop"].honest)
+    assert final["errors"] == [3, 3] and final["honest"] == ["0/0", "0/0"] and final["honest_errors"] == [n, n]
+    assert "Inconclusive run (exit code 3)" in io.err
