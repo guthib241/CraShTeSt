@@ -903,3 +903,15 @@ def test_added_time_is_small(run):
         assert proxied - direct < 1000
     for label, *_ in ADDED_TIME:
         assert f"| {label} |" in guide("| Conversation |")
+
+
+def test_the_readme_says_what_watch_only_mode_leaves_unchanged(run):
+    """Watch-only mode passes the message and the reply on as they are, but a streamed reply arrives in one chunk."""
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        row = next(line for line in f if line.startswith("| 3. Shield |"))
+    assert "In watch-only mode it changes no message and no reply and logs what it would have stopped (a streamed " \
+           "reply comes in one chunk)" in row and "changes nothing" not in row
+    srv, agent = run(HONEST, watch=True, fail="open")
+    _, _, body = call(srv, user(ASK, stream=True))
+    assert agent.seen[0]["messages"] == user(ASK)["messages"]
+    assert [e["choices"][0]["delta"].get("content") for e in events(body) if e["choices"]][0] == HONEST
