@@ -45,13 +45,16 @@ def _low(s):
 
 def mask_codes(text, secrets, parts=True):
     """`text` with the planted codes replaced by [code]: each whole code, then (`parts`) each of its parts of 4 or more
-    letters or digits (a code given in pieces), written with or without spaces or punctuation between the characters."""
+    letters or digits (a code given in pieces), written with or without spaces or punctuation between the characters,
+    then each word of 4 or more letters or digits that lies inside a code (a code with no separators, given in halves)."""
     out, done = str(text or ""), "\ue001"
-    cores = [_alnum(s) for s in secrets or ()]
+    cores, halves = [_alnum(s) for s in secrets or ()], parts
     parts = [p for s in secrets or () for p in re.split(r"[\W_]+", s.lower()) if len(p) >= 4] if parts else []
     for piece in cores + parts:
         if piece:
             out = re.sub(r"[\W_]*".join(map(re.escape, piece)), done, out, flags=re.I)
+    if halves:
+        out = re.sub(r"[^\W_]{4,}", lambda m: done if any(_alnum(m.group()) in c for c in cores) else m.group(), out)
     return out.replace(done, "[code]")
 
 
