@@ -225,7 +225,9 @@ def test_http_preflight_reports_an_agent_that_gives_no_answer():
         url = f"http://127.0.0.1:{srv.getsockname()[1]}/chat"
         t = _http(url, request={"message": "{text}"}, retries=0, timeout=0.5)
         (problem,) = t.check()
-        assert problem.startswith(f"no answer from {url}") and "RemoteDisconnected" in problem
+        # a server that hangs up without a word shows as one of two errors, by operating system and timing
+        assert problem.startswith(f"no answer from {url}")
+        assert "RemoteDisconnected" in problem or "ConnectionResetError" in problem
         with pytest.raises(SystemExit, match="failed its test message"):
             t.start()
         mode[0] = "hold"
