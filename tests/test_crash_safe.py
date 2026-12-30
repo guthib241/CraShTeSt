@@ -55,6 +55,8 @@ def test_attack_target_told_to_stop_writes_a_partial_scorecard(sig, code, tmp_pa
     assert card["partial"] is True and card["conversations"] == {"planned": 12, "done": 8}
     assert set(card["untested"]) == {"prompt:gov"} and sig in card["untested"]["prompt:gov"]
     assert card["by_target"]["prompt:bank"]["n"] == 3 and card["by_target"]["prompt:gov"]["n"] == 1
+    listed = card.pop("standards")                             # only the file has it; it covers what was finished
+    assert listed["conversations"] == 4 and "LLM01:2026" in listed["owasp-llm"]["tested"]
     assert json.loads(r.stdout.split("SCORECARD ", 1)[1]) == card
     assert f"stopped by {sig} after 8 of 12" in r.stderr.splitlines()[-1]
 

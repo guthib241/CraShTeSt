@@ -135,6 +135,7 @@ def test_the_report_says_what_was_tested_in_owasp_and_atlas_terms(judge, policy,
     state = {x["id"]: x["status"] for x in owasp["entries"]}
     assert len(state) == 10 and state["LLM07:2026"] == "tested" and state["LLM04:2026"] == "not tested"
     assert card["standards"]["conversations"] == 12 and not card["standards"]["goals_not_in_the_mapping"]
+    assert "standards" not in card["arena"], "once is enough"
     page = html.unescape(open(os.path.join(d, "report.html"), encoding="utf-8").read())
     assert all(x["id"] in page and x["name"] in page for x in owasp["entries"])
     assert owasp["version"] in page and atlas["version"] in page and "not a compliance claim" in page
