@@ -499,3 +499,13 @@ def test_the_recording_tool_stops_at_the_number_it_announced(tmp_path, monkeypat
         assert len(seen) == 5
     assert "more than the 5 model calls that were announced" in capsys.readouterr().err
     assert len(open("private/short.jsonl").read().splitlines()) == 5
+
+
+def test_the_guide_names_what_exists():
+    doc = open(os.path.join(ROOT, "docs", "REPLAY.md"), encoding="utf-8").read()
+    for path in ("crashtest/replay.py", "tools/record_cassette.py", "tests/test_replay.py", "tests/replay_demo.py",
+                 "tests/data/replay/store_refund.jsonl"):
+        assert path.split("/")[-1] in doc and os.path.exists(os.path.join(ROOT, path)), path
+    assert replay.ENV_MODE in doc and replay.ENV_PATH in doc and replay.DEFAULT_FOLDER in doc
+    assert "replay miss: no recorded answer for this model call" in doc
+    assert "not a new measurement" in doc and all(f"`{m}`" in doc for m in replay.MODES)

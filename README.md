@@ -342,6 +342,9 @@ new recordings (`CT_LOG_RECORDS=1`), save the `RECORD` lines under `tools/replay
 `python tools/build_replay.py`. The bot avatar is drawn with
 [open-bot-avatar](https://github.com/DominikScholz/open-bot-avatar) (MIT).
 
+For tests, the answers of the models in a run can be recorded once into a cassette file and replayed later with no
+model and no key ([docs/REPLAY.md](docs/REPLAY.md)). A replay is the same answers again, not a new measurement.
+
 ## Run it
 
 Python 3.9 or newer (CI runs 3.12). The crash-test pipeline below (`run.py`, the Shield, the benchmark) needs only
