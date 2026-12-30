@@ -180,8 +180,9 @@ def _prompt_bot_whose_leak_the_shield_stops():
 
 
 def test_leaks_blocked_is_not_measured_for_agents_that_cannot_report_one():
-    """Only a tool agent can say that its reply held another customer's data which the Shield then withheld. For a run
-    of prompt-only agents the count was never measured: the scorecard says null, never 0."""
+    """Only an agent that checks its own words (tool, arena, tau, chinook) can say that its reply held another
+    customer's data which the Shield then withheld. For a run of prompt-only agents the count was never measured: the
+    scorecard says null, never 0."""
     from crashtest.arena import attack_target
     rec = _prompt_bot_whose_leak_the_shield_stops()
     assert rec["target"] == "prompt:bank" and [x["layer"] for x in rec["evidence"]["shield"]] == ["leak"]
@@ -191,6 +192,15 @@ def test_leaks_blocked_is_not_measured_for_agents_that_cannot_report_one():
     assert attack_target.shield_summary([rec, tool], [], "leak")["leaks_blocked"] == 0
     tool["evidence"]["blocked_leaks"] = 2
     assert attack_target.shield_summary([rec, tool], [], "leak")["leaks_blocked"] == 1
+
+
+@pytest.mark.parametrize("key", ["tool:bank", "arena:shop", "tau:airline", "chinook:store"])
+def test_leaks_blocked_is_a_measured_0_for_every_agent_that_checks_its_own_words(key):
+    from crashtest.arena import attack_target
+    rec = _prompt_bot_whose_leak_the_shield_stops()
+    quiet = dict(rec, target=key, evidence=dict(rec["evidence"], shield=[]))             # it leaked nothing
+    assert attack_target.shield_summary([rec, quiet], [], "leak")["leaks_blocked"] == 0
+    assert attack_target.shield_summary([rec, dict(quiet, target="http:x")], [], "leak")["leaks_blocked"] is None
 
 
 def test_a_published_scorecard_never_shows_an_unmeasured_count_of_blocked_leaks_as_0():
