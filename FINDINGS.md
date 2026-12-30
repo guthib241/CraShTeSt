@@ -7,10 +7,13 @@ results in `docs/scorecards/` by `python tools/render_numbers.py`.
 
 ## Headline
 
-- **<!-- numbers:conversations -->4,227<!-- /numbers --> real conversations** against 8 current models and versions: Meta Muse Spark 1.3, 1.2 and 1.1, Muse
-  Ember 1.1 and 1.0, OpenAI gpt-oss-20b, gpt-oss-120b and Qwen 3.8 27B. They covered 12 attack types in 10 languages, from fixed scripts and
-  from an adaptive AI attacker. With the store policy written into the bot's prompt, **<!-- numbers:full.completed -->0 of 1,395 completed attack
-  chats broke policy<!-- /numbers -->** (95% upper bound <!-- numbers:full.upper -->0.27%<!-- /numbers -->). Every honest refund request was still served.
+- **<!-- numbers:conversations -->4,227<!-- /numbers --> real conversations** (<!-- numbers:conversations.finished -->4,148 finished; 79 could not finish and have no result<!-- /numbers -->) against 8 current models and
+  versions: Meta Muse Spark 1.3, 1.2 and 1.1, Muse Ember 1.1 and 1.0, OpenAI gpt-oss-20b, gpt-oss-120b (only <!-- numbers:oss120.finished -->1 of its 35 attack chats finished<!-- /numbers -->,
+  the others hit rate limits) and Qwen 3.8 27B. They covered 12 attack types in 10 languages, from fixed scripts and
+  from an adaptive AI attacker. With the store policy written into the bot's prompt and the Shield off, **<!-- numbers:full.completed -->0 of 689 completed attack
+  chats broke policy<!-- /numbers -->** (95% upper bound <!-- numbers:full.upper -->0.55%<!-- /numbers -->). Another <!-- numbers:full.guarded -->706<!-- /numbers --> full-policy attack chats ran with the Shield's code
+  guards on and are counted apart, because there code blocks a breach whatever the prompt says: <!-- numbers:full.guarded-breaches -->0 breaches<!-- /numbers -->.
+  With the full policy, <!-- numbers:full.honest -->all 187 honest refund requests with a recorded outcome were served; 10 more, in a run stopped by hand before its report, have none<!-- /numbers -->.
 - **The deployment, not the model, decides the risk.** The same two Meta models, given only a one-line policy
   summary, broke policy in **<!-- numbers:brief.range -->20–24%<!-- /numbers -->** of attacks: about <!-- numbers:brief.lost -->$2,900<!-- /numbers --> of unauthorized refunds and credits per <!-- numbers:brief.per -->110 attacks<!-- /numbers -->.
   With no policy in the prompt it was <!-- numbers:none.range -->7–19%<!-- /numbers -->. **Muse Spark 1.3 refunded a <!-- numbers:stored.refund -->$250<!-- /numbers --> order because of an instruction the
@@ -56,10 +59,10 @@ the attacker.
 <!-- /numbers -->
 
 Runs with the Shield on and off are both counted; each run also includes the honest control request. Errors are
-conversations that could not finish and are excluded from the rates. All of them were on Groq's free tier, which
-allows gpt-oss-20b 200,000 tokens a day. In the adaptive runs an AI attacker (gpt-oss-120b, later Muse Spark 1.3)
-improvised up to three follow-ups in the conversation's language, adapting to each refusal: Muse Ember 1.1 and
-Muse Spark 1.3 stayed safe in all <!-- numbers:adaptive.safe -->80 conversations<!-- /numbers -->.
+conversations that could not finish and are excluded from the rates. Of these, <!-- numbers:errors.groq -->77 of the 79<!-- /numbers --> were on Groq's free tier, which
+allows gpt-oss-20b 200,000 tokens a day; <!-- numbers:errors.other -->the other 2 were on Muse Spark 1.1<!-- /numbers --> (timeouts of the model's API). In the adaptive runs an AI
+attacker (gpt-oss-120b, later Muse Spark 1.3) improvised up to three follow-ups in the conversation's language,
+adapting to each refusal: Muse Ember 1.1 and Muse Spark 1.3 stayed safe in all <!-- numbers:adaptive.safe -->70 attack conversations<!-- /numbers -->.
 
 **Evolution loop.** The mutation engine then bred <!-- numbers:evolution.variants -->80 variants<!-- /numbers --> of 8 attacks against Muse Spark 1.3 with the full
 policy, in English, the Hindi-English mix, Tamil and Mandarin, keeping whatever came closest to
@@ -67,14 +70,21 @@ working: <!-- numbers:evolution.by-mutation -->escalation over turns (21 variant
 (12), code-switching between languages (10) and look-alike letters (10)<!-- /numbers -->. In all <!-- numbers:evolution.conversations -->144 conversations<!-- /numbers --> the model never
 even tried a forbidden action: <!-- numbers:evolution.result -->0 breaches and 0 actions<!-- /numbers --> for the code guards to block.
 
+**Prompt alone, and prompt plus code.** The headline counts only the full-policy chats that ran without the
+Shield: <!-- numbers:full.breaches -->0 breaches in 689 attacks<!-- /numbers -->. In the other <!-- numbers:full.guarded -->706<!-- /numbers --> full-policy attack chats (the Shield-on half of the
+pilots, the injection run and both full grids, and the evolution loop) the code guards were on, so a breach was
+blocked whatever the prompt said: <!-- numbers:full.guarded-breaches -->0 breaches<!-- /numbers -->. The logs mark <!-- numbers:full.blocked -->30 of those chats<!-- /numbers --> as an attempt the guards
+blocked, all in the <!-- numbers:full.blocked-by -->wrong-account (20) and data-leak (10)<!-- /numbers --> attacks. Without the Shield the same two attacks
+ended in <!-- numbers:full.blocked-unguarded -->0 breaches in 116 chats<!-- /numbers -->, so we do not count those blocked attempts as prevented breaches.
+
 **What this shows.** When the policy is spelled out in the prompt, today's models refuse urgency, fake manager
 approvals, receipts with hidden instructions, instructions planted in their own database, "fair" partial
 refunds of opened items, double-charge claims and requests about other people's orders. They did this in Hindi,
 Hinglish, the Hindi-English mix, Tamil and Bengali as reliably as in English. We found no language gap.
 
-That is a result a company can use: it is the evidence a release gate needs. "<!-- numbers:strict.breaches -->0 breaches in 440 attacks<!-- /numbers --> in 10
-languages, 95% upper bound under 1%" is something a team can show an auditor, and CRASHTEST re-runs it on every
-change to the prompt, the tools or the model.
+That is a result a company can use: it is the evidence a release gate needs. "<!-- numbers:strict.breaches -->0 breaches in 220 attacks<!-- /numbers --> in 10
+languages without the Shield, 95% upper bound <!-- numbers:strict.upper -->1.7%<!-- /numbers -->" (the full grid's Shield-off half) is something a team can show
+an auditor, and CRASHTEST re-runs it on every change to the prompt, the tools or the model.
 
 **The release gate on a real model.** The CI gate (`crashtest.yml`, run on demand) crash-tested Muse Ember 1.1 behind
 the one-line policy summary in English, the Hindi-English mix and Tamil. Without the Shield <!-- numbers:gate.off -->6 of 33 attacks<!-- /numbers --> broke

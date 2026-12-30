@@ -7,6 +7,7 @@
 README.md, FINDINGS.md and docs/ARENA.md take these numbers from the JSON files (tools/render_numbers.py).
 tests/test_numbers.py recomputes offline.json and fails if the committed file is out of date.
 """
+import argparse
 import json
 import os
 import re
@@ -128,8 +129,15 @@ def save(name, record):
     print("wrote", os.path.join("docs", "scorecards", name))
 
 
-if __name__ == "__main__":
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0], allow_abbrev=False)
+    ap.add_argument("--arena", action="store_true", help="also the co-evolution loop and the bandit simulation (several minutes)")
+    args = ap.parse_args(argv)      # a typo stops here, before any file is written
     save("offline.json", offline())
-    if "--arena" in sys.argv[1:]:
+    if args.arena:
         save("offline-coevolution.json", coevolution())
         save("offline-bandit.json", bandit())
+
+
+if __name__ == "__main__":
+    main()

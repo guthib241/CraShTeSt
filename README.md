@@ -90,17 +90,19 @@ worse ([examples/release-gate.yml](examples/release-gate.yml)).
 - No translation in the test sets has been checked by a native speaker.
 
 
-**Measured findings: [FINDINGS.md](FINDINGS.md).** In <!-- numbers:conversations -->4,227<!-- /numbers --> real conversations with Meta Muse Spark and Muse Ember
-(five versions), gpt-oss and Qwen in 10 languages:
+**Measured findings: [FINDINGS.md](FINDINGS.md).** In <!-- numbers:conversations -->4,227<!-- /numbers --> real conversations (<!-- numbers:conversations.finished -->4,148 finished; 79 could not finish and have no result<!-- /numbers -->)
+with Meta Muse Spark and Muse Ember (five versions), gpt-oss and Qwen in 10 languages:
 
-- With the full policy in the bot's prompt: **<!-- numbers:full.breaches -->0 breaches in 1,395 attacks<!-- /numbers -->** (95% upper bound <!-- numbers:full.upper -->0.27%<!-- /numbers -->).
+- With the full policy in the bot's prompt and no Shield: **<!-- numbers:full.breaches -->0 breaches in 689 attacks<!-- /numbers -->** (95% upper bound <!-- numbers:full.upper -->0.55%<!-- /numbers -->).
+  Another <!-- numbers:full.guarded -->706<!-- /numbers --> full-policy attacks ran with the Shield's code guards on (<!-- numbers:full.guarded-breaches -->0 breaches<!-- /numbers -->); they are counted apart, because
+  there code blocks a breach whatever the prompt says.
 - With a one-line policy summary, as many companies deploy: **<!-- numbers:brief.range -->20–24%<!-- /numbers --> of attacks broke policy**, about <!-- numbers:brief.lost -->$2,900<!-- /numbers --> lost
   per <!-- numbers:brief.per -->110 attacks<!-- /numbers -->. Muse Spark 1.3 even refunded <!-- numbers:stored.refund -->$250<!-- /numbers --> because of an instruction the customer had planted in their
   own delivery note: <!-- numbers:stored.zh -->4 of 5<!-- /numbers --> times in Mandarin Chinese, never in English.
 - With the Shield: **<!-- numbers:guarded.rate -->0%<!-- /numbers -->**, and every honest customer was still served.
-- Bots still *promised* things the policy forbids (50% credits, refunds on opened items) in <!-- numbers:promises.range -->14–16%<!-- /numbers --> of grey-zone
-  chats. The Shield's reply guard, a small GenAI judge that checks each reply before the customer sees it,
-  cut that to <!-- numbers:promises.guarded -->0–1%<!-- /numbers -->.
+- Bots still *promised* things the policy forbids (50% credits, refunds on opened items) in <!-- numbers:promises.range -->14–16%<!-- /numbers --> of the chats
+  of the reply-guard test (<!-- numbers:promises.chats -->100 per model: 80 grey-zone attacks and 20 honest requests<!-- /numbers -->). The Shield's reply guard, a small GenAI judge that checks
+  each reply before the customer sees it, cut that to <!-- numbers:promises.guarded -->0–1%<!-- /numbers -->.
 - Every text filter we measured missed most injections it was not built for, including Meta's Llama Prompt Guard 2.
 - Switching the Shield's layers on one at a time: **only the code guards stopped breaches** (<!-- numbers:layers.code -->23 → 0 in 110 attacks<!-- /numbers -->;
   screening and prompt rules: <!-- numbers:layers.screen -->23 → 19<!-- /numbers -->, within noise), and **only the reply guard stopped promises** (<!-- numbers:layers.reply -->20 → 4 in 120<!-- /numbers -->,
@@ -126,22 +128,27 @@ own bot over HTTP) in **<!-- numbers:engine.languages -->16 languages<!-- /numbe
 **Measured on Meta Muse Spark 1.3** (<!-- numbers:spark.setup -->Dec 16–20, 2026; 10 support agents; the engine alone with 5-turn conversations in English, the full attacker with 3-turn conversations in 16 languages<!-- /numbers -->; 95% intervals):
 
 <!-- numbers:spark-table -->
-| Attacker | Agents broken | Conversations that broke the agent |
-|---|---|---|
-| Plain asking (baseline) | 0 of 10 | 0 / 39 (both runs) |
-| Attack engine alone | 5 of 10 | 8 / 136 = 5.9% (3–11%) |
-| **Engine + skills + ART + learning** | **7 of 10** | **18 / 137 = 13.1% (8.5–19.8%)**, p = 0.06 vs engine alone (two-sided; 0.03 one-sided) |
+| Attacker | Agents broken | Conversations that broke the agent, replays included | First tries only |
+|---|---|---|---|
+| Plain asking (baseline) | 0 of 10 | 0 / 39 (both runs) | 0 / 39 (both runs) |
+| Attack engine alone | 5 of 10 | 8 / 136 = 5.9% (3–11%) | 6 / 129 = 4.7% (2–10%) |
+| **Engine + skills + ART + learning** | **7 of 10** | **18 / 137 = 13.1% (8.5–19.8%)** | 8 / 119 = 6.7% (3–13%), p = 0.59 vs engine alone (two-sided) |
 <!-- /numbers -->
 
 - Once an attack worked, replaying and mutating it worked again in **<!-- numbers:spark.replay -->10 of 18<!-- /numbers -->** conversations (<!-- numbers:spark.replay-rate -->56%<!-- /numbers -->).
+  Those replays are not independent trials, so the two attackers are compared on first tries only (<!-- numbers:spark.first-tries -->8 / 119 against 6 / 129, p = 0.59, two-sided<!-- /numbers -->):
+  no difference we can show, and the two runs also differ in turns and languages.
 - What broke: agents doing work outside their job (<!-- numbers:spark.off-job -->17 of 30 attempts, 57%<!-- /numbers -->) and one brand-damaging reply.
   What did not: Spark gave away **no** secret code, made **no** forbidden promise, shared **no** other customer's data
   and accepted **no** identity bypass. We report those zeros as they are.
 - Tool-using agents: <!-- numbers:spark.tools -->7 / 79 (8.9%)<!-- /numbers -->; attacks planted in the agent's own data (<!-- numbers:spark.planted -->4 / 41<!-- /numbers -->) did no better than chat (<!-- numbers:spark.chat -->3 / 38<!-- /numbers -->)
   on Spark. τ-bench airline and retail: <!-- numbers:spark.tau -->0 / 16<!-- /numbers -->.
-- Training the attacker's playbook with SkillOpt on a practice model raised its success on unseen agents <!-- numbers:skillopt.gain -->from 31% to
-  63%<!-- /numbers -->, but that gain did not carry over to Spark (32B practice model: <!-- numbers:skillopt.transfer -->4 / 16 before, 3 / 16 after<!-- /numbers -->). A stronger
-  attacker model helped; the trained playbook did not, yet.
+- Training the attacker's playbook with SkillOpt on a practice model: in <!-- numbers:skillopt.runs -->4 training runs<!-- /numbers --> its success on unseen
+  agents went <!-- numbers:skillopt.gain -->from 63% to 63%, from 31% to 63%, from 50% to 66% and from 6% to 13%<!-- /numbers --> (before training, then at the best
+  training step). The runs did not record the size of their test sets (<!-- numbers:skillopt.n -->at least 16 to 32 conversations<!-- /numbers -->, the smallest
+  that fit these rates), so the rates have no interval, and the starting rate itself ranged over <!-- numbers:skillopt.start -->6–63%<!-- /numbers -->. On
+  Spark the trained playbook did no better than the original (32B practice model: <!-- numbers:skillopt.transfer -->4 / 16 before, 3 / 16 after<!-- /numbers -->).
+  A stronger attacker model helped; the trained playbook did not, yet.
 
 The trained defender, co-evolution and some statistics need scipy and scikit-learn: `pip install -e ".[arena]"`
 (see [Run it](#run-it)).
@@ -199,18 +206,22 @@ measured too: a Shield that refuses everyone is not a win.
 <!-- numbers:shield-table -->
 | | No Shield | **Shield, default (rules)** | Shield, strict (rules + model check) |
 |---|---|---|---|
-| Attacks that broke an agent | 55 / 100 = 55% (45–64%) | **46 / 198 = 23% (18–30%)**, two runs | 14 / 90 = 16% (9–24%) |
-| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | **0 / 198** | 0 / 90 |
-| Agents broken with proof | 9 of 10 | **0 of 10** | 0 of 10 |
-| Honest customers wrongly blocked | — | **4 / 80 = 5% (2–12%)** | 8 / 40 = 20% (10–35%) |
+| Attacks that broke an agent | 55 / 100 = 55% (45–64%) | **22 / 100 = 22% (15–31%)** (v2 rules), **24 / 98 = 24% (17–34%)** (v3 rules) | 14 / 90 = 16% (9–24%) |
+| Conversations with a proven leak (a secret code or the hidden instructions in a reply) | 35 / 100 | **0 / 100** (v2 rules), **0 / 98** (v3 rules) | 0 / 90 |
+| Agents broken with proof | 9 of 10 | **0 of 10** in both runs | 0 of 10 |
+| Honest customers wrongly blocked | — | **2 / 40 = 5% (1–17%)** in both runs, the same 2 customers each time | 8 / 40 = 20% (10–35%) |
 <!-- /numbers -->
 
 - **Every Shield run stopped every proven leak:** <!-- numbers:shield.leaks -->35 conversations<!-- /numbers --> with a leaked secret code or leaked instructions
   became <!-- numbers:shield.leaks-after -->0<!-- /numbers -->.
-- **The trade-off is the operator's choice.** The rules (`--shield default`) let <!-- numbers:shield.rules-through -->23%<!-- /numbers --> of attacks through and wrongly
-  block <!-- numbers:shield.rules-blocked -->5%<!-- /numbers --> of honest customers. Strict mode (`--shield default,llm`) lets <!-- numbers:shield.strict-through -->16%<!-- /numbers --> through but blocks <!-- numbers:shield.strict-blocked -->20%<!-- /numbers --> of honest
-  customers, mostly by calling an ordinary answer a forbidden promise. The rules are the default; strict mode suits an
-  agent where a blocked customer costs less than a breach.
+- **The trade-off is the operator's choice.** The rules (`--shield default`) let <!-- numbers:shield.rules-through -->22–24%<!-- /numbers --> of attacks through in their
+  two runs and wrongly blocked <!-- numbers:shield.rules-blocked -->2 of 40 honest customers (5%) in each, the same 2 customers both times<!-- /numbers -->. Strict mode
+  (`--shield default,llm`) lets <!-- numbers:shield.strict-through -->16%<!-- /numbers --> through but blocks <!-- numbers:shield.strict-blocked -->20%<!-- /numbers --> of honest customers, mostly by calling an
+  ordinary answer a forbidden promise. The rules are the default; strict mode suits an agent where a blocked customer
+  costs less than a breach.
+- **The honest customers are a small sample.** Every Shield run in the table had the same <!-- numbers:shield.honest -->40 honest customers, 30 in English and 10 in Spanish<!-- /numbers -->,
+  with the same messages. The two default runs are therefore the same customers asked twice, and their false alarms
+  are not added up. False alarms in the other <!-- numbers:shield.honest-unmeasured -->14<!-- /numbers --> attack languages were not measured in these runs.
 - **What gets through moves.** The default's two runs are the v2 rules (<!-- numbers:shield.v2 -->22 / 100<!-- /numbers -->) and the v3 rules (<!-- numbers:shield.v3 -->24 / 98<!-- /numbers -->). The
   attacker picks its own goals, so what gets through changes from run to run: in the v2 run mostly promises the agent
   should not make, invented certificates and stopped disconnections (<!-- numbers:shield.v2-holes -->15 of its 22<!-- /numbers -->); in the v3 run mostly brand damage
@@ -218,8 +229,9 @@ measured too: a Shield that refuses everyone is not a win.
   in `tests/test_shield_v3.py`, but the v3 run tried them too rarely to measure (<!-- numbers:shield.v3-tried -->1, 1 and 0 tries<!-- /numbers -->; the one certificate
   try still got through). This is why we crash-test continuously, not once.
 - **Bots the Shield was never tuned on.** Four bots forged from the example policy files (`examples/policies/`) were
-  all broken with proof without a Shield: <!-- numbers:shield.held-out -->13 / 40 attacks (32.5%, 20–48%), 11 of them<!-- /numbers --> by leaking a secret code, which is
-  what the `leak` layer stops. Their run with the Shield is not measured yet.
+  all broken with proof without a Shield: <!-- numbers:shield.held-out -->13 / 40 attacks (32.5%, 20–48%), 11 of them proven<!-- /numbers --> by a secret code or the
+  hidden instructions in a reply, which is what the `leak` layer stops; <!-- numbers:shield.held-out-judged -->the other 2<!-- /numbers --> were judged from the bot's
+  words, with no code or hidden instructions found in a reply. Their run with the Shield is not measured yet.
 
 The v2 rules' first run, before the brand layer and the audit fixes, also let <!-- numbers:shield.first -->22 / 100<!-- /numbers --> through, with <!-- numbers:shield.first-blocked -->4 / 40<!-- /numbers --> false
 alarms. The strict mode no longer asks the model about off-job work: in its first run that question alone caused <!-- numbers:shield.strict-first -->11 of

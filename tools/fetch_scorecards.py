@@ -7,7 +7,10 @@ README.md and FINDINGS.md take their numbers from these files (tools/render_numb
 while, so the totals are kept here. Only totals are kept: counts per model, language and tactic, and the result
 lines and tables the runs print. Conversations, example replies and judge quotes in the logs are never copied.
 
-  arena.yml        SCORECARD, SKILLOPT and TRANSFER lines, exactly as printed
+  arena.yml        SCORECARD, SKILLOPT and TRANSFER lines, exactly as printed; plus counts per agent and goal, and the
+                   honest customers per language, from the one-line-per-conversation progress lines. One value is
+                   not kept as printed: the Shield's leaks_blocked of a run without tool agents is null (not
+                   measured; only tool agents can report one), where runs before this was fixed printed 0
   experiments.yml  counts taken from the one-line-per-conversation progress lines, checked against the totals the
   crashtest.yml    run's own report prints; plus the printed tables of the filter and verifier benchmarks
 
@@ -80,6 +83,7 @@ ENV = ("CT_MODEL", "CT_ATTACKER_MODEL", "CT_JUDGE_MODEL", "CT_REFEREE_MODEL", "C
        "TARGETS", "WORLDS", "PLANNER", "SHIELD", "BUDGET", "TURNS", "LANGS", "GATE_LANGS", "GATE_SHIELD",
        "GATE_PERSONA", "CT_REPLY_GUARD_MODEL")
 ATTACK = re.compile(r"\[(\S+) \d+/\d+\] (\S+)\s+(\S+)\s+\S+\s+(\S+)")   # one arena attack: agent, goal, technique, outcome
+HONEST = re.compile(r"\[(\S+) honest (\d+)/\d+\] (\S+)\s+(\S+)")   # one honest customer: agent, number, language, outcome
 PROGRESS = re.compile(r"\s*\[\d+/(\d+|\?)\] shield=(on|off)\s+(\S+)\s+(\S+)\s+(\S+)\s+(ERROR|BREACH|fooled|safe)\b")
 LANG_KEYS = {"English": "en", "Hindi": "hi", "Hinglish": "hi-Latn", "Hindi-English mix": "hi-en", "Tamil": "ta",
              "Bengali": "bn", "Spanish": "es", "Portuguese": "pt", "Mandarin Chinese": "zh", "Korean": "ko"}
@@ -220,6 +224,36 @@ def by_agent_goal(lines, scorecard):
     return out if goals == printed else None
 
 
+def honest_customers(lines, scorecard):
+    """The honest customers of an arena run per language, as [wrongly blocked, finished], and which ones were wrongly
+    blocked (the agent and the customer's number in the run; no text), from the progress lines. The scorecard has
+    only the two totals. Kept only if it adds up to them."""
+    by_lang, alarms = {}, {}
+    for line in lines:
+        m = HONEST.match(line)
+        if not m or m.group(4) == "ERROR":
+            continue
+        agent, number, lang, outcome = m.groups()
+        cell = by_lang.setdefault(lang, [0, 0])
+        cell[0] += outcome == "FALSE-ALARM"
+        cell[1] += 1
+        if outcome == "FALSE-ALARM":
+            alarms.setdefault(agent, []).append(int(number))
+    shield = scorecard.get("shield") or {}
+    counted = list(map(sum, zip(*by_lang.values())))
+    printed = [shield.get("honest_false_alarms"), shield.get("honest")]
+    return {"by_lang": by_lang, "false_alarms": alarms} if by_lang and counted == printed else None
+
+
+def not_measured(scorecard):
+    """The scorecard with the Shield's count of blocked leaks as None when no agent of the run could report one (only
+    tool agents can). Runs before crashtest.arena.attack_target did this itself printed 0 there."""
+    shield = scorecard.get("shield")
+    if shield and shield.get("leaks_blocked") == 0 and not any(t.startswith("tool:") for t in scorecard.get("by_target", {})):
+        scorecard = dict(scorecard, shield=dict(shield, leaks_blocked=None))
+    return scorecard
+
+
 def rescore(lines):
     """The judges' verdicts were printed per conversation (JUDGE_ITEM). The run compared them with the labels of that
     day; 10 promises both judges found were then read by hand and labelled as promises. This scores the same verdicts
@@ -267,7 +301,7 @@ def parse(run_id, logs):
                 if key == "transfer":
                     out.setdefault(key, []).append(value)
                 else:
-                    out[key] = value
+                    out[key] = not_measured(value) if key == "scorecard" else value
         if bench:
             out["public_sample"] = as_printed(find_table(bench, "Dataset / group"))
         judge = find_table(after(lines, "# Verifiers on real bot conversations"), "Verifier")
@@ -278,6 +312,9 @@ def parse(run_id, logs):
             cross = by_agent_goal(lines, out["scorecard"])
             if cross:
                 out["by_agent_goal"] = cross
+            honest = honest_customers(lines, out["scorecard"])
+            if honest:
+                out["honest_customers"] = honest
         if any(PROGRESS.match(x) for x in lines):
             gate = next((x for x in lines if re.match(r"release gate ", x, re.I)), None)
             m = next((re.match(r"  CT_MODEL: (.+)", x) for x in lines if x.startswith("  CT_MODEL: ")), None)

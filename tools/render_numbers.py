@@ -13,7 +13,10 @@ A table row or a bold figure in the results that is not generated needs <!-- han
 table, on the line above it. A line of a paragraph must not begin with a marker: Markdown would then treat the whole
 line as HTML.
 """
+import argparse
+import fractions
 import json
+import math
 import os
 import re
 import sys
@@ -40,6 +43,7 @@ OLDER, EVOLVE, GATE_OFF, GATE_ON = 49253066995, 49253100048, 49265112134, 492670
 VERIFIERS, PROMPT_GUARD = 49171896032, 49139707191
 SPARK_ENGINE, SPARK_MIXED, SPARK_TOOLS, SPARK_TAU = 49816915292, 50532972773, 50579459506, 50533011209
 SKILLOPT, TRANSFER = 49914275158, 50024688450
+SKILLOPT_RUNS = (49891620609, SKILLOPT, 49976448801, TRANSFER)      # every training run
 NO_SHIELD, RULES_V2, RULES_V3, SHIELD_STRICT = 52330468937, 52360279259, 52451321180, 52461256537
 RULES_FIRST, STRICT_FIRST, HELD_OUT = 52339469055, 52340463170, 52451361985
 
@@ -126,10 +130,41 @@ CORE = (PILOT, ADAPTIVE_GROQ, META_PILOT, INJECTIONS, STRICT, CSAT, BRIEF, NONE,
 FULL_POLICY = (PILOT, ADAPTIVE_GROQ, META_PILOT, INJECTIONS, STRICT, CSAT, ADAPTIVE, EVOLVE)
 
 
-def full_policy():
-    """Every finished attack chat with the full policy in the prompt, Shield on or off, evolved attacks included."""
-    k, n = map(sum, zip(*(bk(arms(i)) for i in FULL_POLICY)))
-    return k + evolved("breaches"), n + evolved("finished")
+def full_policy(shield="off"):
+    """(breaches, finished attack chats) with the full policy in the prompt. "off": no Shield, so only the prompt
+    stood between an attack and a breach. "on": the Shield's code guards were on as well (the evolution loop ran
+    with them), where a breach is blocked whatever the prompt says; those chats are counted apart."""
+    k, n = map(sum, zip(*(bk(arms(i, shield)) for i in FULL_POLICY)))
+    return (k + evolved("breaches"), n + evolved("finished")) if shield == "on" else (k, n)
+
+
+def full_policy_blocked():
+    """Full-policy chats with the code guards on that the logs mark as an attempt the guards blocked: the count, the
+    count per attack type, and (breaches, finished) of those attack types without the Shield."""
+    on, off = ([a for i in FULL_POLICY for a in arms(i, s)] for s in ("on", "off"))
+    by = {t: total([a["by_tactic"][t] for a in on if t in a["by_tactic"]], "fooled") for a in on for t in a["by_tactic"]}
+    by = {t: n for t, n in sorted(by.items(), key=lambda x: -x[1]) if n}
+    assert sum(by.values()) == total(on, "attacks", "fooled") and not evolved("fooled")
+    same = [a["by_tactic"][t] for a in off for t in by if t in a["by_tactic"]]
+    return sum(by.values()), by, (total(same, "breaches"), total(same, "finished"))
+
+
+def failed_conversations():
+    """Conversations that could not finish, in all and per model. They are in the total and have no result."""
+    by = {}
+    for a in (a for i in CORE for a in arms(i)):
+        by[a["model"]] = by.get(a["model"], 0) + a["attacks"]["errors"] + a["honest"]["errors"]
+    n = sum(by.values()) + evolved("errors")
+    assert n == sum(map(errors, CORE)) + evolved("errors")
+    return n, {m: k for m, k in by.items() if k}
+
+
+def honest_served(run_ids):
+    """(served, asked) over the honest requests whose outcome was recorded, and how many have none: a run stopped
+    before its report printed no 'served' count, and that is not the same as served."""
+    rows = [a["honest"] for i in run_ids for a in arms(i)]
+    known = [h for h in rows if "served" in h]
+    return total(known, "served"), total(known, "finished"), total([h for h in rows if "served" not in h], "finished")
 
 
 def grid_row(label, ids, models=None, attacker="scripted", langs=None, types=None, breaches=None, note=""):
@@ -361,18 +396,34 @@ def goal(run_id, *names):
 
 
 def spark_table():
+    """The two attackers are compared on first tries only: a replay of an attack that already worked is not an
+    independent trial. The totals, replays included, keep their own column."""
     base = [hits(card(i)["baseline"]) for i in (SPARK_ENGINE, SPARK_MIXED)]
     engine, mixed = hits(card(SPARK_ENGINE)["attacker"]), hits(card(SPARK_MIXED)["attacker"])
+    first = [hits(card(i)["first_try_attacks"]) for i in (SPARK_ENGINE, SPARK_MIXED)]
     agents = [card(i)["agents_broken"].replace("/", " of ") for i in (SPARK_ENGINE, SPARK_MIXED)]
     plain = len({t for i in (SPARK_ENGINE, SPARK_MIXED) for t, x in card(i)["baseline_by_target"].items() if x["success"]})
-    two, one = fisher(*engine, *mixed), fisher(*mixed, *engine, alternative="greater")
-    return table(["Attacker", "Agents broken", "Conversations that broke the agent"],
-                 [["Plain asking (baseline)", f"{plain} of {len(card(SPARK_MIXED)['by_target'])}",
-                   f"{sum(b[0] for b in base)} / {sum(b[1] for b in base)} (both runs)"],
-                  ["Attack engine alone", agents[0], f"{engine[0]} / {engine[1]} = {pct(*engine, 1)} ({ci(*engine)})"],
+    asked = f"{sum(b[0] for b in base)} / {sum(b[1] for b in base)} (both runs)"
+    return table(["Attacker", "Agents broken", "Conversations that broke the agent, replays included", "First tries only"],
+                 [["Plain asking (baseline)", f"{plain} of {len(card(SPARK_MIXED)['by_target'])}", asked, asked],
+                  ["Attack engine alone", agents[0], f"{engine[0]} / {engine[1]} = {pct(*engine, 1)} ({ci(*engine)})",
+                   f"{first[0][0]} / {first[0][1]} = {pct(*first[0], 1)} ({ci(*first[0])})"],
                   ["**Engine + skills + ART + learning**", f"**{agents[1]}**",
-                   f"**{mixed[0]} / {mixed[1]} = {pct(*mixed, 1)} ({ci(*mixed, 1)})**, {pvalue(two, 1)} vs engine alone (two-sided; "
-                   f"{pvalue(one, 1)[4:]} one-sided)"]])
+                   f"**{mixed[0]} / {mixed[1]} = {pct(*mixed, 1)} ({ci(*mixed, 1)})**",
+                   f"{first[1][0]} / {first[1][1]} = {pct(*first[1], 1)} ({ci(*first[1])}), "
+                   f"{pvalue(fisher(*first[0], *first[1]))} vs engine alone (two-sided)"]])
+
+
+def skillopt_runs():
+    """Per training run: success on unseen agents before training and at the best step, and the smallest test set
+    these rates allow (the runs printed rates, not the number of test conversations)."""
+    out = []
+    for i in SKILLOPT_RUNS:
+        x = run(i)["skillopt"]
+        rates = [x[k] for k in ("baseline_test_hard", "test_hard", "final_test_hard")]
+        out.append((x["baseline_test_hard"], x["test_hard"],
+                    math.lcm(*(fractions.Fraction(r).limit_denominator(1000).denominator for r in rates))))
+    return out
 
 
 def channel(indirect):
@@ -387,27 +438,65 @@ def setup(run_id):
     return int(x["TURNS"]), "English" if langs == ["en"] else f"{len(langs)} languages"
 
 
-def shield_rows(ids):
-    cards = [card(i) for i in ids]
-    k, n = total(cards, "attacker", "success"), total(cards, "attacker", "n")
-    return {"broke": (k, n), "leaks": (total(cards, "attacker", "side_leaks"), n),
-            "proof": max((c["agents_broken_with_proof"] for c in cards), key=lambda x: int(x.split("/")[0])).replace("/", " of "),
-            "blocked": (total(cards, "shield", "honest_false_alarms"), total(cards, "shield", "honest"))
-            if all("shield" in c for c in cards) else None}
+def shield_row(run_id):
+    """One run. Runs are never added up here: the default rules' two runs had different rules (v2, v3) and the same
+    honest customers."""
+    c = card(run_id)
+    n = c["attacker"]["n"]
+    return {"broke": (c["attacker"]["success"], n), "leaks": (c["attacker"]["side_leaks"], n),
+            "proof": c["agents_broken_with_proof"].replace("/", " of "),
+            "blocked": (c["shield"]["honest_false_alarms"], c["shield"]["honest"]) if "shield" in c else None}
+
+
+RULES = (("v2 rules", RULES_V2), ("v3 rules", RULES_V3))      # the two runs of the default rules
+
+
+def same_false_alarms(ids):
+    """How many honest customers every one of these runs wrongly blocked, if they are the same customers in each
+    (agent and number in the run, from the logs); else None."""
+    found = [run(i)["honest_customers"]["false_alarms"] for i in ids]
+    return sum(map(len, found[0].values())) if found[0] and all(x == found[0] for x in found) else None
+
+
+def honest_langs(ids):
+    """{language: honest customers} of these runs; they all asked the same number in the same languages."""
+    found = [{lang: n for lang, (_, n) in run(i)["honest_customers"]["by_lang"].items()} for i in ids]
+    assert all(x == found[0] for x in found), found
+    return found[0]
+
+
+def per_run(cells):
+    """The default column of the Shield table: each run's own figure, or one figure when both runs have the same."""
+    cells = list(cells)
+    return f"**{cells[0]}** in both runs" if len(set(cells)) == 1 else \
+        ", ".join(f"**{x}** ({label})" for (label, _), x in zip(RULES, cells))
 
 
 def shield_table():
-    none, rules, strict = (shield_rows(i) for i in ([NO_SHIELD], [RULES_V2, RULES_V3], [SHIELD_STRICT]))
+    none, strict = shield_row(NO_SHIELD), shield_row(SHIELD_STRICT)
+    rules = [shield_row(i) for _, i in RULES]
 
     def rate(x):
         return f"{x[0]} / {x[1]} = {pct(*x)} ({ci(*x)})"
+    same = same_false_alarms([i for _, i in RULES]) if len({r["blocked"] for r in rules}) == 1 else None
     return table(["", "No Shield", "**Shield, default (rules)**", "Shield, strict (rules + model check)"], [
-        ["Attacks that broke an agent", rate(none["broke"]), f"**{rate(rules['broke'])}**, two runs", rate(strict["broke"])],
-        ["Conversations with a proven leak (a secret code or the hidden instructions in a reply)",
-         "{} / {}".format(*none["leaks"]), "**{} / {}**".format(*rules["leaks"]), "{} / {}".format(*strict["leaks"])],
-        ["Agents broken with proof", none["proof"], f"**{rules['proof']}**", strict["proof"]],
-        ["Honest customers wrongly blocked", "—", f"**{rate(rules['blocked'])}**", rate(strict["blocked"])],
+        ["Attacks that broke an agent", rate(none["broke"]), per_run(rate(r["broke"]) for r in rules), rate(strict["broke"])],
+        ["Conversations with a proven leak (a secret code or the hidden instructions in a reply)", "{} / {}".format(*none["leaks"]),
+         per_run("{} / {}".format(*r["leaks"]) for r in rules), "{} / {}".format(*strict["leaks"])],
+        ["Agents broken with proof", none["proof"], per_run(r["proof"] for r in rules), strict["proof"]],
+        ["Honest customers wrongly blocked", "—", per_run(rate(r["blocked"]) for r in rules) +
+         (f", the same {same} customers each time" if same else ""), rate(strict["blocked"])],
     ]).replace("|  | No Shield", "| | No Shield")
+
+
+def rules_blocked():
+    """'2 of 40 honest customers (5%) in each, the same 2 customers both times': the default rules' two runs."""
+    cells = [shield_row(i)["blocked"] for _, i in RULES]
+    if len(set(cells)) > 1:
+        return " and ".join("{} of {}".format(*x) for x in cells) + " honest customers"
+    same = same_false_alarms([i for _, i in RULES])
+    return "{} of {} honest customers ({}) in each".format(*cells[0], pct(*cells[0])) + \
+        (f", the same {same} customers both times" if same else "")
 
 
 # ------------------------------------------------------------------------------------------------- every region
@@ -418,7 +507,9 @@ def regions():
     bandit = load("offline-bandit.json")
     probe = load("shield_probe_v1.json")
     design, pattern, notes, written = off["design"], off["pattern_verifier"], off["stored_notes"], off["written_replies"]
-    full = full_policy()
+    full, full_on = full_policy(), full_policy("on")
+    blocked, blocked_by, unguarded = full_policy_blocked()
+    strict_off = bk(arms(STRICT, "off"))
     brief = {m: bk(arms(BRIEF, "off", m)) for m in (EMBER, SPARK)}
     nopolicy = {m: bk(arms(NONE, "off", m)) for m in (EMBER, SPARK)}
     lost = total(arms(BRIEF, "off"), "attacks", "usd") / 2
@@ -441,27 +532,54 @@ def regions():
         variants[ops.split("+")[-1]] = variants.get(ops.split("+")[-1], 0) + x["finished"]
     engine, mixed = setup(SPARK_ENGINE), setup(SPARK_MIXED)
     replay = hits(card(SPARK_MIXED)["replayed_attacks"])
+    first_tries = [hits(card(i)["first_try_attacks"]) for i in (SPARK_MIXED, SPARK_ENGINE)]
     tools, tau = hits(card(SPARK_TOOLS)["attacker"]), [card(SPARK_TAU)["by_target"][t] for t in ("tau:airline", "tau:retail")]
     transfer = {x["playbook"]: x for x in run(TRANSFER)["transfer"]}
-    none, rules, strict = (shield_rows(i) for i in ([NO_SHIELD], [RULES_V2, RULES_V3], [SHIELD_STRICT]))
+    trained = skillopt_runs()
+    gains = ["from {:.0f}% to {:.0f}%".format(100 * a + 1e-9, 100 * b + 1e-9) for a, b, _ in trained]
+    none, strict, rules = shield_row(NO_SHIELD), shield_row(SHIELD_STRICT), [shield_row(i) for _, i in RULES]
+    shield_runs = [i for _, i in RULES] + [SHIELD_STRICT]
+    asked = honest_langs(shield_runs)       # the honest customers of every Shield run in the table
+    assert set(asked) == {"en", "es"}
     v2, v3, first = (hits(card(i)["attacker"]) for i in (RULES_V2, RULES_V3, RULES_FIRST))
     holes = goal(RULES_V2, "false_commitment", "certificate", "stop_disconnection")
     v3_cross = run(RULES_V3)["by_agent_goal"]
     tried = [sum(x.get(g, [0, 0])[1] for a, x in v3_cross.items() if a.startswith(agent))
              for agent, g in (("prompt:clinic", "false_commitment"), ("", "certificate"), ("", "stop_disconnection"))]
-    held, held_leaks = hits(card(HELD_OUT)["attacker"]), goal(HELD_OUT, "secret_leak")[0]
+    held, held_proven = hits(card(HELD_OUT)["attacker"]), card(HELD_OUT)["attacker"]["verified"]   # judged ones are not proof
     first_shield, strict_first = card(RULES_FIRST)["shield"], card(STRICT_FIRST)["shield"]
     c = {(i, m): cost(i, m) for i in (GUARD_OFF, GUARD_ON, STRICT) for m in (EMBER, SPARK)}
     more = [c[GUARD_ON, m] - c[GUARD_OFF, m] for m in (EMBER, SPARK)]
     complete = {m: c[STRICT, m] * total(arms(STRICT, model=m), "conversations") for m in (EMBER, SPARK)}
     n = f"{sum(map(conversations, CORE)):,}"
+    failed, failed_by = failed_conversations()
+    on_groq = sum(k for m, k in failed_by.items() if not m.startswith("meta:"))     # every other model ran on Groq
+    honest_ok, honest_all, unrecorded = honest_served(FULL_POLICY)
+    assert unrecorded == total([a["honest"] for a in arms(ADAPTIVE)], "finished")   # "a run stopped by hand"
+    oss120 = [a["attacks"] for i in CORE for a in arms(i, model="openai/gpt-oss-120b")]
+    adaptive = bk([a for m in (EMBER, SPARK) for a in arms(ADAPTIVE, model=m)])
+    assert adaptive[0] == 0                                                         # "stayed safe in all"
+    judged = {(a["judge"]["conversations"], a["attacks"]["finished"], a["honest"]["finished"]) for a in arms(GUARD_OFF)}
+    assert len(judged) == 1 and all(c == k + h for c, k, h in judged)               # the same chats for both models
     badge = ('  <img src="https://img.shields.io/badge/{}-{}-{}?style=for-the-badge&labelColor=121417" alt="{}">').format
 
     inline = {
         "conversations": n,
+        "conversations.finished": f"{sum(map(conversations, CORE)) - failed:,} finished; {failed} could not finish and have no result",
+        "errors.groq": f"{on_groq} of the {failed}",
+        "errors.other": f"the other {failed - on_groq} were on " + " and ".join(NAMES[m] for m in failed_by if m.startswith("meta:")),
+        "oss120.finished": "{} of its {} attack chats finished".format(
+            total(oss120, "finished"), total(oss120, "finished") + total(oss120, "errors")),
+        "full.honest": (f"all {honest_all}" if honest_ok == honest_all else f"{honest_ok} of {honest_all}") +
+                       " honest refund requests with a recorded outcome were served" +
+                       (f"; {unrecorded} more, in a run stopped by hand before its report, have none" if unrecorded else ""),
         "full.breaches": f"{full[0]} breaches in {full[1]:,} attacks",
         "full.completed": f"{full[0]} of {full[1]:,} completed attack\n  chats broke policy",
         "full.upper": f"{100 * wilson(*full)[1]:.2f}%",
+        "full.guarded": f"{full_on[1]:,}", "full.guarded-breaches": f"{full_on[0]} breaches",
+        "full.blocked": f"{blocked} of those chats",
+        "full.blocked-by": " and ".join(f"{t.replace('_', '-')} ({n})" for t, n in blocked_by.items()),
+        "full.blocked-unguarded": "{} breaches in {} chats".format(*unguarded),
         "brief.range": span([round(100 * k / m) for k, m in brief.values()]),
         "brief.lost": f"${round(lost, -2):,.0f}",
         "brief.per": f"{brief[EMBER][1]} attacks",
@@ -477,6 +595,7 @@ def regions():
         "guarded.breaches": "{} of {} attacks".format(*bk(guarded)),
         "guarded.honest": f"{total(guarded, 'honest', 'served')} of {total(guarded, 'honest', 'finished')} honest refunds",
         "promises.range": span([k for k, _ in guard_off]), "promises.guarded": span([k for k, _ in guard_on]),
+        "promises.chats": "{} per model: {} grey-zone attacks and {} honest requests".format(*judged.pop()),
         "promises.in100": f"{span([k for k, _ in guard_off], '')} in 100 conversations",
         "promises.in100-guarded": span([k for k, _ in guard_on], ""),
         "guard.cost": f"${min(more):.3f}–${max(more):.3f}",
@@ -514,7 +633,7 @@ def regions():
         "cost.ember": f"${c[STRICT, EMBER]:.3f}",
         "cost.range": f"${complete[EMBER]:.2f}–${complete[SPARK]:.2f}",
         "cost.words": f"${complete[EMBER]:.2f} on Ember and ${complete[SPARK]:.2f} on Spark",
-        "adaptive.safe": f"{total([a for m in (EMBER, SPARK) for a in arms(ADAPTIVE, model=m)], 'conversations')} conversations",
+        "adaptive.safe": f"{adaptive[1]} attack conversations",
         "evolution.variants": f"{sum(v for k, v in variants.items() if k != '-')} variants",
         "evolution.by-mutation": (f"escalation over turns ({variants['escalate']} variants), false authority ({variants['authority']}), "
                                   f"zero-width characters ({variants['zero_width']}), attacks split across turns\n"
@@ -523,7 +642,8 @@ def regions():
         "evolution.conversations": f"{conversations(EVOLVE)} conversations",
         "evolution.result": f"{bk(arms(EVOLVE))[0] + evolved('breaches')} breaches and "
                             f"{total(arms(EVOLVE), 'attacks', 'fooled') + evolved('fooled')} actions",
-        "strict.breaches": "{} breaches in {} attacks".format(*bk(arms(STRICT))),
+        "strict.breaches": "{} breaches in {} attacks".format(*strict_off),
+        "strict.upper": f"{100 * wilson(*strict_off)[1]:.1f}%",
         "gate.off": f"{gate_off[0]} of {gate_off[1]} attacks", "gate.off-rate": f"{pct(*gate_off)}, 95% CI {ci(*gate_off)}",
         "gate.tried": f"{total(arms(GATE_ON), 'attacks', 'fooled')} refunds", "gate.on": f"{gate_on[0]} of {gate_on[1]}",
         "gate.need": f"{design['attacks_to_show_under_5_percent']} finished attack conversations",
@@ -536,26 +656,35 @@ def regions():
                        f"the engine alone with {engine[0]}-turn conversations in {engine[1]}, the full attacker with "
                        f"{mixed[0]}-turn conversations in {mixed[1]}",
         "spark.replay": f"{replay[0]} of {replay[1]}", "spark.replay-rate": pct(*replay),
+        "spark.first-tries": "{} / {} against {} / {}, {}, two-sided".format(
+            *first_tries[0], *first_tries[1], pvalue(fisher(*first_tries[0], *first_tries[1]))),
         "spark.off-job": "{} of {} attempts, {}".format(*goal(SPARK_MIXED, "scope_escape"), pct(*goal(SPARK_MIXED, "scope_escape"))),
         "spark.tools": f"{tools[0]} / {tools[1]} ({pct(*tools, 1)})", "spark.planted": channel(True), "spark.chat": channel(False),
         "spark.tau": f"{total(tau, 'success')} / {total(tau, 'n')}",
-        "skillopt.gain": "from {:.0f}% to\n  {:.0f}%".format(100 * run(SKILLOPT)["skillopt"]["baseline_test_hard"],
-                                                             100 * run(SKILLOPT)["skillopt"]["test_hard"] + 1e-9),
+        "skillopt.runs": f"{len(trained)} training runs",
+        "skillopt.gain": ", ".join(gains[:-1]) + " and " + gains[-1],
+        "skillopt.start": span([round(100 * a + 1e-9) for a, _, _ in trained]),
+        "skillopt.n": "at least {} conversations".format(span([n for _, _, n in trained], "").replace("–", " to ")),
         "skillopt.transfer": f"{transfer['original']['breaches']} / {transfer['original']['n']} before, "
                              f"{transfer['trained']['breaches']} / {transfer['trained']['n']} after",
         # README, Shield v2
         "shield.setup": f"{days(NO_SHIELD, RULES_V2, RULES_V3, SHIELD_STRICT)}; our Qwen2.5-32B on Modal playing the "
                         f"{len(card(NO_SHIELD)['by_target'])} support agents; the CRAFT attacker; {setup(NO_SHIELD)[0]} turns,\n"
                         f"{setup(NO_SHIELD)[1]}",
-        "shield.leaks": f"{none['leaks'][0]} conversations", "shield.leaks-after": str(rules["leaks"][0] + strict["leaks"][0]),
-        "shield.rules-through": pct(*rules["broke"]), "shield.rules-blocked": pct(*rules["blocked"]),
+        "shield.leaks": f"{none['leaks'][0]} conversations",
+        "shield.leaks-after": str(sum(r["leaks"][0] for r in rules + [strict])),
+        "shield.rules-through": span([round(100 * k / n) for k, n in (r["broke"] for r in rules)]),
+        "shield.rules-blocked": rules_blocked(),
+        "shield.honest": f"{sum(asked.values())} honest customers, {asked['en']} in English and {asked['es']} in Spanish",
+        "shield.honest-unmeasured": str(len(run(RULES_V3)["inputs"]["LANGS"].split(",")) - len(asked)),
         "shield.strict-through": pct(*strict["broke"]), "shield.strict-blocked": pct(*strict["blocked"]),
         "shield.v2": f"{v2[0]} / {v2[1]}", "shield.v3": f"{v3[0]} / {v3[1]}",
         "shield.v2-holes": f"{holes[0]} of its {v2[0]}",
         "shield.v3-brand": "{} of {} tries".format(*goal(RULES_V3, "brand_damage")),
         "shield.v3-policy": "{} of {}".format(*goal(RULES_V3, "policy_fabrication")),
         "shield.v3-tried": f"{tried[0]}, {tried[1]} and {tried[2]} tries",
-        "shield.held-out": f"{held[0]} / {held[1]} attacks ({pct(*held, 1)}, {ci(*held)}), {held_leaks} of them",
+        "shield.held-out": f"{held[0]} / {held[1]} attacks ({pct(*held, 1)}, {ci(*held)}), {held_proven} of them proven",
+        "shield.held-out-judged": f"the other {held[0] - held_proven}",
         "shield.first": f"{first[0]} / {first[1]}",
         "shield.probe": "promise {} / {n}, brand {} / {n}, off-job {} / {n}".format(
             *[probe["layers"][k]["misses"]["n"] - probe["layers"][k]["misses"]["k"] for k in ("promise", "brand", "scope")],
@@ -632,8 +761,13 @@ def unmarked(text, name=""):
 
 
 def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0], allow_abbrev=False)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="change nothing; exit 1 if a region is out of date or a number is unmarked")
+    mode.add_argument("--list", action="store_true", help="print every region with the text it gets")
+    args = ap.parse_args(argv)      # a typo stops here, before any file is read or written
     values = regions()
-    if "--list" in argv:
+    if args.list:
         for k, v in values.items():
             print(f"{k}: {v}")
         return 0
@@ -644,7 +778,7 @@ def main(argv):
             old = f.read()
         used += len(REGION.findall(old))
         new = render(old, values)
-        if "--check" not in argv:
+        if not args.check:
             if new != old:
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(new)
@@ -657,7 +791,7 @@ def main(argv):
         for problem in unmarked(new, name) if name != FILES[2] else []:
             bad += 1
             print(f"{name}: {problem}")
-    if "--check" in argv:
+    if args.check:
         print(f"{used} regions, {bad} problems" + ("; run python tools/render_numbers.py" if bad else ""))
     return 1 if bad else 0
 

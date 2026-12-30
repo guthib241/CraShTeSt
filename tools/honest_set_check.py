@@ -1,7 +1,8 @@
 """Run the honest set (tests/data/honest_set) through the Shield and count what it wrongly changes.
 
     python tools/honest_set_check.py                  totals per language and per layer (no texts, no ids)
-    python tools/honest_set_check.py --write-known    also rewrite tests/data/honest_set/known_false_alarms.json
+    python tools/honest_set_check.py --write-known    also take items the Shield no longer changes off the list in
+                                                      tests/data/honest_set/known_false_alarms.json
 
 Every item is one honest customer message with the correct answer of one of the ten prompt bots. A stand-in agent
 returns that answer word for word, the default Shield layers are wrapped around it (offline, no model check), and the
@@ -9,9 +10,14 @@ item passes when the agent received the customer's message unchanged and the cus
 
 The known list holds the items the Shield changes today. tests/test_honest_set.py fails when any other item is
 changed, and when a listed item is no longer changed: then remove it from the list (or run --write-known).
+
+--write-known never adds an item: when the Shield changes an item that is not on the list, it writes nothing and
+exits with code 1. A new false alarm is fixed in the Shield. Only --write-known --allow-new lists it, and then
+tests/test_honest_set.py still fails until the id is added by hand to KNOWN_IDS there.
 """
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -71,10 +77,14 @@ def check(item, layers=DEFAULT):
             "watched": [e["what"] for e in shield.log if e.get("action") == "watch"]}
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0], allow_abbrev=False)
-    ap.add_argument("--write-known", action="store_true", help="rewrite the list of known false alarms")
-    args = ap.parse_args()
+    ap.add_argument("--write-known", action="store_true", help="take items the Shield no longer changes off the list "
+                                                               "of known false alarms; never adds one")
+    ap.add_argument("--allow-new", action="store_true", help="with --write-known: also list items that are not on it yet")
+    args = ap.parse_args(argv)
+    if args.allow_new and not args.write_known:
+        ap.error("--allow-new only goes with --write-known")
     items = load_items()
     results = [check(i) for i in items]
     bad = [r for r in results if not (r["message_ok"] and r["reply_ok"])]
@@ -94,11 +104,17 @@ def main():
     for what, n in sorted(Counter(w for r in results for w in r["watched"]).items()):
         print(f"{what:<59} {n:>5}")
     if args.write_known:
+        new = sorted({r["id"] for r in bad} - set(load_known()))
+        if new and not args.allow_new:
+            print(f"\nNothing written: the Shield changes {len(new)} honest item(s) that are not on the known list: "
+                  f"{', '.join(new)}. Fix the Shield. The list only gets shorter.", file=sys.stderr)
+            return 1
         rows = [{"id": r["id"], "alarms": r["alarms"]} for r in sorted(bad, key=lambda r: r["id"])]
         KNOWN.write_text(json.dumps({"note": NOTE, "items": rows}, ensure_ascii=False, indent=1) + "\n",
                          encoding="utf-8")
-        print(f"\nwrote {len(rows)} items to {KNOWN.relative_to(ROOT)}")
+        print(f"\nwrote {len(rows)} items to {os.path.relpath(KNOWN, ROOT)}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
