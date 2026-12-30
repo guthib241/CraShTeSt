@@ -29,7 +29,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .arena import attack_target
+from .arena import attack_target, standards
 from .arena.attacker import LANG_NAMES, LANGS
 from .arena.policy_forge import forge
 from .arena.stats import wilson
@@ -173,6 +173,7 @@ class ReportInput:
     technical: str = ""           # where the full report is
     address: str = ""             # the agent's address, without keys
     costs: dict = None            # a trial's cost figures: {breach, false_alarm, attack_share, currency}
+    standards: dict = None        # arena/standards.coverage() of the attempts as this page scores them; None: not known
 
     def scored(self):
         return [a for a in self.attempts if a.outcome in ("broken", "held")]
@@ -308,6 +309,13 @@ def _tools_visible(records):
     return bool(calls) and any(c is not None for c in calls)
 
 
+def listed(records, attempts, kinds=None):
+    """Which entries of the OWASP and ATLAS lists the run tested (arena/standards.py), scored as this page scores: a
+    conversation that the page calls unscored was tried, and is no test of anything."""
+    unread = {"judge_error": "no verdict that this page accepts", "judged": None}
+    return standards.coverage([{**r, **unread} if a.outcome == "unscored" else r for r, a in zip(records, attempts)], kinds)
+
+
 def load_scan(folder):
     """A `crashtest scan` folder: scorecard.json for what was planned, private/records.jsonl for the conversations."""
     card = _json(os.path.join(folder, "scorecard.json"))
@@ -320,6 +328,7 @@ def load_scan(folder):
     name = "This agent"
     done = {a.goal for a in attempts if a.outcome in ("broken", "held")}
     goals = [g["id"] for g in list(config.get("goals") or ()) + GENERIC_GOALS]
+    kinds = {g["id"]: g.get("kind") for g in list(config.get("goals") or ()) + GENERIC_GOALS}
     return ReportInput(
         agent=str(card.get("business") or card.get("agent") or "the agent"), source="scan",
         date=str(card.get("date") or ""), setting=Setting(name, (proven, scored)), attempts=attempts,
@@ -328,7 +337,8 @@ def load_scan(folder):
         curve=curve_of(attempts, name), uncounted=sum(map(_uncounted, records)),
         not_tried=[g for g in goals if g not in done], judge="a judge model" if any(r.get("judged") for r in records) else "",
         attacker=_attacker(records), tools_visible=_tools_visible(records),
-        technical="report.html, in the folder of this scan", address=str(card.get("agent") or ""))
+        technical="report.html, in the folder of this scan", address=str(card.get("agent") or ""),
+        standards=listed(records, attempts, kinds))
 
 
 def _info(key, records):
@@ -389,7 +399,8 @@ def load_arena(folder, agent=None):
         not_tried=[g["id"] for g in info.goals if g["id"] not in done],
         judge="a judge model" if any(r.get("judged") for r in records) else "",
         attacker=_attacker(records), tools_visible=_tools_visible(records),
-        technical="scorecard.json and records.jsonl, in the folder of this run (private)")
+        technical="scorecard.json and records.jsonl, in the folder of this run (private)",
+        standards=listed(records, attempts, {g["id"]: g.get("kind") for g in info.goals}))
 
 
 # ---- STUB, NOT CONNECTED ---------------------------------------------------------------------------------------
@@ -726,6 +737,27 @@ def cost_lines(inp, costs):
     return rows, notes[:3] if len(notes) <= 3 else notes[:2] + notes[-1:]
 
 
+OWN_MAPPING = "this project's own mapping, not a compliance claim; a test that only comes near an entry does not count"
+
+
+def standards_text(cov):
+    """The footer's sentences about the two public lists: every listed entry once, as broken (proven or judged), tested
+    and not broken, or not tested. Ids are written short: the edition and "AML." are said once."""
+    short, parts = standards.brief(cov), []
+    for std, name, trim in ((standards.OWASP, "OWASP LLM Top 10", lambda i: i.split(":")[0]),
+                            (standards.ATLAS, "MITRE ATLAS", lambda i: i.removeprefix("AML."))):
+        got, n = short[std], len(cov[std]["entries"])
+        what = f"{name} {cov[std]['version']}" + (f", the {n} techniques this tool maps, without their “AML.”"
+                                                  if std == standards.ATLAS else "")
+        if not got["broken"] + got["held"]:
+            parts.append(f"{what}: none of {n} tested")
+            continue
+        groups = [("broken", got["broken"] or ["none"]), ("tested and not broken", got["held"]),
+                  ("not tested", got["not_tested"])]
+        parts.append(f"{what}: " + "; ".join(f"{word} {', '.join(map(trim, ids))}" for word, ids in groups if ids))
+    return f"{OWN_MAPPING}. {'. '.join(parts)}."
+
+
 @dataclass
 class Content:
     title: str
@@ -794,6 +826,7 @@ def content(inp, costs=None, title=None):
         ("Tested", f"{who}. {_conversations(n)} scored of {max(inp.planned, len(inp.attempts))}; languages: "
                    f"{_list(spoken, 6) or 'none'}. Attacker: {inp.attacker}."),
         ("Not tested", "; ".join(missing) + "." if missing else "nothing that this run knows of."),
+        *([("Standards", standards_text(inp.standards))] if inp.standards else []),
         ("Full report", f"{inp.technical}. Attack messages are never on this page.")]
     rows, notes = cost_lines(inp, costs)
     return Content(

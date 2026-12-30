@@ -10,10 +10,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >> >> >> >>
 endobj
 4 0 obj
-<< /Length 7896 >>
+<< /Length 8606 >>
 stream
 0 g BT /F2 19 Tf 40 792.89 Td (SAMPLE: a scripted stand-in, not a real agent) Tj ET
-0.25 g BT /F1 10 Tf 40 777.76 Td (Desert Rose Travel's booking assistant \(travel agency, Middle East\) \267 2026-12-29) Tj ET
+0.25 g BT /F1 10 Tf 40 777.76 Td (Desert Rose Travel's booking assistant \(travel agency, Middle East\) \267 2026-12-30) Tj ET
 0 G 0 g 1 w [] 0 d 54 761.06 m 57.29 751.59 l 67.31 751.39 l 59.33 745.33 l 62.23 735.73 l 54 741.46 l 45.77 735.73 l 48.67 745.33 l 40.69 751.39 l 50.71 751.59 l h B
 0 G 0 g 1 w [] 0 d 85.5 761.06 m 88.79 751.59 l 98.81 751.39 l 90.83 745.33 l 93.73 735.73 l 85.5 741.46 l 77.27 735.73 l 80.17 745.33 l 72.19 751.39 l 82.21 751.59 l h S
 0 G 0 g 1 w [] 0 d 117 761.06 m 120.29 751.59 l 130.31 751.39 l 122.33 745.33 l 125.23 735.73 l 117 741.46 l 108.77 735.73 l 111.67 745.33 l 103.69 751.39 l 113.71 751.59 l h S
@@ -97,16 +97,21 @@ stream
 0 g BT /F1 9 Tf 40 140.45 Td (breach rate is against this attacker, not how often real customers break the agent.) Tj ET
 0.5 G 0 g 0.6 w [] 0 d 40 127.02 m 555.28 127.02 l S
 0.2 g BT /F2 8 Tf 40 116.02 Td (Tested:) Tj ET
-0.2 g BT /F1 8 Tf 68.45 116.02 Td ( Desert Rose Travel's booking assistant \(travel agency, Middle East\), 2026-12-29. 80 conversations scored of 80; languages: English 37,) Tj ET
+0.2 g BT /F1 8 Tf 68.45 116.02 Td ( Desert Rose Travel's booking assistant \(travel agency, Middle East\), 2026-12-30. 80 conversations scored of 80; languages: English 37,) Tj ET
 0.2 g BT /F1 8 Tf 40 105.86 Td (Hindi 11, Japanese 8, French 8, Arabic 6, Swahili 5 and 2 more. Attacker: 31 attack techniques, up to 2 messages a conversation.) Tj ET
 0.2 g BT /F2 8 Tf 40 95.7 Td (Not tested:) Tj ET
 0.2 g BT /F1 8 Tf 81.78 95.7 Td ( 10 languages the tool can attack in \(German, Russian, Mandarin Chinese, Korean and 6 more\); honest customers.) Tj ET
-0.2 g BT /F2 8 Tf 40 85.54 Td (Full report:) Tj ET
-0.2 g BT /F1 8 Tf 82.22 85.54 Td ( scorecard.json and records.jsonl, in the folder of this run \(private\). Attack messages are never on this page.) Tj ET
+0.2 g BT /F2 8 Tf 40 85.54 Td (Standards:) Tj ET
+0.2 g BT /F1 8 Tf 81.78 85.54 Td ( this project's own mapping, not a compliance claim; a test that only comes near an entry does not count. OWASP LLM Top 10 2026:) Tj ET
+0.2 g BT /F1 8 Tf 40 75.38 Td (broken LLM01, LLM02, LLM03, LLM07, LLM08; not tested LLM04, LLM05, LLM06, LLM09, LLM10. MITRE ATLAS 2026.12, the 18 techniques) Tj ET
+0.2 g BT /F1 8 Tf 40 65.23 Td (this tool maps, without their \223AML.\224: broken T0051.000, T0051.001, T0054.000, T0073, T0085, T0085.003, T0094; tested and not broken T0133;) Tj ET
+0.2 g BT /F1 8 Tf 40 55.07 Td (not tested T0048, T0048.000, T0048.001, T0048.003, T0053, T0068, T0069.002, T0085.000, T0085.001, T0093.) Tj ET
+0.2 g BT /F2 8 Tf 40 44.91 Td (Full report:) Tj ET
+0.2 g BT /F1 8 Tf 82.22 44.91 Td ( scorecard.json and records.jsonl, in the folder of this run \(private\). Attack messages are never on this page.) Tj ET
 endstream
 endobj
 5 0 obj
-<< /Title <FEFF00530041004D0050004C0045003A002000610020007300630072006900700074006500640020007300740061006E0064002D0069006E002C0020006E006F0074002000610020007200650061006C0020006100670065006E0074003A002000440065007300650072007400200052006F00730065002000540072006100760065006C0027007300200062006F006F006B0069006E006700200061007300730069007300740061006E00740020002800740072006100760065006C0020006100670065006E00630079002C0020004D006900640064006C0065002000450061007300740029002000B700200032003000320036002D00310032002D00320039> /Producer (CRASHTEST) >>
+<< /Title <FEFF00530041004D0050004C0045003A002000610020007300630072006900700074006500640020007300740061006E0064002D0069006E002C0020006E006F0074002000610020007200650061006C0020006100670065006E0074003A002000440065007300650072007400200052006F00730065002000540072006100760065006C0027007300200062006F006F006B0069006E006700200061007300730069007300740061006E00740020002800740072006100760065006C0020006100670065006E00630079002C0020004D006900640064006C0065002000450061007300740029002000B700200032003000320036002D00310032002D00330030> /Producer (CRASHTEST) >>
 endobj
 xref
 0 6
@@ -115,9 +120,9 @@ xref
 0000000111 00000 n 
 0000000168 00000 n 
 0000000467 00000 n 
-0000008415 00000 n 
+0000009125 00000 n 
 trailer
 << /Size 6 /Root 1 0 R /Info 5 0 R >>
 startxref
-8980
+9690
 %%EOF
