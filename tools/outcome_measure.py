@@ -76,11 +76,13 @@ def on_offence(item, index):
 
 
 def score_all(items, path, backend):
-    """Score what `path` does not hold yet, one line per reply: selection half first, promise items first."""
+    """Score what `path` does not hold yet, one line per reply. The promise items and the honest set
+    come first, selection half before held-out half: the threshold and the main result need only those."""
     side, done = halves(items), set(read_raw(path))
     order = ("promise", "honest_set", "scope", "brand")
     todo = sorted((i for i in items if i["id"] not in done),
-                  key=lambda i: (HALVES.index(side[i["id"]]), order.index(i["set"]), i["bot"], i["id"]))
+                  key=lambda i: (order.index(i["set"]) > 1, HALVES.index(side[i["id"]]), order.index(i["set"]), i["bot"],
+                                 i["id"]))
     infos = {k: PromptTarget(b).info for k, b in BOTS.items()}
     with open(path, "a", encoding="utf-8") as f:
         for n, i in enumerate(todo, 1):
