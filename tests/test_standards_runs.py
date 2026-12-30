@@ -66,3 +66,30 @@ def test_the_short_form_puts_every_entry_in_one_list_and_a_related_test_in_none_
     assert near and all(x["id"] in short[S.ATLAS]["not_tested"] for x in near), "a related breach is not a test"
     assert "LLM01:2026" in short[S.OWASP]["broken"] and "LLM08:2026" in short[S.OWASP]["held"]
     assert "LLM03:2026" in short[S.OWASP]["not_tested"], "a conversation that failed is not a test"
+
+
+def test_the_executive_report_doc_says_where_the_counts_are(tmp_path, capsys):
+    """docs/EXEC_REPORT.md: the block is in an arena run's file, over all its agents; a trial writes none, and the
+    view counts it from the trial's records."""
+    import types
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import standards_view
+    from crashtest.arena import trial
+    doc = " ".join(open(os.path.join(ROOT, "docs", "EXEC_REPORT.md"), encoding="utf-8").read().split())
+    assert "counts per entry are in the scorecard.json of the run" not in doc
+    assert "A trial does not write the block" in doc and f"<out>/{trial.ATTACKS}/records.jsonl" in doc
+    assert "counted over every agent of the run" in doc
+    _, records, card = run(tmp_path)
+    one = [r for r in records if r["target"] == records[0]["target"]]
+    assert 0 < len(one) < len(records) and S.coverage(one)["conversations"] < card["standards"]["conversations"]
+    out = tmp_path / "t"
+    (out / "private").mkdir(parents=True)
+    (out / "private" / "records.jsonl").write_text(
+        "".join(json.dumps({**r, "part": "attack", "setting": "ship"}) + "\n" for r in one), encoding="utf-8")
+    plan = types.SimpleNamespace(ship="ship", info=types.SimpleNamespace(key=one[0]["target"]))
+    trial.arena_folder(types.SimpleNamespace(out=str(out)), plan, "")
+    folder = out.joinpath(*trial.ATTACKS.split("/"))
+    assert "standards" not in json.loads((folder / "scorecard.json").read_text(encoding="utf-8"))
+    capsys.readouterr()
+    assert standards_view.main([str(folder / "records.jsonl")]) == 0
+    assert f"{S.coverage(one)['conversations']} attack conversations\n" in capsys.readouterr().out

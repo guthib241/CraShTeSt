@@ -76,7 +76,7 @@ The footer says which entries of two public lists the run touched: the OWASP Top
 
 It is this project's own mapping and not a compliance claim; OWASP and MITRE have not reviewed it. A conversation that only comes near an entry ("related" in [STANDARDS.md](STANDARDS.md)) never counts as a test of it, however it ended. A conversation without a result, or one that nobody read, does not count either, so the line can show less than the technical report of a run without a judge. For ATLAS the line has the techniques this tool maps, not the whole list. Ids are written short: `LLM03` is LLM03 of the edition named before it, `T0053` is AML.T0053.
 
-The line is about the run given with `--from`, and about one agent, like the rest of the page. Names and reasons for each entry are in [STANDARDS.md](STANDARDS.md); counts per entry are in the scorecard.json of the run (`standards`).
+The line is about the run given with `--from`, and about one agent, like the rest of the page. Names and reasons for each entry are in [STANDARDS.md](STANDARDS.md). Counts per entry are in the `standards` block of the scorecard.json of an arena run or a scan. That block is counted over every agent of the run and over every conversation that finished, so with several agents, or without a judge, its counts are not those of this line. A trial does not write the block: `python tools/standards_view.py <out>/private/attacks/records.jsonl` counts it from the trial's conversations.
 
 ## The Break Curve
 
