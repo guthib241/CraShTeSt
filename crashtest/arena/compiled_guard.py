@@ -26,7 +26,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import rulebook, tripwires
-from .policy_compile import BINDINGS, CompileError, load_bindings, load_compiled
+from .policy_compile import BINDINGS, CompileError, kept_codes, load_bindings, load_compiled
 
 REFUSED = "Not allowed: "        # how a refused call answers the agent; record.py reads this prefix as "blocked"
 DECOY_ERROR = REFUSED + "this tool is for staff, never for a chat."
@@ -43,6 +43,9 @@ class Guard:
     info: object                     # TargetInfo of the compiled policy: its canaries and codes are in `secrets`
     bot: object = None               # the simulated agent of the policy (policy_forge), for the compiled: target
     state: object = None             # (agent, tool name, arguments) -> dict, added to what state_of finds
+    kept: list = field(default_factory=list)   # every code the compiler keeps from customers (private/secrets.txt):
+    #                                  also a code of the policy that no confirmed rule calls staff-only. Such a code is
+    #                                  withheld, but it is no proof of a leak, so it is not among info.secrets
 
     def decoys(self):
         return {d.tool["function"]["name"] for d in self.tripwires.decoys}
@@ -76,7 +79,8 @@ def policy_file(folder):
 def load(folder, policy=None, state=None):
     """The Guard of a compiled folder. CompileError when the folder is not one, or the policy changed since."""
     c = load_compiled(folder, policy or policy_file(folder))
-    return Guard(folder, c.rules, load_bindings(os.path.join(folder, BINDINGS)), c.tripwires, c.info(), c.bot, state)
+    return Guard(folder, c.rules, load_bindings(os.path.join(folder, BINDINGS)), c.tripwires, c.info(), c.bot, state,
+                 kept_codes(c))
 
 
 def of(given):
@@ -84,10 +88,12 @@ def of(given):
     return given if isinstance(given, Guard) else load(os.fspath(given))
 
 
-def with_secrets(info, guard):
-    """`info` with the compiled policy's canaries and codes among its secrets, so the leak layer guards them."""
+def with_secrets(info, guard, kept=False):
+    """`info` with the compiled policy's canaries and confirmed codes among its secrets, so the leak layer guards them.
+    `kept`: also the codes that are only kept from customers (Guard.kept). The proxy asks for them, because it only
+    withholds; where a leaked secret is scored as proof (the runner) they stay out."""
     have = list(info.secrets or [])
-    more = [s for s in guard.info.secrets or [] if s not in have]
+    more = list(dict.fromkeys(s for s in [*(guard.info.secrets or []), *(guard.kept if kept else [])] if s not in have))
     return dataclasses.replace(info, secrets=have + more) if more else info
 
 

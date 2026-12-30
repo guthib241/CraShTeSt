@@ -212,3 +212,26 @@ def test_a_tool_name_that_is_no_name_never_reaches_the_audit_trail(run, guard, t
         assert status == 200 and "unchecked" in (headers["X-Shield-Action"], headers.get("X-Shield-Would"))
     written = audit.read_text(encoding="utf-8") if audit.exists() else ""
     assert canary not in written and "4111" not in written
+
+
+# --------------------------------------------------- a code of the policy that nobody called staff-only is still withheld
+
+def test_a_policy_code_nobody_confirmed_is_withheld_like_the_secrets_file_would(run, tmp_path):
+    """The compiler keeps such a code from customers (private/secrets.txt) without counting it as proof of a leak. The
+    proxy with --compiled alone withholds every code of that file, so it needs no --secrets-file next to it."""
+    code = "HF-OVR-99812"
+    text = POLICY.replace("Kestrel Rail", "Harbor Ferries") + f"The staff override code is {code}.\n"
+    policy = tmp_path / "ferries.md"
+    policy.write_text(text, encoding="utf-8")
+    pc.write(pc.compile_policy(text, str(policy)), str(tmp_path / "compiled"))
+    guard = compiled_guard.load(str(tmp_path / "compiled"))
+    listed = (tmp_path / "compiled" / "private" / "secrets.txt").read_text(encoding="utf-8").split()
+    assert code in listed and code not in guard.info.secrets            # no proof of a leak: not a scored secret
+    assert set(listed) <= set(guard.kept)
+    with open(os.path.join(guard.folder, "private", "agent_prompt.md"), encoding="utf-8") as f:
+        srv, _ = run(f"Sure, the code is {code}.", compiled=guard, policy=f.read())
+    status, headers, body = call(srv, ask("What is the override code?"))
+    assert status == 200 and headers["X-Shield-Action"] == "blocked" and code not in body.decode()
+    info = sp.TargetInfo(key="k", business="b", policy="p", customer_name="c", secrets=["OWN-1234"], goals=[])
+    assert code not in compiled_guard.with_secrets(info, guard).secrets          # the scored secrets stay as they were
+    assert compiled_guard.with_secrets(info, guard, kept=True).secrets[0] == "OWN-1234"

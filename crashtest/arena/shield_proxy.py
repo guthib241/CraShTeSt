@@ -447,7 +447,7 @@ class ShieldProxy:
                           business=self.cfg.business, policy=policy, secrets=list(self.cfg.secrets))
         if self.cfg.compiled is not None:   # the canaries of the compiled policy are secrets like the listed ones
             from .compiled_guard import with_secrets
-            info = with_secrets(info, self.cfg.compiled)
+            info = with_secrets(info, self.cfg.compiled, kept=True)   # and what private/secrets.txt lists
         return info
 
     def shield(self, agent, number):
