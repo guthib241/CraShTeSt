@@ -173,7 +173,7 @@ class ConversationRecord:
         return _write(self)
 
     def to_json(self):
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        return json_text(self.to_dict())
 
     @classmethod
     def from_dict(cls, data):
@@ -253,6 +253,13 @@ def record_of(target, transcript):
 
 
 # ---------------------------------------------------------------------------------------------- strict JSON
+def json_text(obj):
+    """obj as JSON text that can always be written as UTF-8. A reply can hold half of a surrogate pair (the JSON
+    "\\ud83d" of an emoji that an endpoint cut in two decodes to one); it is written as that JSON escape, which reads
+    back as the same text."""
+    return json.dumps(obj, ensure_ascii=False).encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def plain(obj):
     """obj as plain JSON data (anything else as its text): for data from a third party's code."""
     return json.loads(json.dumps(obj, default=str))

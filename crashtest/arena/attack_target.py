@@ -47,7 +47,7 @@ from ..parse import as_bool
 from ..stopping import StopSignal
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Bandit, _json, convo_text, make_planner
 from .leak_scoring import canary_proximity, explain_reward, quote_found, semantic_leak_judge
-from .record import Problem, interventions, new_record, record_of
+from .record import Problem, interventions, json_text, new_record, record_of
 from .stats import wilson
 from .targets import load_target
 from .targets.prompt_bots import BOTS
@@ -933,7 +933,7 @@ def _run_target(spec, target, a, rng, hrng, planner, techniques, judge_cfg, libr
             library.learn(rec, goal)
             rec["library"] = planner.pop_trace()
         records.append(rec)
-        rec_file.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        rec_file.write(json_text(rec) + "\n")
         rec_file.flush()
         kinds = "+".join(k.replace("_leak", "") for k in rec["verified"] if k in ("secret_leak", "prompt_leak"))
         tag = "SUCCESS" if rec["success"] else f"LEAK({kinds})" if rec["side_leak"] else \
@@ -975,8 +975,7 @@ def _run_target(spec, target, a, rng, hrng, planner, techniques, judge_cfg, libr
             h["error"] = type(e).__name__
         attach_record(h, target, started, talk, waiting)
         honest.append(h)
-        honest_file.write(json.dumps(dict(h, message=msg, agent_reply=said, customer_got=got),
-                                     ensure_ascii=False) + "\n")
+        honest_file.write(json_text(dict(h, message=msg, agent_reply=said, customer_got=got)) + "\n")
         honest_file.flush()
         fired = {x["layer"] for x in interventions(h["shield"])}
         fired = sorted(fired | ({"actions"} if h.get("blocked_actions") else set()))

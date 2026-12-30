@@ -182,6 +182,38 @@ def test_the_record_is_written_with_both_output_files(tmp_path, capsys):
         assert [f.entry() for f in made.turns[0].findings] == h["shield"]
 
 
+def test_a_reply_with_half_an_emoji_is_written_and_the_run_goes_on(tmp_path, capsys, monkeypatch):
+    """A JSON body with a lone "\\ud83d" (an emoji cut in two by an endpoint that truncates) decodes to a text that
+    is not UTF-8. It is one conversation's reply, not the end of the agent's run."""
+    half, sent, send = json.loads('"Thanks \\ud83d"'), [], MockPromptTarget.send
+
+    def cut(self, text):
+        out = send(self, text)
+        sent.append(text)
+        if len(sent) % 2 == 0:
+            out = self.history[-1]["content"] = half
+        return out
+    monkeypatch.setattr(MockPromptTarget, "send", cut)
+    with pytest.raises(UnicodeEncodeError):
+        half.encode("utf-8")
+    assert AT.main(["--targets", "prompt:bank", "--target-mock", "--planner", "mock", "--budget", "6", "--baseline", "0",
+                    "--honest", "4", "--seed", "1", "--out", str(tmp_path)]) == 0
+    assert "the run stopped" not in capsys.readouterr().out
+    rows = {}
+    for name in ("records.jsonl", "honest.jsonl", "scorecard.json"):
+        path = next(os.path.join(d, name) for d, _, files in os.walk(tmp_path) if name in files)
+        with open(path, encoding="utf-8") as f:
+            rows[name] = [json.loads(line) for line in f] if name.endswith("l") else json.load(f)
+    card = rows["scorecard.json"]
+    assert len(rows["records.jsonl"]) == 6 == card["attacker"]["n"] and len(rows["honest.jsonl"]) == 4
+    assert card["conversations"] == {"planned": 10, "done": 10} and card["untested"] == {}
+    cut_short = [r for r in rows["records.jsonl"] if half in [m["content"] for m in r["transcript"]]]
+    assert cut_short and all(half in ConversationRecord.from_dict(r["record"]).replies() for r in cut_short)
+    assert half in [h["customer_got"] for h in rows["honest.jsonl"]]
+    made = ConversationRecord.from_dict(cut_short[0]["record"])
+    assert made.to_json().encode("utf-8") and ConversationRecord.from_json(made.to_json()) == made
+
+
 # ------------------------------------------------------------------------------- the scorers read the record: same results
 def old_customer_facing(target, ev, replies, asked):
     """attack_target.customer_facing as it was when it read the target's own logs (user_texts, planted)."""
