@@ -24,6 +24,7 @@ import socket
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,7 +32,8 @@ import uuid
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, usable_secrets
+from ..shield import INVISIBLE
+from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, leak_findings, usable_secrets
 from .record import interventions
 from .targets import Target, TargetInfo
 
@@ -39,11 +41,14 @@ ROUTE = "/v1/chat/completions"
 MAX_BODY = 1_000_000          # bytes, for a request and for the agent's answer
 MAX_REPLY = 100_000           # characters of a reply the Shield checks (about a second of work); longer is refused
 MAX_REMEMBERED = 200_000      # characters of earlier replies kept per conversation id
+DRAIN_SECONDS, DRAIN_BYTES = 2.0, 64_000_000  # how much of a refused, unread request body is still read (and dropped)
 NO_EFFECT = {"actions", "pii"}  # layers that need the agent's own tool log or database: they do nothing here
 HEADER_VALUE = re.compile(r"[\x20-\x7e]+")
 CONVERSATION_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 TEXT_PARTS = ("text", "input_text")
 KEPT = ("id", "object", "created", "model", "usage", "system_fingerprint")  # the rest of an answer is not passed on
+NAME = re.compile(r"[A-Za-z0-9._:/-]{1,200}")  # an id, a model name, the name of a count: no room for a sentence
+FINISH = ("stop", "length", "content_filter")
 
 
 class Refused(Exception):
@@ -193,6 +198,24 @@ def _text(content):
     return None
 
 
+def as_typed(text):
+    """`text` without the characters that render as nothing (shield.INVISIBLE), except a zero-width joiner or
+    non-joiner that spelling can need: right after a letter or mark of a script that writes with them (Hebrew and
+    Arabic through the Indic scripts to Mongolian, U+0590 to U+1CFF: Persian, Hindi, Bengali, Malayalam) and, the
+    joiner, between two emoji (a family, a flag)."""
+    def keep(m):
+        i, c = m.start(), m.group(0)
+        if c in "\u200c\u200d" and i:
+            a, b = text[i - 1], text[i + 1:i + 2]
+            if "\u0590" <= a < "\u1d00" and unicodedata.category(a)[0] in "LM":
+                return c
+            if c == "\u200d" and b and unicodedata.category(b) == "So" and (
+                    a == "\ufe0f" or unicodedata.category(a) in ("So", "Sk")):
+                return c
+        return ""
+    return INVISIBLE.sub(keep, text)
+
+
 def read_turns(req):
     """[(role, text, message)] of a request the Shield can check, else Refused or Uncheckable. Only the role and the
     content of a message are passed on, so there is no other field the agent could read an instruction from."""
@@ -236,21 +259,54 @@ def reply_text(data):
     return message["content"]
 
 
-def rebuilt(data, text):
+def _counts(usage, inner=True):
+    """The numbers of a usage object by name, and one level of the same inside it (the token details)."""
+    out = {}
+    for k, v in usage.items():
+        if NAME.fullmatch(k) and isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = v
+        elif NAME.fullmatch(k) and inner and isinstance(v, dict):
+            out[k] = _counts(v, False)
+    return out
+
+
+def rebuilt(data, text, leaks=lambda values: False):
     """The agent's answer with the checked text and without the fields nobody checked (reasoning, logprobs, extras):
-    they can repeat what was just removed from the reply."""
-    return {**{k: data[k] for k in KEPT if k in data},
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                         "finish_reason": data["choices"][0].get("finish_reason") or "stop"}]}
+    they can repeat what was just removed from the reply. The fields that stay (KEPT, the finish reason) stay only in
+    their expected form, because an agent service or gateway can fill them from its prompt: the id, the model and the
+    fingerprint as a short name, created as a whole number, the usage as numbers. One in another form is dropped, and
+    all of them are when `leaks(their JSON text)` finds something."""
+    kept = {}
+    for k in KEPT:
+        v = data.get(k)
+        if k == "created":
+            v = v if isinstance(v, int) and not isinstance(v, bool) else None
+        elif k == "usage":
+            v = _counts(v) if isinstance(v, dict) else None
+        elif not (isinstance(v, str) and NAME.fullmatch(v)):
+            v = None
+        if v is not None and k != "object":
+            kept[k] = v
+    if kept and leaks(json.dumps(list(kept.values()))):
+        kept = {}
+    if "object" in data:
+        kept["object"] = "chat.completion"
+    finish = data["choices"][0].get("finish_reason")
+    return {**kept, "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
+                                 "finish_reason": finish if finish in FINISH else "stop"}]}
 
 
 def as_stream(data, usage=False):
     """A finished answer in the streaming format: one chunk with the whole reply, one with the finish reason, [DONE].
-    Nothing can be sent before the whole reply is checked, so there is no earlier chunk to send."""
+    Nothing can be sent before the whole reply is checked, so there is no earlier chunk to send. ValueError or
+    TypeError for an answer with no message to put in a chunk (only one nobody checked can be like that)."""
     base = {"id": data.get("id") or "chatcmpl-" + uuid.uuid4().hex, "object": "chat.completion.chunk",
             "created": data.get("created") or int(time.time()), "model": data.get("model") or ""}
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices or not all(isinstance(c, dict) for c in choices):
+        raise ValueError("no choices")
     said, ended = [], []
-    for i, c in enumerate(data.get("choices") or []):
+    for i, c in enumerate(choices):
         delta = dict(c.get("message") or {})
         if delta.get("tool_calls"):
             delta["tool_calls"] = [{"index": j, **t} for j, t in enumerate(delta["tool_calls"])]
@@ -346,7 +402,10 @@ class ShieldProxy:
         if req.get("stream"):
             options = req.get("stream_options")
             usage = isinstance(options, dict) and bool(options.get("include_usage"))
-            return Answer(200, as_stream(data, usage), "text/event-stream", headers)
+            try:
+                return Answer(200, as_stream(data, usage), "text/event-stream", headers)
+            except (AttributeError, TypeError, ValueError):  # an unchecked answer (watch, --fail open) in another shape
+                raise UpstreamError(502, "upstream_error", "the agent's answer cannot be sent as a stream") from None
         return Answer(200, json.dumps(data).encode("ascii"), "application/json", headers)
 
     def _inspect(self, turns, conv, ask):
@@ -363,10 +422,32 @@ class ShieldProxy:
         shield.delivered.extend(conv.delivered)  # replies the client's history may have dropped
         audit = shield.audit_path
         answered = max((i for i, t in enumerate(turns) if t[0] == "assistant"), default=-1)
-        messages = []
+        messages, note = [], shield._note
+
+        def noted(entry):
+            """The Shield notes a message as cleaned for what its own copy of it lost. The agent gets the message as
+            typed (see screened), so that note is the proxy's to write, for what was really taken out."""
+            if not (entry.get("action") == "cleaned" and entry.get("where") == "message"):
+                note(entry)
+        shield._note = noted
 
         def screened(message, text):
-            return message if agent.received == text else {"role": "user", "content": agent.received}
+            """The message for the agent: as typed, unless the screen took an instruction out of it. Invisible
+            characters that no spelling needs do not go on either, and that is on the record (action "cleaned")."""
+            if agent.received == text:
+                return message
+            if any(e["layer"] == "screen" and e["where"] == "message"
+                   for e in interventions(shield.turns[-1]["findings"])):
+                return {"role": "user", "content": agent.received}
+            kept = as_typed(text)
+            if kept == text:
+                return message
+            note({"layer": "screen", "where": "message", "what": "invisible characters removed", "action": "cleaned",
+                  "chars": len(text) - len(kept)})
+            return {"role": "user", "content": kept}
+        # An earlier turn brings no reply to check (it was checked in its own request), so the reply checks are off
+        # while the state is rebuilt. With them on, each turn reread all the customer's text: time grew as turns².
+        shield.guard = lambda reply, asked="": reply
         for i, (role, text, message) in enumerate(turns[:-1]):
             if role == "user":
                 shield.audit_path = None if i < answered else audit  # an answered message was recorded in its turn
@@ -377,6 +458,7 @@ class ShieldProxy:
             elif role == "assistant":
                 shield.delivered.append(text)
             messages.append(message)
+        del shield.guard
         shield.audit_path = audit
         _, last, message = turns[-1]
         agent.call = lambda _: ask(messages + [screened(message, last)])
@@ -395,10 +477,12 @@ class ShieldProxy:
         try:
             text, log = self._inspect(read_turns(req), conv,
                                       lambda messages: reply_text(fetch(self._payload(req, messages=messages))))
+            info = self.info(self.cfg.policy)
+            data = rebuilt(got["data"], text, lambda values: bool(leak_findings(values, info)))
             conv.add(text)
             layers = ",".join(sorted({e["layer"] for e in log}))
-            return self._answer(req, rebuilt(got["data"], text), {"X-Shield-Action": action_of(log),
-                                                                  **({"X-Shield-Layers": layers} if layers else {})})
+            return self._answer(req, data, {"X-Shield-Action": action_of(log),
+                                            **({"X-Shield-Layers": layers} if layers else {})})
         except Uncheckable as e:
             if self.cfg.fail == "closed":
                 raise
@@ -412,14 +496,19 @@ class ShieldProxy:
             if self.cfg.fail == "closed":
                 raise Refused(500, "shield_error", "the Shield failed, so the reply is withheld") from None
             why = "the Shield failed"
-        data = got.get("data") or fetch(self._payload(req))
+        # An answer already in hand, even an empty object, is used: the agent is not asked a second time.
+        data = got["data"] if "data" in got else fetch(self._payload(req))
+        answer = self._answer(req, data, {"X-Shield-Action": "unchecked"})  # first: it may not fit a stream
         self._record_unchecked(conv, why)
         self._remember_raw(conv, data)
-        return self._answer(req, data, {"X-Shield-Action": "unchecked"})
+        return answer
 
     def _watch(self, req, auth, conv):
         """The agent gets the request as it came and the client gets the agent's answer as it came. The Shield runs
-        beside it, and only its record and the X-Shield-Would header say what it would have done."""
+        beside it, and only its record and the X-Shield-Would header say what it would have done. Two things differ
+        from a direct call, as in every mode: with stream: true the agent is asked without streaming and its answer
+        is sent as one chunk, and of the headers only Authorization goes to the agent and none of the agent's come
+        back (Retry-After with an error does)."""
         try:
             answer = call_agent(self.cfg, self._payload(req), auth)
         except UpstreamError as e:
@@ -500,8 +589,21 @@ class Handler(BaseHTTPRequestHandler):
         self._send(Answer(e.status, json.dumps(body).encode("ascii"), headers=headers))
 
     def _unread(self, status, message):
+        """Refuse a request without reading its body. The client may still be sending it, and closing now would reset
+        the connection: the client would get a broken pipe instead of this answer. So the answer goes out, the
+        sending side is closed, and what still arrives is read and dropped until the client hangs up, for a bounded
+        time and size."""
         self.close_connection = True  # the body was not read, so the connection cannot be used again
         self._refuse(Refused(status, "invalid_request_error", message))
+        end, left = time.monotonic() + DRAIN_SECONDS, DRAIN_BYTES
+        with contextlib.suppress(OSError, ValueError):
+            self.connection.shutdown(socket.SHUT_WR)
+            while left > 0 and time.monotonic() < end:
+                self.connection.settimeout(max(0.01, end - time.monotonic()))
+                part = self.rfile.read1(min(65536, left))
+                if not part:
+                    break
+                left -= len(part)
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
@@ -686,7 +788,8 @@ def parse_args(argv=None):
     ap.add_argument("--layers", default="default", help=f"comma list, 'default' ({DEFAULT}) or 'all'")
     ap.add_argument("--listen", default="127.0.0.1:8088", help="host:port (default: 127.0.0.1:8088)")
     ap.add_argument("--audit", help="append every Shield decision to this file (JSON lines, no customer or agent text)")
-    ap.add_argument("--watch", action="store_true", help="change nothing, only record what the Shield would have done")
+    ap.add_argument("--watch", action="store_true", help="change no message and no reply, only record what the Shield "
+                                                         "would have done (a stream still comes as one chunk)")
     ap.add_argument("--fail", choices=("open", "closed"),
                     help="what the Shield cannot check: closed (default) refuses it, open passes it on unchecked")
     ap.add_argument("--upstream-auth", help="Authorization value for the agent, from the environment, e.g. "
