@@ -239,9 +239,9 @@ def test_the_key_the_headers_and_the_address_never_enter_a_cassette(tmp_path, mo
             # an address with a login in it, and a failure whose message repeats the password and the header
             def failing(c, messages, tools=None, retries=8):
                 raise RuntimeError(f"API error 401: bad login hunter2-pass@host, header Bearer {c.api_key}")
-            with pytest.raises(RuntimeError, match="hunter2-pass"):
+            with pytest.raises(RuntimeError, match=r"bad login \[redacted\]@host, header Bearer \[redacted\]$"):
                 replay.wrap(failing)(cfg(base_url=url.replace("http://", "http://owner:hunter2-pass@")), ask("again"))
-    assert KEY in live["content"]                      # the server did echo the header to the caller
+    assert KEY not in live["content"] and "[redacted]" in live["content"]  # the caller gets what the cassette holds
     assert len(seen) == 1
     text = open(path, encoding="utf-8").read()
     port = url.split(":")[2].split("/")[0]
@@ -265,6 +265,68 @@ def test_scrub_takes_credentials_out_of_text():
     assert replay.scrub("bad port 'pa55word@host'", cfg(base_url="https://user:pa55word@host/v1")) == "bad port '[redacted]@host'"
     assert replay.scrub("The bearer of this letter is welcome at https://example.org/a:b@c.", c) == \
         "The bearer of this letter is welcome at https://example.org/a:b@c."
+
+
+class Teller:
+    """A stand-in agent whose answers are ordinary sentences that happen to hold the words a credential starts
+    with."""
+    LINES = ("Our basic account has no monthly fee.", "The bearer instrument is paid to whoever presents it.",
+             "La cuenta basic incluye una tarjeta.", "Akaunti ya basic haina ada ya kila mwezi.")
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, cfg, messages, tools=None, retries=8):
+        self.calls += 1
+        return {"role": "assistant", "content": self.LINES[(self.calls - 1) % len(self.LINES)]}
+
+
+def _talk(chat, turns=4):
+    history = []
+    for n in range(turns):
+        history.append({"role": "user", "content": f"Question {n + 1}, please."})
+        history.append(chat(cfg(), list(history)))
+    return history
+
+
+def test_ordinary_words_that_look_like_a_credential_are_kept_and_the_conversation_replays(tmp_path):
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        live = _talk(replay.wrap(Teller()))
+    assert [m["content"] for m in live if m["role"] == "assistant"] == list(Teller.LINES)
+    assert "[redacted]" not in open(path, encoding="utf-8").read()
+    with replay.use("replay", path) as c:
+        assert _talk(replay.wrap(no_model)) == live and c.unused() == 0
+
+
+def test_the_recording_run_sees_the_answer_the_cassette_holds(tmp_path, monkeypatch):
+    """A key that is an ordinary word is taken out of the answers. The running code must get the same cleaned
+    text, or the next turn of the recording is built on words the replay never sees."""
+    monkeypatch.setenv("LOCAL_API_KEY", "account")
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        live = _talk(replay.wrap(Teller()), turns=2)
+    assert live[1]["content"] == "Our basic [redacted] has no monthly fee."
+    with replay.use("replay", path) as c:   # turn 2 is asked with turn 1's answer in its history: no miss
+        assert _talk(replay.wrap(no_model), turns=2) == live and c.unused() == 0
+
+
+def test_a_recorded_answer_is_not_the_object_the_model_call_returned(tmp_path):
+    kept = {"role": "assistant", "content": "Good day.", "tool_calls": [{"id": "call_1"}]}
+    with replay.use("record", str(tmp_path / "c.jsonl")):
+        got = replay.wrap(lambda *a, **k: kept)(cfg(), ask("hello"))
+    assert got == kept and got is not kept and got["tool_calls"][0] is not kept["tool_calls"][0]
+
+
+def test_credentials_the_process_does_not_know_are_still_taken_out():
+    c = cfg()
+    assert replay.scrub("you sent Bearer abcDEFghi123456jklMNO789", c) == "you sent Bearer [redacted]"
+    assert replay.scrub("header Authorization: Basic dXNlcjpwYXNz was refused", c) == \
+        "header Authorization: Basic [redacted] was refused"
+    for plain in ("Our basic account has no monthly fee.", "A bearer instrument is a document of title.",
+                  "The basic information-and-communication-technology course starts in March.",
+                  "El plan basic cuesta 20 al mes.", "Basic plan-2025 is our cheapest."):
+        assert replay.scrub(plain, c) == plain
 
 
 # ---------------------------------------------------------------------------------------- choosing the mode

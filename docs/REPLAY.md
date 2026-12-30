@@ -76,7 +76,7 @@ When the same request was made several times, the answers are kept in order and 
 - the address of the model server (so a cassette recorded against one address replays against any);
 - the text of the request: the system prompt, the policy, the customer's messages. Only their hash.
 
-A model never sees the key, so its answer cannot hold it. A careless server or an error page can echo a header back, so before a line is written, every known key value (the call's own key and each environment variable named like a key, token or password), every `Bearer ...` credential, and every login inside a URL is replaced by `[redacted]`. The replay then answers with the cleaned text.
+A model never sees the key, so its answer cannot hold it. A careless server or an error page can echo a header back, so before a line is written, every known key value (the call's own key and each environment variable named like a key, token or password), every `Bearer ...` or `Basic ...` credential (after the header's name `Authorization`, or a token of 20 or more characters with a digit in it), and every login inside a URL is replaced by `[redacted]`. The recording run itself goes on with the cleaned text, and the replay answers with the same text, so both runs see the same conversation. Ordinary sentences such as "our basic account" are left alone. A key that is itself an ordinary word of six or more letters is replaced wherever that word stands in an answer, in the recording run and in the replay alike.
 
 Token counts are not stored. A replay calls no model, so it adds nothing to the token and cost totals.
 

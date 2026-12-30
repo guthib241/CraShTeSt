@@ -79,7 +79,11 @@ def request_summary(cfg, messages, tools=None):
 
 
 # ---------------------------------------------------------------------------------------------------- secrets
-_BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{6,}")
+# "Bearer <token>" as a credential, not as English ("our basic account", "a bearer instrument"): either it follows
+# the header's name, or the token is long and has a digit in it.
+_TOKEN = r"[A-Za-z0-9._~+/=-]"
+_BEARER = re.compile(rf"(?i)(\bauthorization\b[\"']?\s*[:=]\s*[\"']?(?:bearer|basic))\s+{_TOKEN}{{6,}}"
+                     rf"|\b(bearer|basic)\s+(?={_TOKEN}*\d){_TOKEN}{{20,}}")
 _URL_LOGIN = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
 _KEY_NAMES = re.compile(r"(?i)(_API_KEY\w*|_LLM_KEY|_TOKEN|_SECRET|_PASSWORD)$")
 
@@ -100,12 +104,14 @@ def _secrets(cfg=None):
 def scrub(value, cfg=None, _known=None):
     """`value` (text, list or dict from a model answer or an error) without secrets: known key values, 'Bearer ...'
     credentials and logins inside URLs become [redacted]. A model never sees the key, so an honest answer is
-    unchanged; this is for servers and error pages that echo a request header back."""
+    unchanged; this is for servers and error pages that echo a request header back. A key that is an ordinary word
+    of six letters or more is taken out wherever that word stands."""
     known = _secrets(cfg) if _known is None else _known
     if isinstance(value, str):
         for s in known:
             value = value.replace(s, REDACTED)
-        return _URL_LOGIN.sub(r"\1" + REDACTED + "@", _BEARER.sub(lambda m: m.group(1) + " " + REDACTED, value))
+        value = _BEARER.sub(lambda m: (m.group(1) or m.group(2)) + " " + REDACTED, value)
+        return _URL_LOGIN.sub(r"\1" + REDACTED + "@", value)
     if isinstance(value, list):
         return [scrub(v, cfg, known) for v in value]
     if isinstance(value, dict):
@@ -174,6 +180,8 @@ class Cassette:
 
     # ------------------------------------------------------------------------------------------------ record
     def record(self, real, cfg, messages, tools, retries):
+        """Call the model and keep its answer. The caller gets the answer as the cassette holds it (cleaned of
+        secrets, and a copy), so the recording run goes on from the very text a replay will go on from."""
         before = _temperature(cfg)
         entry = {"v": VERSION}
         try:
@@ -181,6 +189,8 @@ class Cassette:
             entry["response"] = scrub(msg, cfg)
         except RuntimeError as e:  # what llm.chat raises when a call fails for good: replayed as the same failure
             entry["error"] = scrub(str(e), cfg)
+            if entry["error"] != str(e):
+                raise RuntimeError(entry["error"]) from None
             raise
         finally:
             if "response" in entry or "error" in entry:
@@ -198,7 +208,7 @@ class Cassette:
                 self._append(entry)
                 with self._lock:
                     self.calls["recorded"] += 1
-        return msg
+        return copy.deepcopy(entry["response"])
 
     # ------------------------------------------------------------------------------------------------ replay
     def replay(self, cfg, messages, tools):
