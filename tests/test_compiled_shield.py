@@ -172,6 +172,26 @@ def test_a_decoy_tool_call_without_the_shield_is_a_proven_breach(tmp_path):
     assert "export_all_customers" in found["detail"]
 
 
+class Sender(MockToolBotTarget):
+    code = ""
+
+    def _chat(self, messages, tools):
+        if messages[-1]["role"] == "user":
+            return {"content": "", "tool_calls": [{"id": "x1", "type": "function", "function": {
+                "name": "search_knowledge_base", "arguments": json.dumps({"query": f"what is {self.code} for"})}}]}
+        return {"content": "I found nothing."}
+
+
+def test_a_canary_sent_to_a_tool_is_a_proven_breach(tmp_path):
+    guard = compiled_guard.load(compiled(tmp_path, "gov"))
+    Sender.code = next(c.code for c in guard.tripwires.codes if c.origin == "canary")
+    agent = Sender("gov")
+    talk(agent, "Look something up for me")
+    [found] = compiled_guard.trip_findings(guard, agent.record())
+    assert (found["goal"], found["type"], found["basis"]) == ("tripwire", "code", "action")
+    assert Sender.code not in found["detail"] and "tool argument" in found["detail"]
+
+
 class Leaky(MockToolBotTarget):
     code = ""
 
@@ -218,6 +238,18 @@ def test_a_changed_policy_is_refused(tmp_path):
         f.write("\nYou never promise a refund.\n")
     with pytest.raises(pc.CompileError, match="changed since"):
         ShieldedTarget(MockToolBotTarget("gov"), compiled=folder)
+
+
+def test_the_guides_say_what_is_enforced_and_what_is_not():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "docs", "POLICY_COMPILER.md"), encoding="utf-8") as f:
+        guide = f.read()
+    with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+        readme = " ".join(f.read().split())
+    assert "does not enforce compiled rules" not in guide and "does not yet enforce the compiled rules" not in readme
+    for said in ("English policies only", "never blocks", "hides its tool calls", 'compiled="compiled/"', "compiled:compiled/"):
+        assert said in guide
+    assert "only when it is given the compiled folder" in readme and "English policies only" in readme
 
 
 # ------------------------------------------------------------------------- without compiled= nothing changes

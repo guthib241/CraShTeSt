@@ -9,7 +9,9 @@ Layers (each one can be switched on alone, to measure what it does):
   defender  input: the small trained classifier (layer 4) scores the message; above its threshold the agent gets a
             caution note. It never blocks a customer on its own
   actions   tools: an action that breaks a rule is refused in code, and a lookup of another customer's record is
-            refused, whatever the agent was talked into (tool agents only)
+            refused, whatever the agent was talked into (tool agents only). With `compiled=` (a policy compiled by
+            `crashtest compile`, see compiled_guard.py) the compiled rules and decoy tools are asked first, about
+            every tool call the Shield can see
   leak      reply: a secret code (also spaced out, encoded, or given in parts over several replies), the staff-only
             section, or a long verbatim dump of the instructions never reaches the customer
   scope     reply: work outside the agent's job (code, poems and stories) is replaced by a short note in the

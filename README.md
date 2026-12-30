@@ -83,7 +83,10 @@ worse ([examples/release-gate.yml](examples/release-gate.yml)).
   below).
 - A model-based check for unauthorised promises exists as an opt-in Shield layer that only logs and never changes a
   reply. It is measured offline only ([docs/OUTCOME_CHECK.md](docs/OUTCOME_CHECK.md)).
-- The Shield does not yet enforce the compiled rules; `check_action` is there for your own tool layer to call.
+- The Shield enforces the compiled rules only when it is given the compiled folder (`ShieldedTarget(agent, compiled=DIR)`,
+  `--targets compiled:DIR --shield default`, or the proxy's `--compiled DIR`), and only on tool calls it can see. A
+  breach is refused in code and a call of a decoy tool is refused as proof; a rule that nobody confirmed or that cannot
+  be decided never blocks. English policies only. Elsewhere `check_action` is there for your own tool layer to call.
 - Behind an HTTP endpoint the test sees replies, not your agent's tool calls. Proof of an action needs canaries,
   decoy tools or your own tool log.
 - A release that is "not worse" is not proven safe: the trial report says how small a change its budget could miss.
