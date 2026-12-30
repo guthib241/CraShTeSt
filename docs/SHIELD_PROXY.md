@@ -19,11 +19,12 @@ Then change the base address in your application to `http://127.0.0.1:8088/v1`. 
 
 - **`--policy`**: the agent's policy or system prompt. Text after the word `CONFIDENTIAL` is staff-only: 25 or more characters of it copied word for word are stopped. For the part before it, the limit is 200 characters. The file is not sent to the agent.
 - **`--secrets-file`**: one secret per line, each with at least 4 letters or digits. It is read once at the start and never printed.
+- **`--compiled DIR`**: the folder of a compiled policy (`crashtest compile policy.md --out DIR`, [POLICY_COMPILER.md](POLICY_COMPILER.md)). Tool calls in the agent's answers are then checked against its rules and decoy tools (see "Tool calls, with a compiled policy"), and its canary codes are added to the secrets. The policy file it was compiled from must still be there, unchanged.
 - **`--prompt-from-request`**: instead of `--policy`, use the system message of each request. Only for when your own server writes that message, not the customer's browser.
 - **`--upstream-auth 'Bearer ${AGENT_KEY}'`**: the agent's key, taken from the environment. Without this flag the client's own `Authorization` header is passed on. A key written on the command line is refused.
 - **`--watch`**: change no message and no reply, only record. Start with this. Two things still differ from calling the agent directly: with `stream: true` the reply comes in one chunk, and only the `Authorization` header is passed on (see "Good to know").
 - **`--fail closed|open`**: what happens when the Shield cannot check something (table below). Default: `closed`.
-- **`--layers`**: a comma list, `default` or `all`. `actions` and `pii` have no effect here, because they need the agent's own tool log or database. `defender` is not offered.
+- **`--layers`**: a comma list, `default` or `all`. `pii` has no effect here, because it needs the agent's own database. `actions` has an effect only with `--compiled`. `defender` is not offered.
 
 Also: `--listen`, `--timeout`, `--max-body`, `--remember`, `--name`. An unknown flag, value or layer stops the start.
 
@@ -31,7 +32,7 @@ Also: `--listen`, `--timeout`, `--max-body`, `--remember`, `--name`. An unknown 
 
 | Header | Values |
 |---|---|
-| `X-Shield-Action` | `pass`, `cut` (part of the reply removed), `replaced` (off-job reply swapped for a note), `blocked` (a leak withheld), `watch`, `unchecked`, `error` |
+| `X-Shield-Action` | `pass`, `cut` (part of the reply removed), `replaced` (off-job reply swapped for a note), `blocked` (a leak withheld, or with `--compiled` a tool call taken out), `watch`, `unchecked`, `error` |
 | `X-Shield-Would` | watch mode only: the action it would have taken, or `unchecked` |
 | `X-Shield-Layers` | the layers that acted, for example `leak` or `promise,screen` |
 
@@ -46,6 +47,26 @@ They hold no text. Drop them before the answer goes to a customer: they tell an 
 **Best effort: hidden instructions in the customer's message.** Known patterns are removed before the agent reads the message. Only the `messages` of the request are screened.
 
 A message with no such pattern reaches the agent as typed, in any script, with one exception: characters that render as nothing and that no spelling needs (zero-width spaces, direction marks and overrides, soft hyphens, tag characters) are taken out. The audit trail records this as `invisible characters removed` with the action `cleaned`; the headers do not count it. The zero-width joiner and non-joiner stay where spelling can need them: after a letter of the Hebrew, Arabic and Indic scripts (Persian, Hindi, Bengali, Malayalam) and between two emoji (a family, a flag). Tag characters are removed everywhere, which turns the flags of England, Scotland and Wales into a plain black flag. A message an instruction was removed from goes on in the Shield's cleaned form: no invisible characters at all, full-width and other compatibility forms replaced by the plain ones, and look-alike Cyrillic letters inside Latin words replaced by Latin ones.
+
+## Tool calls, with a compiled policy
+
+Without `--compiled` a request with tools is refused, as before. With it:
+
+- The request may hold `tools`, and its history may hold the agent's earlier tool calls and the tools' results. They go to the agent with the fields of the OpenAI format alone. After the customer's last message only tool calls and results may follow.
+- Every tool call in the agent's answer is checked before your application gets it (`rulebook.check_action`, as in [POLICY_COMPILER.md](POLICY_COMPILER.md)):
+
+| The call | Enforce | Watch |
+|---|---|---|
+| breaks a compiled rule | taken out of the answer; the Shield's note ("exceptions can only be decided by our staff", in the customer's language) is added to the reply | passed on, recorded |
+| is a call of a decoy tool | taken out in the same way; the record says `decoy tool called: proof` | passed on, recorded |
+| breaks a rule the compiler inferred and you did not confirm, or a rule nobody can decide from what is known | passed on, recorded with the action `watch` | the same |
+| anything else | passed on with the id, the name and the arguments alone | passed on as it came |
+
+- **What the rules can know.** A rule about a number or a date ("within 7 days") needs that value. Send what your own systems know about the customer's record in the request, as `"shield_state": {"days_since_purchase": 9, "customer_id": "c1", "record_owner": "c1"}`; the field names are those in `bindings.json`. The proxy never sends `shield_state` to the agent. It must come from your server, never from the customer. Without it such a rule answers "cannot tell" and blocks nothing; a rule that forbids a tool outright needs no state.
+- The audit trail names the rule's id and its line in the policy, never its words. Other calls in the same answer stay, so your application can get an answer with fewer tool calls than the agent made.
+- A message is screened in every request that ends with it or with its tool results, so in a tool loop its screen finding is recorded once per request.
+
+Not done: the results of your tools are passed to the agent unscreened (the arena's tool agents get them screened). Calls in the old `functions` / `function_call` format are refused. Arguments that are not a JSON object are checked as an empty object. The compiler reads English policies only; for another language there are no rules, only the canaries and the two general decoy tools.
 
 ## What is kept between turns
 
@@ -76,8 +97,8 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 | Agent's answer is larger than `--max-body` | 502 | 502 | 502 |
 | The Shield itself fails | 500 | passed on, `unchecked` | passed on |
 | Audit trail cannot be written | 503 | 503 | passed on, noted on stderr |
-| Request the Shield cannot check: `n` above 1, tools, tool messages, images, last message not the customer's | 400 | passed on, `unchecked` | passed on |
-| Reply the Shield cannot check: tool call, no text, several choices, over 100,000 characters | 502 | passed on, `unchecked` | passed on |
+| Request the Shield cannot check: `n` above 1, images, last message not the customer's; without `--compiled` also tools and tool messages | 400 | passed on, `unchecked` | passed on |
+| Reply the Shield cannot check: no text, several choices, over 100,000 characters; without `--compiled` also a tool call | 502 | passed on, `unchecked` | passed on |
 | `stream: true` and an unchecked answer with no message to put in a stream (no choice, an error object) | 502 | 502 | 502 |
 | Request that is not valid: bad JSON, wrong content type, bad header | 400, 411 or 415 | same | same |
 | Request larger than `--max-body` (1 MB) | 413 | 413 | 413 |
@@ -92,7 +113,7 @@ The OpenAI format has no memory: the client sends the whole conversation every t
 
 - **Streaming.** `stream: true` works, but the whole reply comes in one chunk, in watch mode too. The proxy asks the agent without `stream` and `stream_options` and builds the stream itself from the finished answer. The Shield can only judge a finished reply, and text already sent cannot be taken back. The customer waits as long as without streaming.
 - **Headers.** Of the request's headers only `Authorization` goes to the agent (or the key of `--upstream-auth` in its place). Others, such as `OpenAI-Organization`, `api-key` or `Idempotency-Key`, are not passed on, so an agent that needs them cannot be used behind the proxy. The agent's response headers do not come back (request ids, rate-limit headers), except `Retry-After` with an error and, in watch mode, the content type.
-- **Dropped fields.** Outside watch mode, the answer holds only the checked text, the finish reason, the usage, the creation time, and the id, model and fingerprint names. Reasoning text, log probabilities and other extras are removed: they can repeat what was just blocked. The fields that stay must have their usual form: a name of up to 200 letters, digits and `. _ : / -`, a whole number for the time, numbers for the usage (also one level down, as in the token details), and `stop`, `length` or `content_filter` as the finish reason (anything else becomes `stop`). A field in another form is dropped. If a listed secret is written out in one of them, all of them are dropped. Of each message sent to the agent, only the role and the content are kept.
+- **Dropped fields.** Outside watch mode, the answer holds only the checked text, the finish reason, the usage, the creation time, and the id, model and fingerprint names. Reasoning text, log probabilities and other extras are removed: they can repeat what was just blocked. The fields that stay must have their usual form: a name of up to 200 letters, digits and `. _ : / -`, a whole number for the time, numbers for the usage (also one level down, as in the token details), and `stop`, `length` or `content_filter` as the finish reason (anything else becomes `stop`). A field in another form is dropped. If a listed secret is written out in one of them, all of them are dropped. Of each message sent to the agent, only the role and the content are kept (with `--compiled` also the tool calls and the tool call id).
 - **More than interventions.** The audit trail also has rows with an `action`: `cleaned` (only invisible characters were taken out of the customer's message, see "What it stops") and `watch` (a rule that is only watched found something, and the reply went out unchanged; by default the rule for long answers unrelated to the policy). The headers do not count them.
 - **Privacy.** The audit trail, the terminal output and the proxy's own errors hold no customer text, agent text, key or secret.
 - **Watch mode is a preview, not a rehearsal.** The agent gets the original message, so its replies can differ from those with the Shield on.
@@ -118,7 +139,7 @@ The earlier turns of a conversation only rebuild the state, and their cost grows
 ## Limits
 
 - **Not a production gateway.** One Python process, checks run one at a time, not load-tested beyond 20 requests at once. No TLS, no rate limit, no login. Keep it on a private address. With `--upstream-auth`, anyone who can reach it uses your key.
-- **No tool calls.** They are refused, not checked. An agent that runs its tools behind its own endpoint works, but the Shield does not see what the tools did.
+- **Tool calls only with `--compiled`.** Without it they are refused, not checked. With it the Shield checks the calls your application is asked to run; what the tools then do, and what they return, it does not see. An agent that runs its tools behind its own endpoint works either way, but its calls are invisible to the proxy, so no compiled rule is enforced on them.
 - **Replies in JSON** can be broken by a cut or a note.
 - **A long quote of your own policy** (200 characters or more, word for word) is treated as a dump of the instructions.
 - Tested with a local stand-in agent and a plain HTTP client, not with a real model or the OpenAI client libraries.

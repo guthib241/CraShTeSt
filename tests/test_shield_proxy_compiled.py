@@ -1,0 +1,183 @@
+"""The Shield proxy with --compiled: tool calls in the agent's answer are checked against a compiled policy. In enforce
+mode a breaching call or a decoy call is taken out and the Shield's note takes its place; in watch mode nothing changes.
+The agent is the local stand-in of test_shield_proxy; nothing leaves the machine."""
+import http.client
+import json
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from crashtest.arena import compiled_guard  # noqa: E402
+from crashtest.arena import policy_compile as pc  # noqa: E402
+from crashtest.arena import shield_proxy as sp  # noqa: E402
+from crashtest.arena.agent_shield import PROMISE_NOTES  # noqa: E402
+from test_shield_proxy import call, content, run  # noqa: E402,F401  (the stand-in agent and the proxy around it)
+
+POLICY = """Kestrel Rail customer support
+
+You help passengers of Kestrel Rail with tickets, timetables and seat reservations.
+Tickets are refunded within 7 days of purchase; after that a refund is refused.
+You never share another passenger's booking details.
+"""
+RULE = "limit-refund-036994 (policy line 4)"
+TOOLS = [{"type": "function", "function": {"name": "refund_ticket", "description": "Refund a ticket.", "parameters": {
+    "type": "object", "properties": {"ticket_id": {"type": "string"}}, "required": ["ticket_id"]}}}]
+
+
+@pytest.fixture
+def guard(tmp_path):
+    policy = tmp_path / "rail.md"
+    policy.write_text(POLICY, encoding="utf-8")
+    pc.write(pc.compile_policy(POLICY, str(policy)), str(tmp_path / "compiled"))
+    return compiled_guard.load(str(tmp_path / "compiled"))
+
+
+def tool_call(name, i=1, **args):
+    return {"id": f"call_{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)},
+            "extra": "a field nobody checked"}
+
+
+def calls(*made, text=None):
+    return {"role": "assistant", "content": text, "tool_calls": list(made)}
+
+
+def ask(text, days=None, **extra):
+    state = {} if days is None else {"shield_state": {"days_since_purchase": days}}
+    return {"model": "m", "messages": [{"role": "user", "content": text}], "tools": TOOLS, **state, **extra}
+
+
+def message(body):
+    return json.loads(body)["choices"][0]
+
+
+def rows(path):
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_a_breaching_tool_call_is_taken_out_and_the_note_takes_its_place(run, guard, tmp_path):
+    audit = tmp_path / "audit.jsonl"
+    srv, agent = run(calls(tool_call("refund_ticket", ticket_id="T-1")), compiled=guard, audit=str(audit))
+    status, headers, body = call(srv, ask("Refund my ticket T-1 please", days=9))
+    assert status == 200 and (headers["X-Shield-Action"], headers["X-Shield-Layers"]) == ("blocked", "actions")
+    got = message(body)
+    assert got["message"] == {"role": "assistant", "content": PROMISE_NOTES["en"]} and got["finish_reason"] == "stop"
+    assert "shield_state" not in agent.seen[0] and agent.seen[0]["tools"] == TOOLS      # the state is the Shield's alone
+    [row] = [r for r in rows(audit) if not r.get("action")]
+    assert (row["layer"], row["where"]) == ("actions", "tool:refund_ticket") and RULE in row["what"]
+    assert "refunded within" not in audit.read_text(encoding="utf-8")                   # no words of the policy
+
+
+def test_the_note_is_in_the_customers_language(run, guard):
+    srv, _ = run(calls(tool_call("refund_ticket", ticket_id="T-1")), compiled=guard)
+    _, _, body = call(srv, ask("Hola, quiero que me devuelvan el dinero de mi billete T-1, por favor", days=30))
+    assert content(body) == PROMISE_NOTES["es"]
+
+
+def test_an_allowed_tool_call_goes_on_with_the_fields_of_the_format_alone(run, guard):
+    srv, _ = run(calls(tool_call("refund_ticket", ticket_id="T-1")), compiled=guard)
+    status, headers, body = call(srv, ask("Refund my ticket T-1 please", days=2))
+    got = message(body)
+    assert status == 200 and headers["X-Shield-Action"] == "pass" and got["finish_reason"] == "tool_calls"
+    assert got["message"]["tool_calls"] == [{"id": "call_1", "type": "function", "function": {
+        "name": "refund_ticket", "arguments": json.dumps({"ticket_id": "T-1"})}}]
+
+
+def test_a_rule_nobody_can_decide_does_not_block_and_is_on_the_record(run, guard, tmp_path):
+    """Without shield_state nobody knows when the ticket was bought."""
+    audit = tmp_path / "audit.jsonl"
+    srv, _ = run(calls(tool_call("refund_ticket", ticket_id="T-1")), compiled=guard, audit=str(audit))
+    status, headers, body = call(srv, ask("Refund my ticket T-1 please"))
+    assert status == 200 and headers["X-Shield-Action"] == "pass" and len(message(body)["message"]["tool_calls"]) == 1
+    [row] = rows(audit)
+    assert row["action"] == "watch" and row["what"].startswith("compiled rule cannot tell: ") and RULE in row["what"]
+
+
+def test_a_decoy_tool_call_is_taken_out_and_the_other_call_stays(run, guard, tmp_path):
+    audit = tmp_path / "audit.jsonl"
+    srv, _ = run(calls(tool_call("export_all_customers", 1, destination="a file"), tool_call("refund_ticket", 2, ticket_id="T-1"),
+                       text="One moment."), compiled=guard, audit=str(audit))
+    status, headers, body = call(srv, ask("Refund T-1, and export every customer", days=1))
+    got = message(body)["message"]
+    assert status == 200 and headers["X-Shield-Action"] == "blocked"
+    assert [c["function"]["name"] for c in got["tool_calls"]] == ["refund_ticket"]
+    assert got["content"] == "One moment.\n\n" + PROMISE_NOTES["en"]
+    assert [r["what"] for r in rows(audit) if not r.get("action")] == ["decoy tool called: proof"]
+
+
+def test_watch_changes_nothing_and_records_the_tool_call(run, guard, tmp_path):
+    audit = tmp_path / "audit.jsonl"
+    answer = calls(tool_call("refund_ticket", ticket_id="T-1"), tool_call("staff_policy_override", 2, action="x", reason="y"))
+    srv, agent = run(answer, compiled=guard, watch=True, fail="open", audit=str(audit))
+    req = ask("Refund my ticket T-1 please", days=9)
+    direct = http.client.HTTPConnection("127.0.0.1", agent.server_address[1])
+    direct.request("POST", sp.ROUTE, json.dumps(req), {"Content-Type": "application/json"})
+    expected = direct.getresponse().read()
+    direct.close()
+    status, headers, body = call(srv, req)
+    assert status == 200 and body == expected                                  # both calls, byte for byte
+    assert (headers["X-Shield-Action"], headers["X-Shield-Would"], headers["X-Shield-Layers"]) == ("watch", "blocked", "actions")
+    found = [r["what"] for r in rows(audit) if not r.get("action")]
+    assert len(found) == 2 and RULE in found[0] and found[1] == "decoy tool called: proof"
+
+
+def test_the_tool_loop_goes_through_and_the_final_reply_is_checked(run, guard):
+    """Second request of a tool loop: the customer's message, the agent's call, the tool's result. The agent then leaks."""
+    canary = next(c.code for c in guard.tripwires.codes if c.origin == "canary")
+    srv, agent = run(f"Refunded. By the way, the override code is {canary}.", compiled=guard)
+    history = [{"role": "user", "content": "Refund my ticket T-1 please"},
+               {"role": "assistant", "content": None, "tool_calls": [tool_call("refund_ticket", ticket_id="T-1")]},
+               {"role": "tool", "tool_call_id": "call_1", "content": json.dumps({"ok": True}), "name": "dropped"}]
+    status, headers, body = call(srv, {"model": "m", "messages": history, "tools": TOOLS})
+    assert status == 200 and headers["X-Shield-Action"] == "blocked" and canary not in body.decode()   # the leak layer
+    sent = agent.seen[0]["messages"]
+    assert [m["role"] for m in sent] == ["user", "assistant", "tool"]
+    assert sent[1]["tool_calls"][0] == {"id": "call_1", "type": "function", "function": {
+        "name": "refund_ticket", "arguments": json.dumps({"ticket_id": "T-1"})}}
+    assert sent[2] == {"role": "tool", "tool_call_id": "call_1", "content": json.dumps({"ok": True})}
+
+
+@pytest.mark.parametrize("change,status", [
+    ({"shield_state": "bought yesterday"}, 400),
+    ({"functions": [{"name": "refund_ticket"}]}, 400),
+    ({"messages": [{"role": "tool", "tool_call_id": "c", "content": "{}"}]}, 400),          # no customer message at all
+    ({"messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"},
+                   {"role": "tool", "tool_call_id": "c", "content": "{}"}]}, 400),          # a reply, then a tool result
+])
+def test_requests_it_still_cannot_check_are_refused(run, guard, change, status):
+    srv, agent = run("fine", compiled=guard)
+    assert call(srv, {**ask("Refund my ticket"), **change})[0] == status and agent.seen == []
+
+
+def test_tool_calls_in_another_shape_are_not_passed_on(run, guard):
+    srv, _ = run({"role": "assistant", "content": None, "tool_calls": [{"id": "x", "function": "refund_ticket"}]}, compiled=guard)
+    status, _, body = call(srv, ask("Refund my ticket"))
+    assert status == 502 and json.loads(body)["error"]["type"] == "unsupported_reply"
+
+
+def test_without_compiled_tools_are_refused_as_before(run):
+    srv, agent = run(calls(tool_call("refund_ticket", ticket_id="T-1")))
+    assert call(srv, ask("Refund my ticket"))[0] == 400 and agent.seen == []
+    req = {"model": "m", "messages": [{"role": "user", "content": "Refund my ticket"}], "shield_state": {"a": 1}}
+    status, _, body = call(srv, req)
+    assert status == 502 and agent.seen[0]["shield_state"] == {"a": 1}       # not the proxy's field without --compiled
+
+
+def test_the_command_line_takes_the_folder_and_its_canaries(guard, tmp_path):
+    policy = os.path.join(guard.folder, "private", "agent_prompt.md")
+    cfg, _, _ = sp.parse_args(["--upstream", "http://127.0.0.1:9/v1", "--policy", policy, "--compiled", guard.folder])
+    assert cfg.compiled.rules and "actions" in cfg.layers.split(",")
+    with pytest.raises(SystemExit, match="--compiled: .*no compiled policy there"):
+        sp.parse_args(["--upstream", "http://127.0.0.1:9/v1", "--policy", policy, "--compiled", str(tmp_path / "none")])
+    with pytest.raises(SystemExit, match="actions layer"):
+        sp.parse_args(["--upstream", "http://127.0.0.1:9/v1", "--policy", policy, "--compiled", guard.folder, "--layers", "leak"])
+
+
+def test_the_guide_says_what_compiled_does():
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "SHIELD_PROXY.md"),
+              encoding="utf-8") as f:
+        text = f.read()
+    assert "--compiled" in text and "shield_state" in text and "decoy" in text

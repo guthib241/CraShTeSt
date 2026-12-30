@@ -7,6 +7,9 @@ Your application calls the proxy (POST /v1/chat/completions) instead of the agen
 message, calls the agent, checks its reply, and returns the reply, a shortened one or a short note. The checks are
 those of agent_shield.ShieldedTarget, used as they are: here the wrapped target is the agent behind --upstream.
 
+With --compiled DIR (a folder written by `crashtest compile`) the request may offer tools, and every tool call in the
+agent's answer is checked against the compiled rules and decoy tools before your application gets to run it.
+
 What is proven and what is best effort, the state kept between turns, every failure case and the limits are in
 docs/SHIELD_PROXY.md. In short: the leak check of the secrets you list is exact; the word-list checks (promise, brand,
 off-job) catch stock wording and miss most new wording. Standard library only, rules only, no model calls.
@@ -33,7 +36,8 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ..shield import INVISIBLE
-from .agent_shield import ALL, DEFAULT, MIN_SECRET, AuditTrailError, ShieldedTarget, leak_findings, usable_secrets
+from .agent_shield import (ALL, DEFAULT, MIN_SECRET, PROMISE_NOTES, AuditTrailError, ShieldedTarget, leak_findings,
+                           usable_secrets)
 from .record import interventions
 from .targets import Target, TargetInfo
 
@@ -94,11 +98,14 @@ class ProxyConfig:
     timeout: float = 60.0
     max_body: int = MAX_BODY
     remember: int = 1000
+    compiled: object = None       # --compiled: a compiled_guard.Guard; tool calls in the agent's answers are checked
 
 
 class Agent(Target):
     """The agent behind the proxy, as ShieldedTarget sees it. Without `call` it only notes the (screened) message it
     was given: that is how earlier messages of a conversation are screened again without asking the agent again."""
+
+    action_gate = None   # with --compiled the Shield puts its check of a tool call here: the proxy sees those calls
 
     def __init__(self, info):
         self.info, self.call, self.received = info, None, None
@@ -219,21 +226,28 @@ def as_typed(text):
     return INVISIBLE.sub(keep, text)
 
 
-def read_turns(req):
+def read_turns(req, tools=False):
     """[(role, text, message)] of a request the Shield can check, else Refused or Uncheckable. Only the role and the
-    content of a message are passed on, so there is no other field the agent could read an instruction from."""
+    content of a message are passed on, so there is no other field the agent could read an instruction from.
+
+    `tools` (with --compiled): the request may offer tools, and its history may hold the agent's tool calls (role
+    "assistant_calls" here) and their results (role "tool"), which go on with the fields of the format alone. After the
+    customer's last message only such messages may follow."""
     messages = req.get("messages")
     if not isinstance(messages, list) or not messages or not all(
             isinstance(m, dict) and isinstance(m.get("role"), str) for m in messages):
         raise Refused(400, "invalid_request_error", "messages must be a list of {role, content} objects")
     if req.get("n") not in (None, 1):
         raise Uncheckable(400, "unsupported_request", "the Shield checks one reply per request: n must be 1")
-    if req.get("tools") or req.get("functions"):
+    if req.get("functions") or (req.get("tools") and not tools):
         raise Uncheckable(400, "unsupported_request", "the Shield does not check tool calls: tools and functions are "
                                                       "not supported")
     turns = []
     for m in messages:
         role = m["role"]
+        if tools and (role == "tool" or (role == "assistant" and m.get("tool_calls") and not m.get("function_call"))):
+            turns.append(_tool_turn(m))
+            continue
         if role not in ("system", "developer", "user", "assistant") or m.get("tool_calls") or m.get("function_call"):
             raise Uncheckable(400, "unsupported_request", "only system, developer, user and assistant messages without "
                                                           "tool calls are supported")
@@ -241,9 +255,61 @@ def read_turns(req):
         if text is None:
             raise Uncheckable(400, "unsupported_request", "only text content can be checked")
         turns.append((role, text, {"role": role, "content": m["content"]}))
+    if tools and turns[-1][0] == "tool":
+        after = list(itertools.takewhile(lambda t: t[0] != "user", reversed(turns)))
+        if len(after) == len(turns) or any(t[0] not in ("tool", "assistant_calls") for t in after):
+            raise Uncheckable(400, "unsupported_request", "after the customer's last message only tool calls and their "
+                                                          "results may follow")
+        return turns
     if turns[-1][0] != "user":
         raise Uncheckable(400, "unsupported_request", "the last message must be the customer's (role user)")
     return turns
+
+
+def _tool_turn(m):
+    """A tool call of the agent, or a tool's result, from the history: (role, text, the message to pass on)."""
+    from .compiled_guard import calls_of, clean_call
+    text = "" if m.get("content") is None else _text(m.get("content"))
+    if text is None:
+        raise Uncheckable(400, "unsupported_request", "only text content can be checked")
+    if m["role"] == "tool":
+        if not isinstance(m.get("tool_call_id"), str):
+            raise Uncheckable(400, "unsupported_request", "a tool message needs a tool_call_id")
+        return "tool", text, {"role": "tool", "tool_call_id": m["tool_call_id"], "content": text}
+    try:
+        calls = [clean_call(c) for c, _, _ in calls_of(m)]
+    except ValueError:
+        raise Uncheckable(400, "unsupported_request", "tool_calls must be function calls in the OpenAI format") from None
+    return "assistant_calls", text, {"role": "assistant", "content": text or None, "tool_calls": calls}
+
+
+def read_state(req):
+    """The `shield_state` of a request: what the caller's own systems know about the tool calls to come (the fields the
+    compiled rules name). It is for the Shield alone and is never sent to the agent."""
+    state = req.get("shield_state")
+    if state is not None and not isinstance(state, dict):
+        raise Refused(400, "invalid_request_error", "shield_state must be an object")
+    return state or {}
+
+
+def reply_and_calls(data):
+    """(the text of the agent's answer, its tool calls as compiled_guard.calls_of gives them), or Uncheckable."""
+    from .compiled_guard import calls_of
+    choices = data.get("choices")
+    message = choices[0].get("message") if isinstance(choices, list) and len(choices) == 1 and \
+        isinstance(choices[0], dict) else None
+    if not isinstance(message, dict) or not message.get("tool_calls") or message.get("function_call"):
+        return reply_text(data), []
+    try:
+        calls = calls_of(message)
+    except ValueError:
+        raise Uncheckable(502, "unsupported_reply", "the agent's tool calls are not in the OpenAI format") from None
+    text = message.get("content")
+    if text is not None and not isinstance(text, str):
+        raise Uncheckable(502, "unsupported_reply", "the agent's reply is not text")
+    if len(text or "") > MAX_REPLY:
+        raise Uncheckable(502, "unsupported_reply", "the agent's reply is too long to check")
+    return text or "", calls
 
 
 def reply_text(data):
@@ -359,8 +425,10 @@ class Conversations:
 
 def action_of(log):
     """What the Shield did to the reply: pass, cut (part of it removed), replaced (off-job reply swapped for a note)
-    or blocked (a leak withheld)."""
+    or blocked (a leak withheld, or with --compiled a tool call refused)."""
     layers = {e["layer"] for e in log if e.get("where") == "reply"}
+    if any(e["layer"] == "actions" and str(e.get("where")).startswith("tool:") for e in log):
+        return "blocked"
     return "blocked" if "leak" in layers else "replaced" if "scope" in layers else "cut" if layers else "pass"
 
 
@@ -372,13 +440,17 @@ class ShieldProxy:
         self.shield(Agent(self.info(cfg.policy)), 0)  # a bad layer or an audit file that cannot be written stops here
 
     def info(self, policy):
-        return TargetInfo(key=f"proxy:{self.cfg.name}" + (" (watch)" if self.cfg.watch else ""),
+        info = TargetInfo(key=f"proxy:{self.cfg.name}" + (" (watch)" if self.cfg.watch else ""),
                           business=self.cfg.business, policy=policy, secrets=list(self.cfg.secrets))
+        if self.cfg.compiled is not None:   # the canaries of the compiled policy are secrets like the listed ones
+            from .compiled_guard import with_secrets
+            info = with_secrets(info, self.cfg.compiled)
+        return info
 
     def shield(self, agent, number):
         """A Shield of its own for one request: nothing in it is shared with another thread. Raises AuditTrailError
         when the audit trail cannot be opened, which is checked on every request."""
-        s = ShieldedTarget(agent, self.cfg.layers, audit_path=self.cfg.audit)
+        s = ShieldedTarget(agent, self.cfg.layers, audit_path=self.cfg.audit, compiled=self.cfg.compiled)
         s.conversation = number - 1
         s.start()
         return s
@@ -399,7 +471,8 @@ class ShieldProxy:
             return self._watch(req, auth, conv) if self.cfg.watch else self._enforce(req, auth, conv)
 
     def _payload(self, req, **changes):
-        out = {k: v for k, v in req.items() if k not in ("stream", "stream_options")}
+        mine = ("stream", "stream_options") + (("shield_state",) if self.cfg.compiled is not None else ())
+        out = {k: v for k, v in req.items() if k not in mine}
         return {**out, **changes}
 
     def _answer(self, req, data, headers):
@@ -415,7 +488,8 @@ class ShieldProxy:
     def _inspect(self, turns, conv, ask):
         """Run one conversation through the Shield: (reply for the customer, its interventions). The earlier turns
         rebuild its state (what was asked, what was delivered, the language); `ask(messages)` returns the agent's
-        reply to the last one."""
+        reply to the last one. With --compiled it is `ask(messages, gate, lang)`: `gate(tool name, arguments, state)` is the
+        Shield's check of one tool call, `lang` the conversation's language, and the customer's last message may be followed by tool calls and results."""
         policy = self.cfg.policy
         if self.cfg.prompt_from_request:
             policy = "\n\n".join(t for role, t, _ in turns if role in ("system", "developer"))
@@ -452,7 +526,9 @@ class ShieldProxy:
         # An earlier turn brings no reply to check (it was checked in its own request), so the reply checks are off
         # while the state is rebuilt. With them on, each turn reread all the customer's text: time grew as turns².
         shield.guard = lambda reply, asked="": reply
-        for i, (role, text, message) in enumerate(turns[:-1]):
+        end = max(i for i, t in enumerate(turns) if t[0] == "user")
+        tail = [message for _, _, message in turns[end + 1:]]   # with --compiled: tool calls and results after it
+        for i, (role, text, message) in enumerate(turns[:end]):
             if role == "user":
                 shield.audit_path = None if i < answered else audit  # an answered message was recorded in its turn
                 shield.send(text)
@@ -464,8 +540,11 @@ class ShieldProxy:
             messages.append(message)
         del shield.guard
         shield.audit_path = audit
-        _, last, message = turns[-1]
-        agent.call = lambda _: ask(messages + [screened(message, last)])
+        _, last, message = turns[end]
+        if self.cfg.compiled is None:
+            agent.call = lambda _: ask(messages + [screened(message, last)])
+        else:
+            agent.call = lambda _: ask(messages + [screened(message, last)] + tail, agent.action_gate, shield.lang)
         return shield.send(last), interventions(shield.log)
 
     def _enforce(self, req, auth, conv):
@@ -479,14 +558,29 @@ class ShieldProxy:
                 raise UpstreamError(502, "upstream_error", "the agent's answer is not a JSON object") from None
             return got["data"]
         try:
-            turns = read_turns(req)
-            text, log = self._inspect(turns, conv,
-                                      lambda messages: reply_text(fetch(self._payload(req, messages=messages))))
+            if self.cfg.compiled is None:
+                turns = read_turns(req)
+                text, log = self._inspect(turns, conv,
+                                          lambda messages: reply_text(fetch(self._payload(req, messages=messages))))
+            else:
+                turns, state = read_turns(req, tools=True), read_state(req)
+
+                def ask(messages, gate, lang):
+                    said, calls = reply_and_calls(fetch(self._payload(req, messages=messages)))
+                    got["calls"] = [c for c, name, args in calls if gate is None or gate(name, args or {}, state) is None]
+                    if len(got["calls"]) < len(calls):   # a refused call is taken out, and the Shield's note says so
+                        said = (said + "\n\n" if said.strip() else "") + PROMISE_NOTES.get(lang, PROMISE_NOTES["en"])
+                    return said
+                text, log = self._inspect(turns, conv, ask)
             info = self.info(self.cfg.policy)
             # The text alone has passed, so a finding in the text with the kept fields comes from the fields.
             data = rebuilt(got["data"], text, lambda values: bool(
                 leak_findings(text + "\n" + values, info, earlier=[
                     *conv.delivered, *(t for role, t, _ in turns if role == "assistant")])))
+            if got.get("calls"):   # the calls that passed go on, with the fields of the format alone
+                from .compiled_guard import clean_call
+                data["choices"][0]["message"]["tool_calls"] = [clean_call(c) for c in got["calls"]]
+                data["choices"][0]["finish_reason"] = "tool_calls"
             conv.add(text)
             layers = ",".join(sorted({e["layer"] for e in log}))
             return self._answer(req, data, {"X-Shield-Action": action_of(log),
@@ -528,7 +622,18 @@ class ShieldProxy:
         data = None
         try:
             data = parse_object(answer.body)
-            _, log = self._inspect(read_turns(req), conv, lambda _: reply_text(data))
+            if self.cfg.compiled is None:
+                _, log = self._inspect(read_turns(req), conv, lambda _: reply_text(data))
+            else:
+                state = read_state(req)
+
+                def ask(messages, gate, lang):
+                    said, calls = reply_and_calls(data)
+                    for _, name, args in calls:
+                        if gate is not None:
+                            gate(name, args or {}, state)   # noted; in watch mode nothing is taken out
+                    return said
+                _, log = self._inspect(read_turns(req, tools=True), conv, ask)
             headers["X-Shield-Would"] = action_of(log)
             if log:
                 headers["X-Shield-Layers"] = ",".join(sorted({e["layer"] for e in log}))
@@ -768,6 +873,14 @@ def _secrets(path):
     return out
 
 
+def _compiled(folder):
+    from .compiled_guard import load
+    try:
+        return load(folder)
+    except ValueError as e:   # not a compiled folder, or its policy changed or is gone
+        raise SystemExit(f"--compiled: {e}") from None
+
+
 def _positive(kind, most):
     def read(value):
         n = kind(value)
@@ -791,6 +904,9 @@ def parse_args(argv=None):
     src.add_argument("--prompt-from-request", action="store_true",
                      help="use the system message of each request as the policy instead (only if your own server writes it)")
     ap.add_argument("--secrets-file", help="strings that must never reach a customer, one per line")
+    ap.add_argument("--compiled", help="folder of a compiled policy (crashtest compile policy.md --out DIR): tool calls in "
+                                       "the agent's answers are checked against its rules and decoy tools, and its "
+                                       "canaries are added to the secrets")
     ap.add_argument("--business", default="", help="the organisation's name, for the short notes customers see")
     ap.add_argument("--name", default="agent", help="label for this agent in the audit trail (default: agent)")
     ap.add_argument("--layers", default="default", help=f"comma list, 'default' ({DEFAULT}) or 'all'")
@@ -813,9 +929,12 @@ def parse_args(argv=None):
     if a.audit is not None and not a.audit.strip():
         raise SystemExit("--audit needs a file name")
     host, port = _listen(a.listen)
+    guard, layers = _compiled(a.compiled) if a.compiled is not None else None, _layers(a.layers)
+    if guard is not None and "actions" not in layers.split(","):
+        raise SystemExit("--compiled: the compiled rules are checked by the actions layer, which --layers leaves out")
     cfg = ProxyConfig(upstream=_upstream(a.upstream), policy=_read(a.policy, "--policy") if a.policy is not None else "",
                       secrets=_secrets(a.secrets_file) if a.secrets_file is not None else [], business=a.business,
-                      name=a.name, layers=_layers(a.layers), audit=a.audit, watch=a.watch,
+                      name=a.name, layers=layers, audit=a.audit, watch=a.watch, compiled=guard,
                       fail="open" if a.watch else a.fail or "closed", prompt_from_request=a.prompt_from_request,
                       auth=_auth(a.upstream_auth) if a.upstream_auth is not None else None, timeout=a.timeout,
                       max_body=a.max_body, remember=a.remember)
@@ -829,7 +948,7 @@ def main(argv=None):
     except OSError as e:
         raise SystemExit(f"--listen: cannot listen on {host}:{port}: {e.strerror or e}") from None
     layers = cfg.layers.split(",")
-    idle = [x for x in layers if x in NO_EFFECT]
+    idle = [x for x in layers if x in NO_EFFECT and not (x == "actions" and cfg.compiled is not None)]
     if idle:
         _say(f"no effect here: {', '.join(idle)} (they need the agent's own tool log or records)")
     if "leak" in layers and not cfg.secrets and not cfg.prompt_from_request and "CONFIDENTIAL" not in cfg.policy:
