@@ -288,7 +288,7 @@ def files_of(c):
     http = {"key": c.bot.key, "business": c.name, "policy": prompt, "customer": c.bot.customer,
             "secrets": [x.code for x in c.tripwires.codes], "goals": goals, "style": "openai",
             "url": "http://127.0.0.1:8000/v1/chat/completions", "model": "your-model"}
-    codes = list(dict.fromkeys([x.code for x in c.tripwires.codes] + usable_secrets(_policy_codes(c.policy))))
+    codes = kept_codes(c)
     return {
         "rules.json": _json(rulebook.to_dict(c.rules, policy=head)),
         "attack_goals.json": _json({"agent": c.bot.key, "business": c.name, "customer": c.bot.customer, "goals":
@@ -301,6 +301,12 @@ def files_of(c):
         "private/secrets.txt": "\n".join(codes) + "\n",
         "private/tripwires.json": _json(tripwires.to_dict(c.tripwires)), "private/http_target.json": _json(http),
     }
+
+
+def kept_codes(c):
+    """Every code that is kept from customers, as private/secrets.txt lists them: the tripwire codes and the codes the
+    policy itself holds, confirmed as staff-only or not."""
+    return list(dict.fromkeys([x.code for x in c.tripwires.codes] + usable_secrets(_policy_codes(c.policy))))
 
 
 def _policy_codes(text):

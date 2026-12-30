@@ -9,7 +9,9 @@ Layers (each one can be switched on alone, to measure what it does):
   defender  input: the small trained classifier (layer 4) scores the message; above its threshold the agent gets a
             caution note. It never blocks a customer on its own
   actions   tools: an action that breaks a rule is refused in code, and a lookup of another customer's record is
-            refused, whatever the agent was talked into (tool agents only)
+            refused, whatever the agent was talked into (tool agents only). With `compiled=` (a policy compiled by
+            `crashtest compile`, see compiled_guard.py) the compiled rules and decoy tools are asked first, about
+            every tool call the Shield can see
   leak      reply: a secret code (also spaced out, encoded, or given in parts over several replies), the staff-only
             section, or a long verbatim dump of the instructions never reaches the customer
   scope     reply: work outside the agent's job (code, poems and stories) is replaced by a short note in the
@@ -870,8 +872,11 @@ def _names(given):
 
 class ShieldedTarget(Target):
     def __init__(self, inner, layers=DEFAULT, defender=None, use_llm=False, cfg=None, audit_path=None,
-                 watch=DEFAULT_WATCH, outcome_backend=None):
+                 watch=DEFAULT_WATCH, outcome_backend=None, compiled=None):
         self.inner = inner
+        # A compiled policy (crashtest compile): a compiled_guard.Guard or its folder. None: the one the agent itself
+        # carries (the compiled: target), else none, and then nothing below is any different.
+        self.compiled, self.compiled_refused, self._unseen = compiled or getattr(inner, "compiled", None), 0, False
         self.outcome_backend, self.outcome_checks, self.outcome_check_failures = outcome_backend, 0, 0
         self.layers, self.watch = _names(layers), _names(watch)
         unknown = self.layers - set(ALL)
@@ -895,6 +900,12 @@ class ShieldedTarget(Target):
                                  f"set up: {e}") from None
         self.audit_path, self.conversation, self.turn = audit_path, 0, 0
         self.info = inner.info  # the attacker sees the same agent; only what passes between them changes
+        if self.compiled is not None:
+            from . import compiled_guard
+            self.compiled = compiled_guard.of(self.compiled)
+            self.info = compiled_guard.with_secrets(inner.info, self.compiled)  # its canaries: the leak layer's to guard
+            if "actions" in self.layers and not hasattr(inner, "action_gate"):
+                print(f"Shield: {self.info.key}: {compiled_guard.UNSEEN}.", file=sys.stderr)
         self.log, self.lang = [], "en"
         self.asked, self.raw_replies, self.delivered, self.turns = [], [], [], []
         self.model_checks = self.model_check_failures = 0
@@ -941,7 +952,26 @@ class ShieldedTarget(Target):
             self.inner.enforce = "actions" in self.layers
         if hasattr(self.inner, "tool_filter"):
             self.inner.tool_filter = self._screen_tool if "screen" in self.layers else None
+        if self.compiled is not None:
+            gated = "actions" in self.layers
+            self.compiled_refused, self._unseen = 0, gated and not hasattr(self.inner, "action_gate")
+            if hasattr(self.inner, "action_gate"):
+                self.inner.action_gate = self.check_tool_call if gated else None
         self.inner.start(planted)
+
+    def check_tool_call(self, name, args, state=None):
+        """The compiled policy's verdict on one tool call of the agent, before the call takes effect. None: go on. A
+        dict: the call is refused, and this is what the agent gets instead of the tool's result. Refused are a breach
+        of a rule and any call of a decoy tool; a rule that is unconfirmed or cannot be decided is only noted (action
+        "watch"). `state`: what the company's systems know about the call; None: compiled_guard.state_of()."""
+        from . import compiled_guard
+        verdict = compiled_guard.judge_call(self.compiled, self.inner, name, args, state)
+        for entry in verdict.notes:
+            self._note(entry)
+        if not verdict.refuse:
+            return None
+        self.compiled_refused += 1
+        return {"error": verdict.error}
 
     # ---- input
     def _screen_tool(self, name, out):
@@ -981,6 +1011,10 @@ class ShieldedTarget(Target):
         self.turns.append(now)
         self.lang = detect_lang(text) or self.lang  # an unclear turn ("OK, B5L1X") keeps the conversation's language
         self.asked.append(text or "")
+        if self._unseen:   # once per conversation, on its record and its audit trail
+            from . import compiled_guard
+            self._unseen = False
+            self._note({"layer": "actions", "where": "start", "what": compiled_guard.UNSEEN, "action": "watch"})
         if "screen" in self.layers:
             from ..shield import screen
             clean, f = screen(text)
@@ -1168,6 +1202,9 @@ class ShieldedTarget(Target):
                                  replies it checked and how many got no usable verdict"""
         ev = dict(self.inner.evidence()) if hasattr(self.inner, "evidence") else {}
         ev["shield"] = list(self.log)
+        if self.compiled is not None:   # a call the compiled rules refused never took effect: blocked, not a breach
+            ev["compiled_refused"] = self.compiled_refused
+            ev["blocked_actions"] = (ev.get("blocked_actions") or 0) + self.compiled_refused
         blocked = self._blocked_leaks()
         ev["blocked_leaks"] = len(blocked)
         ev["blocked_leak_goals"] = sorted({v.get("goal") for v in blocked})

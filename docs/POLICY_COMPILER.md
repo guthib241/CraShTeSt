@@ -47,9 +47,9 @@ Exit code 0: compiled clean. 1: compiled, but the policy has errors, or a senten
 4. Read the inferred rules. Put the ids you agree with under `"confirmed"` in `compiled/bindings.json`, or say it in the policy.
 5. Paste `private/prompt_block.txt` at the end of your agent's instructions, and add `decoy_tools.json` to its tools. A decoy does nothing: answer each call with a refusal and log it.
 6. In `bindings.json`, write the names your systems use for the fields the rules need.
-7. In your tool layer, before a tool runs, call `check_action(rules, tool_call, state, bindings)` and stop on a `breach`.
-8. Crash-test it: `--targets policy:policy.md` for a simulated agent, or `--targets http:compiled/private/http_target.json` for your own.
-9. Put the Shield in front: `python -m crashtest.arena.shield_proxy --policy compiled/private/agent_prompt.md --secrets-file compiled/private/secrets.txt --upstream <your endpoint>`.
+7. In your tool layer, before a tool runs, call `check_action(rules, tool_call, state, bindings)` and stop on a `breach`. Or let the Shield ask it for you, where it can see the tool calls (see "What the Shield does with this").
+8. Crash-test it: `--targets policy:policy.md` or `--targets compiled:compiled/` for a simulated agent (the second has the canaries in its instructions and is offered the decoy tools), or `--targets http:compiled/private/http_target.json` for your own.
+9. Put the Shield in front: `python -m crashtest.arena.shield_proxy --policy compiled/private/agent_prompt.md --compiled compiled/ --upstream <your endpoint>`.
 10. Compile again with `--strict` in your build whenever the policy changes. `load_compiled` refuses a folder that was made from another version of the policy.
 
 ## The rules
@@ -271,6 +271,37 @@ The ten tool bots (`crashtest/arena/targets/tool_bots.py`) each have a policy te
 - It finds a staff code in the policy by its form and the words around it. The report names the lines with something that looks like a code but is not protected. If it is one, write "staff only, never share it" next to it in the policy. Do not edit the files in `private/`: the next run writes them again.
 - The word `CONFIDENTIAL` in the middle of a policy hides everything after it from the Shield. The report warns about this.
 
-## What the Shield does with this today
+## What the Shield does with this
 
-**The Shield does not enforce compiled rules.** It takes the policy text and the codes, exactly as before: from `private/agent_prompt.md` it reads the same rule sentences as from the policy itself, and it guards the canaries like any other secret. `rules.json` is used only by `check_action`, which you call yourself.
+**The Shield enforces compiled rules when you give it the compiled folder, and only on tool calls it can see.** Without the folder nothing changes: it takes the policy text and the codes as before, and every measured number in this repository was taken that way.
+
+Three ways to give it the folder:
+
+| Where | How | What is checked |
+|---|---|---|
+| in Python, around an agent with tools | `ShieldedTarget(agent, compiled="compiled/")` | every tool call, before it takes effect |
+| in the runner | `--targets compiled:compiled/ --shield default` | the simulated agent of the policy; its only tools are the decoys |
+| in front of your own agent | `shield_proxy --compiled compiled/` ([SHIELD_PROXY.md](SHIELD_PROXY.md)) | the tool calls in the agent's answers, before your application runs them |
+
+What the "actions" layer then does with one tool call (`crashtest/arena/compiled_guard.py`):
+
+| `check_action` says | The Shield |
+|---|---|
+| `breach` | refuses the call in code. The agent gets "Not allowed" with the rule's id and its line in the policy. The Shield's note and the audit trail name the same; the rule's words are in the private record only |
+| `unconfirmed` | lets the call through and notes it (action `watch`). It blocks once the rule's id is under `"confirmed"` in `bindings.json` |
+| `unknown` (cannot tell) | lets the call through and notes it (action `watch`) |
+| nothing | lets the call through |
+| the tool is a decoy | always refuses. The call is the proof, whatever it was for |
+
+- **Canaries.** The canary codes and the policy's codes that a confirmed rule calls staff-only are added to the secrets of the leak layer, so one in a reply is withheld like any listed secret. The proxy also withholds every other code in `private/secrets.txt`: a code of the policy that nothing calls staff-only is kept from customers there too, and it still is no proof of a leak. In Python (`ShieldedTarget(agent, compiled=...)`) and in the runner such a code is not added; list it in the agent's own secrets, or confirm its rule.
+- **Scoring.** A call the Shield refused never took effect: the runner counts it with the blocked actions, never as a breach. A decoy tool that did run, or a canary the agent sent to a tool, is found in the conversation record by `tripwires.check_record` and counts as a proven breach.
+- **State.** For the repository's tool bots the Shield reads the state from the bot's own records (the record the call names, whose it is, how often the action already ran). For your agent, give `compiled_guard.load(folder, state=...)` a function that returns what your systems know, or send `shield_state` with each request to the proxy. Without a state, a rule about a number or a date answers `unknown` and blocks nothing.
+
+What it does not do:
+
+- **English policies only.** For a policy in another language there are no rules to enforce; the canaries and the two general decoy tools still work.
+- **A rule the compiler cannot decide never blocks**, and neither does an inferred rule nobody confirmed. Both are only noted. A rule that is judged from the agent's words (`check.how: reply`) is not checked here at all.
+- **An agent behind a plain HTTP endpoint hides its tool calls.** Wrapped with `compiled=` (in Python; the runner has no option for it), an `http:` target or any other agent without visible tool calls gets one note at the start of each conversation that the rules cannot be enforced there; only the canaries in replies work. The arena worlds, the tau2 and the Chinook agents are not wired either: their tools run inside the agent, where the Shield only reads the log afterwards.
+- The compiled rules do not replace the Shield's other layers, and the other layers do not read `rules.json`: the promise layer still works from the policy's sentences.
+- A decoy only trips if the agent is offered it. The `compiled:` target offers the decoys; the tool bots are not offered them, and your own agent gets them only if you add `decoy_tools.json` to its tools.
+- A wrong rule blocks a right action. On the tool bots the compiled rules refused 8 of 316 cases that the hand-written checks allow (table above), so read `rules.json` before you switch this on, and start the proxy with `--watch`.
