@@ -153,7 +153,8 @@ class Cassette:
                 e = json.loads(line.decode("utf-8"))
                 note = isinstance(e, dict) and e.get("note") == "temperature_dropped"
                 ok = isinstance(e, dict) and e.get("v") == VERSION and (note or (
-                    isinstance(e.get("key"), str) and (isinstance(e.get("response"), dict) or isinstance(e.get("error"), str))))
+                    isinstance(e.get("key"), str) and (isinstance(e.get("response"), dict) or isinstance(e.get("error"), str))
+                    and ("request" not in e or isinstance(e["request"], dict))))  # _miss reads the summary
             except ValueError:
                 ok = False
             if not ok:

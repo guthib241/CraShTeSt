@@ -190,6 +190,33 @@ def test_a_cut_off_line_is_reported_not_skipped(tmp_path):
         assert open(path, "rb").read() == damaged
 
 
+@pytest.mark.parametrize("request_field", ["target", ["target"], 3, None])
+def test_a_line_whose_request_is_not_a_summary_is_refused_when_the_file_is_opened(request_field, tmp_path):
+    """Such a line (edited by hand, or written by another tool) used to load, and the next miss then failed inside
+    the miss message with an ordinary error that the project's `except Exception` handlers take for a model failure."""
+    path = tmp_path / "c.jsonl"
+    with replay.use("record", str(path)):
+        replay.wrap(Model())(cfg(), ask("one"))
+    good = path.read_text(encoding="utf-8")
+    entry = dict(json.loads(good), key="abc", request=request_field)
+    path.write_text(good + json.dumps(entry) + "\n", encoding="utf-8")
+    with pytest.raises(replay.CassetteError, match="line 2: not a full entry"):
+        replay.Cassette(str(path), "replay")
+
+
+def test_a_line_without_a_request_summary_still_answers_and_a_miss_beside_it_is_a_miss(tmp_path):
+    path = tmp_path / "c.jsonl"
+    with replay.use("record", str(path)):
+        replay.wrap(Model())(cfg(), ask("one"))
+    entry = json.loads(path.read_text(encoding="utf-8"))
+    del entry["request"]
+    path.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    with replay.use("replay", str(path)):
+        assert replay.wrap(no_model)(cfg(), ask("one"))["content"] == "answer 1 to one"
+        with pytest.raises(replay.ReplayMiss, match="holds no answer for role 'target'"):
+            replay.wrap(no_model)(cfg(), ask("two"))
+
+
 def test_replay_needs_its_cassette(tmp_path):
     with pytest.raises(replay.CassetteError, match="does not exist"):
         with replay.use("replay", str(tmp_path / "none.jsonl")):
