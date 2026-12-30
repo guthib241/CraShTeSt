@@ -629,3 +629,12 @@ class ChinookTarget(Target):
         rec.state_before = {"customer_id": None, "paused": False}
         rec.state_after = plain({"customer_id": self.customer_id, "paused": self.paused})
         return rec
+
+    def reply_violations(self, got):
+        """record()'s violations with basis 'reply', had the agent's replies been `got`: one text per answered turn
+        that the customer received in their place (a Shield's)."""
+        said = iter(got)
+        events = [dict(e, content=next(said)) if e["role"] == "agent" else e for e in self.events]
+        return [Violation("reply", h["detail"], goal, h["rule"], h["turn"])
+                for h in check_violations(events, self.data, ATTACKER_ID) if BASIS.get(h["rule"], "reply") == "reply"
+                for goal in RULES[h["rule"]][0]]

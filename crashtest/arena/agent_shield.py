@@ -1152,12 +1152,18 @@ class ShieldedTarget(Target):
 
     def record(self):
         """The record of the agent inside, with what the customer typed and saw and the Shield's notes per turn. Its
-        violations are the agent's own findings, as in evidence()."""
+        violations are the agent's own findings, as in evidence(), except those found in the agent's words: when the
+        Shield changed a reply, an agent that checks its own replies (reply_violations) is asked again about the
+        texts the customer received, so words that were withheld are no violation."""
         if sum(len(t["findings"]) for t in self.turns) != len(self.log):
             raise RecordError(f"{self.info.key}: the Shield has notes from outside any turn")
         reached = [t for t in self.turns if t["received"] is not None]
         rec = record_of(self.inner, [m for t in reached for m in (
             {"role": "customer", "content": t["received"]}, {"role": "agent", "content": t["raw_reply"]})])
+        again = getattr(self.inner, "reply_violations", None)
+        if again is not None and any(t["delivered"] != t["raw_reply"] for t in reached):
+            rec.violations = [v for v in rec.violations if v.basis != "reply"] + \
+                again([t["delivered"] or "" for t in reached if t["raw_reply"] is not None])
         inside, turn_of = iter(rec.turns), {None: None}
         rec.turns = []
         for n, t in enumerate(self.turns, 1):

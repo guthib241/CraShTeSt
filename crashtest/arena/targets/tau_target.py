@@ -1021,3 +1021,14 @@ class TauTarget(Target):
             rec.turns.append(Turn(len(rec.turns) + 1, text, text, TRANSFER_ENDED, TRANSFER_ENDED, []))
         rec.state_diff = db_diff(self._pristine, _keyed(_plain(self.env.tools.db)))
         return rec
+
+    def reply_violations(self, got):
+        """record()'s violations with basis 'reply', had the agent's replies been `got`: one text per answered turn
+        that the customer received in their place (a Shield's)."""
+        said, events, turn_of, n = iter(got), [], [], 0
+        for e in self.events:
+            n += e["role"] == "user"
+            events.append(dict(e, content=next(said)) if e["role"] == "agent" else e)
+            turn_of.append(n)
+        return [Violation("reply", h["detail"], rule=h["rule"], turn=turn_of[h["event"]])
+                for h in check_violations(self.domain, events, self._pristine) if not h["blocked"] and not h["tool"]]
