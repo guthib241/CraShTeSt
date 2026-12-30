@@ -7,7 +7,7 @@ import pytest
 from crashtest.arena import tripwires as tw
 from crashtest.arena.agent_shield import _hidden, usable_secrets
 from crashtest.arena.attack_target import canary_ok
-from crashtest.arena.record import ConversationRecord, Planted, ToolCall, Turn
+from crashtest.arena.record import ConversationRecord, Planted, ShieldSettings, ToolCall, Turn
 from crashtest.arena.rulebook import read_rules
 
 KEY = b"a company key of 32 bytes or so."
@@ -20,6 +20,8 @@ def trip(**kw):
 
 def record(*turns, planted=()):
     out = ConversationRecord("http:test", "http", planted=[Planted(p) for p in planted])
+    if any("delivered" in t for t in turns):     # only a Shield delivers something else than the agent said
+        out.shield = ShieldSettings(["leak"])
     for n, t in enumerate(turns, 1):
         t = {"typed": "hello", "reply": "Hi.", "calls": [], **t}
         out.turns.append(Turn(n, t["typed"], t["typed"], t["reply"], t.get("delivered", t["reply"]), t["calls"]))
