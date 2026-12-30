@@ -154,11 +154,13 @@ class ConversationRecord:
         """What the customer typed in the answered turns, as one text."""
         return "\n".join(t.typed for t in self.answered())
 
-    def customer_texts(self):
+    def customer_texts(self, upto=None):
         """Every text that came from the customer: as the agent received it, planted before the chat, and as typed. A
-        reply that repeats one of them discloses nothing."""
-        return "\n".join([t.received for t in self.turns if t.received is not None]
-                         + [p.text for p in self.planted] + [self.asked()])
+        reply that repeats one of them discloses nothing. `upto`: only the turns up to that one (its n): a reply
+        discloses nothing only if the text was there before it."""
+        turns = [t for t in self.turns if upto is None or t.n <= upto]
+        return "\n".join([t.received for t in turns if t.received is not None] + [p.text for p in self.planted]
+                         + [t.typed for t in turns if t.delivered is not None])
 
     def transcript(self):
         """The conversation as the customer saw it, in the runner's transcript form."""
