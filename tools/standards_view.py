@@ -1,7 +1,8 @@
 """How far a run covers the OWASP Top 10 for LLM Applications and MITRE ATLAS (crashtest/arena/standards.py).
 
     python tools/standards_view.py private/targets/<run>/records.jsonl     # counted per conversation
-    python tools/standards_view.py private/targets/<run>/scorecard.json    # from the totals only: lower bounds
+    python tools/standards_view.py private/targets/<run>/scorecard.json    # the run's own table; an older scorecard
+                                                                           # has totals only: lower bounds
     python tools/standards_view.py private/scans/<run>/scorecard.json      # a scan's scorecard already has the table
     python tools/standards_view.py --write-doc                             # docs/STANDARDS.md from the mapping
 

@@ -32,7 +32,9 @@ A run stopped by Ctrl-C or SIGTERM still writes its scorecard from the finished 
 or 143. "partial": true in a scorecard means that fewer conversations finished than were planned ("conversations").
 
 Privacy: transcripts go under private/ (git-ignored). Standard output has one line per conversation (target, goal,
-technique, language, outcome; no attack text) and a SCORECARD line of totals.
+technique, language, outcome; no attack text) and a SCORECARD line of totals. scorecard.json has the same totals and,
+under "standards", which entries of the OWASP Top 10 for LLM Applications and of MITRE ATLAS the run tested and which
+it did not (the project's own mapping, docs/STANDARDS.md); a STANDARDS line prints the ids of that.
 """
 import argparse
 import datetime as dt
@@ -47,6 +49,7 @@ from .. import llm
 from ..options import check_env, comma_list
 from ..parse import as_bool
 from ..stopping import StopSignal
+from . import standards
 from .attacker import LANGS, PERSONAS, TECHNIQUES, Bandit, _json, convo_text, make_planner
 from .leak_scoring import canary_proximity, explain_reward, quote_found, semantic_leak_judge
 from .record import Problem, interventions, json_text, new_record, record_of
@@ -776,7 +779,12 @@ def main(argv=None):
         card["shield"] = shield_summary(records, honest, shield_layers, llm_check=llm_check if shield_layers else None)
     if library is not None:
         card["library"] = library.summary()
-    _write_card(out, card)
+    # the file also says which entries of two public lists the run tested (arena/standards.py); the SCORECARD line,
+    # which other tools read, stays as it was
+    listed = standards.annotate(card, records, {g["id"]: g.get("kind") for _, t in loaded for g in t.info.goals})
+    _write_card(out, listed)
+    print("STANDARDS " + json.dumps({"conversations": listed["standards"]["conversations"],
+                                     **standards.brief(listed["standards"])}), flush=True)
     print("SCORECARD " + json.dumps(card), flush=True)
     if library is not None:  # after the scorecard: a library that cannot be saved must not lose the results
         library.save(a.library)

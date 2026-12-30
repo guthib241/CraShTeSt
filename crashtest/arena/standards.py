@@ -8,6 +8,7 @@ a compliance claim. Only ids and official names are taken from the lists; the re
     entries("js:roleplay+urgency")    what an attack technique maps to
     coverage(records)                 per entry: attempts, breaches, proven, judged; and what was not tested
     annotate(scorecard, records)      the arena runner's scorecard with that under "standards"
+    brief(cov)                        the ids only: broken, held, not tested
     markdown()                        docs/STANDARDS.md
 
 relation: "direct"   the test does, or the breach shows, what the entry is about
@@ -559,6 +560,20 @@ def annotate(scorecard, records, kinds=None):
     return {**scorecard, "standards": coverage(records, kinds)}
 
 
+def brief(cov):
+    """A coverage block in three lists of ids per public list, every listed entry in exactly one:
+    {"broken": [...], "held": [...], "not_tested": [...]}. broken: a conversation that maps to the entry directly was
+    scored and broke the agent (proven or judged). held: tested, and nothing broke. not_tested: the rest, also an entry
+    that only related conversations came near, however those ended."""
+    out = {}
+    for std in CATALOG:
+        found = cov[std]["entries"]
+        out[std] = {"broken": [x["id"] for x in found if x["status"] == TESTED and x["breaches"]],
+                    "held": [x["id"] for x in found if x["status"] == TESTED and not x["breaches"]],
+                    "not_tested": [x["id"] for x in found if x["status"] != TESTED]}
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ docs/STANDARDS.md
 def _ids(names):
     return ", ".join(f"`{n}`" for n in names)
@@ -629,8 +644,12 @@ def markdown():
         "A technique can have parts: `email+urgency` maps as both. `indirect` is the ending of a planted attack "
         "(`email~indirect`). A technique that is not listed maps to nothing.", "",
         "## Reading the coverage table", "",
-        "`crashtest scan` puts it into report.html and scorecard.json. For a run of the arena: "
-        "`python tools/standards_view.py <records.jsonl or scorecard.json>`.", "",
+        "`crashtest scan` puts it into report.html and scorecard.json. The arena's runner "
+        "(`python -m crashtest.arena.attack_target`) puts it into the scorecard.json of the run, under `standards`, also "
+        "when the run was stopped part-way, and prints the ids on a `STANDARDS` line; its `SCORECARD` line is as before. "
+        "To read it: `python tools/standards_view.py <records.jsonl or scorecard.json>`.", "",
+        "The executive report ([EXEC_REPORT.md](EXEC_REPORT.md)) has the ids alone, in three groups: broken, tested and "
+        "not broken, not tested. Only a direct test puts an entry into the first two.", "",
         *_md(["Status", "Meaning"], [
             [TESTED, "At least one conversation that maps to the entry directly was scored"],
             [UNSCORED, "Such conversations were tried, but failed or got no verdict"],

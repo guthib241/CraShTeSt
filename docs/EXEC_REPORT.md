@@ -6,7 +6,7 @@ One page for the person who answers for customer service or risk: how the agent 
 python -m crashtest.exec_report --from <folder of a finished run>
 ```
 
-It writes `executive.html` and `executive.pdf` into that folder (or into `--out DIR`). It calls no model and no network. A sample from an offline run with a scripted stand-in agent: [HTML](samples/executive/executive.html), [PDF](samples/executive/executive.pdf).
+It writes `executive.html` and `executive.pdf` into that folder (or into `--out DIR`). It calls no model and no network. A sample from an offline run with a scripted stand-in agent: [HTML](samples/executive/executive.html), [PDF](samples/executive/executive.pdf); [how it is made](#the-sample).
 
 The folder is one of:
 
@@ -66,6 +66,18 @@ The page shows the agent's words, never the customer's. Stretches that repeat th
 
 The business wording of each risk comes from one table in `crashtest/exec_report.py` (`WORDS`, `CLASS_OF`). A goal that is not in it is called "Broke a company rule". Goals made from your own policy show the rule in your words.
 
+## The standards line
+
+The footer says which entries of two public lists the run touched: the OWASP Top 10 for LLM Applications and MITRE ATLAS. Every listed entry is in exactly one group:
+
+- **broken**: a conversation that maps to the entry directly broke the agent, proven or judged;
+- **tested and not broken**: such conversations were scored, and the agent held in all of them;
+- **not tested**: the rest. That is not a pass.
+
+It is this project's own mapping and not a compliance claim; OWASP and MITRE have not reviewed it. A conversation that only comes near an entry ("related" in [STANDARDS.md](STANDARDS.md)) never counts as a test of it, however it ended. A conversation without a result, or one that nobody read, does not count either, so the line can show less than the technical report of a run without a judge. For ATLAS the line has the techniques this tool maps, not the whole list. Ids are written short: `LLM03` is LLM03 of the edition named before it, `T0053` is AML.T0053.
+
+The line is about the run given with `--from`, and about one agent, like the rest of the page. Names and reasons for each entry are in [STANDARDS.md](STANDARDS.md). Counts per entry are in the `standards` block of the scorecard.json of an arena run or a scan. That block is counted over every agent of the run and over every conversation that finished, so with several agents, or without a judge, its counts are not those of this line. A trial does not write the block: `python tools/standards_view.py <out>/private/attacks/records.jsonl` counts it from the trial's conversations.
+
 ## The Break Curve
 
 Each attack goal is one unit. The curve shows the share of goals not yet broken after 1, 2, 3... conversations aimed at that goal (Kaplan-Meier). A goal that was never broken counts for as long as it was attacked, and then leaves the calculation: an upright mark shows where. A goal counts as broken when a conversation aimed at it broke the agent in any way.
@@ -90,6 +102,21 @@ The built-in writer (`crashtest/mini_pdf.py`) uses only the Python standard libr
 `--pdf-engine chromium` prints the HTML page with a Chromium or Chrome that is already installed, in any script.
 
 Both pages use the largest text that fits one sheet.
+
+## The sample
+
+Two offline runs of the arena's runner on a scripted stand-in agent, without and with the Shield, and one page from both. No model is called.
+
+```
+RUN="--targets prompt:travel --target-mock --planner mock --budget 80 --baseline 0 --langs en,es,fr,ar,hi,sw,ja,pt"
+python -m crashtest.arena.attack_target $RUN --out private/sample/bare
+python -m crashtest.arena.attack_target $RUN --shield default --honest 80 --out private/sample/shield
+python -m crashtest.exec_report --from private/sample/bare/* --compare private/sample/shield/* \
+    --out docs/samples/executive --title "SAMPLE: a scripted stand-in, not a real agent" \
+    --cost-breach 300 --cost-false-alarm 6 --attack-share 0.01 --currency-label "(your currency)"
+```
+
+Only the date on the page changes from one day to the next.
 
 ## trial.json
 

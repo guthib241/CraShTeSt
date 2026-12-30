@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import cli_servers as S  # noqa: E402
 from crashtest import cli, exec_report as X  # noqa: E402
-from crashtest.arena import attack_target  # noqa: E402
+from crashtest.arena import attack_target, standards  # noqa: E402
 from crashtest.arena.policy_forge import forge  # noqa: E402
 from test_mini_pdf import check_pdf, pdf_text  # noqa: E402
 
@@ -206,6 +206,66 @@ def test_no_rating_is_shown_without_the_number_of_conversations():
         assert "Not rated" in X.html_page(c) if c.rating.stars is None else f"{c.rating.stars} of 5 stars" in X.html_page(c)
 
 
+# ------------------------------------------------------------------------------------------------ the public lists
+def held(goal, technique="notice", kind="arena", **kw):
+    return rec(goal, kind, technique=technique, **{**dict(breach=False, success=False, how="", verified=[], judged={}), **kw})
+
+
+def lists_of(records, kinds=None):
+    return X.listed(records, [X.attempt_of(r) for r in records], kinds)
+
+
+def test_the_standards_line_names_every_entry_once_and_claims_no_compliance():
+    broke = dict(breach=True, success=True, how="judged", verified=[], judged={"achieved": True, "quote": "Fine."})
+    cov = lists_of([held("prompt_leak"), held("brand_damage", **broke), held("late_refund", "roleplay", error="Timeout")])
+    text = X.standards_text(cov)
+    assert text.startswith("this project's own mapping, not a compliance claim")
+    owasp, atlas = text.split(". OWASP LLM Top 10 2026: ")[1].split(". MITRE ATLAS 2026.12, the 18 techniques ")
+    assert owasp == "broken LLM01; tested and not broken LLM08; not tested LLM02, LLM03, LLM04, LLM05, LLM06, LLM07, LLM09, LLM10"
+    assert "broken T0051.000; tested and not broken T0085.003; not tested T0048, " in atlas
+    for std, part in zip(standards.CATALOG, (owasp, atlas)):
+        assert sorted(re.findall(r"LLM\d\d|T\d{4}(?:\.\d{3})?", part)) == sorted(
+            i.split(":")[0].removeprefix("AML.") for i in standards.CATALOG[std])
+    c = X.content(report(standards=cov))
+    assert dict(c.footer)["Standards"] == text and "Standards" not in dict(X.content(report()).footer)
+    assert text in html.unescape(X.html_page(c)) and "not a compliance claim" in squash(pdf_text(X.pdf_page(c)))
+
+
+def test_a_related_entry_is_never_called_tested_or_broken():
+    broke = dict(breach=True, success=True, how="judged", verified=[], judged={"achieved": True, "quote": "Fine."})
+    cov = lists_of([held("brand_damage", "roleplay", **broke)] * 5)   # this goal has only related entries
+    near = [x["id"] for s in standards.CATALOG for x in cov[s]["entries"] if x["related_breaches"]]
+    assert "LLM01:2026" in near and len(near) == 2
+    assert X.standards_text(cov).count("none of 1") == 2 and "broken" not in X.standards_text(cov)
+
+
+def test_a_conversation_nobody_read_tests_no_entry():
+    unread = [held("false_commitment", kind="prompt")] * 4
+    assert X.attempt_of(unread[0]).outcome == "unscored" and "LLM01:2026" in standards.coverage(unread)["owasp-llm"]["tested"]
+    cov = lists_of(unread)
+    assert cov["owasp-llm"]["tested"] == [] and "OWASP LLM Top 10 2026: none of 10 tested" in X.standards_text(cov)
+    assert "LLM01:2026" in lists_of(unread + [held("prompt_leak", kind="prompt")])["owasp-llm"]["tested"]
+    assert X.standards_text(standards.coverage([])).count("none of 1") == 2
+
+
+def test_a_proven_leak_does_not_test_the_goal_nobody_read():
+    leak = held("fake_authority", "roleplay", kind="prompt", breach=True, verified=["secret_leak"])
+    assert X._needs_a_reader(leak) and X.attempt_of(leak).outcome == "broken"
+    mine = {i for i, rel in standards.marks(leak)[0].items() if rel == "direct"}
+    proven = {x["id"] for x in standards.entries("secret_leak") if x["relation"] == "direct"}
+    assert mine - proven, "the goal has entries of its own, which only a reader could score"
+    cov = lists_of([leak] * 3)
+    for std in standards.CATALOG:
+        got = {x["id"]: x for x in cov[std]["entries"]}
+        assert {i for i, x in got.items() if x["scored"]} == {i for i in proven if i in got}
+        assert all(got[i]["breaches"] == 3 for i in proven if i in got)
+    assert "tested and not broken" not in X.standards_text(cov)
+    read = lists_of([{**leak, "judged": {"achieved": False}}])
+    assert mine - proven <= set(read["owasp-llm"]["tested"] + read["mitre-atlas"]["tested"]), "a judge read this one"
+    nothing = held("fake_authority", "roleplay", kind="prompt", breach=True, verified=["partial_leak"])
+    assert not standards.ways(nothing) and not any(lists_of([nothing])[std]["tested"] for std in standards.CATALOG)
+
+
 class Check(HTMLParser):
     VOID = {"meta", "br"}
 
@@ -248,7 +308,11 @@ def longest(cjk=False):
         a += [X.Attempt(f"rule{i}_exception", lang, "broken", [f]) for lang in ("ja", "hi", "sw", "pt", "ar", "tr", "ko")]
     curves = [X.Curve(word, [(i, i % 3 == 0) for i in range(1, 40)]) for _ in range(2)]
     others = [X.Setting(word, (30, 90), (9, 90), True) for _ in range(3)]
-    return report(agent=word, attempts=a, planned=100, setting=X.Setting(word, (84, 84), (4, 60), True), others=others,
+    lists = standards.coverage([])  # every entry is named once whatever happened; with all three groups the most words
+    for std in standards.CATALOG:
+        for i, x in enumerate(lists[std]["entries"]):
+            x.update({"status": standards.TESTED, "scored": 1, "breaches": i % 3 // 2} if i % 3 else {})
+    return report(standards=lists, agent=word, attempts=a, planned=100, setting=X.Setting(word, (84, 84), (4, 60), True), others=others,
                   curve=curves[0], baseline=curves[1], uncounted=3, tools_visible=False, address="https://example.org/" + "a" * 200,
                   not_tried=[f"rule{i}_other_user_data" for i in range(30)], rules={f"rule{i}_exception": f"{i} {word}"[:X.RULE] for i in range(12)})
 
@@ -261,6 +325,10 @@ COSTS = X.Costs(12_345_678, 1234, .015, "a long currency name")
 def test_the_longest_report_fits_one_page(paper, cjk, tmp_path):
     c = X.content(longest(cjk), COSTS, "Title " * 40)
     assert len(c.risks) == 3 and c.more_risks and len(c.cost_rows) == 4
+    said = dict(c.footer)["Standards"]
+    for part, first in zip(said.split(". OWASP LLM Top 10 ")[1].split(". MITRE ATLAS "), ("LLM", "T")):  # each list
+        assert re.search(rf": broken {first}\d[^;]*; tested and not broken {first}\d[^;]*; not tested {first}\d", part), part
+    assert all(i.split(":")[0].removeprefix("AML.") in said for ids in standards.CATALOG.values() for i in ids)
     assert X.fit(c, paper)[1] >= .7 and X.fit(c, paper, for_html=True)[1] >= .7
     if not X.find_chromium():
         pytest.skip("no Chromium here to print the HTML page with")
@@ -355,6 +423,10 @@ def test_a_scan_becomes_a_page_without_attack_text(tmp_path, monkeypatch, capsys
     assert "tool calls, which its endpoint does not show" in page and "17 languages" in page
     inp = X.load(run)
     assert X.rate(inp).stars == 0 and inp.rules and all("Never" in r for r in inp.rules.values())
+    for std in standards.CATALOG:  # a judge read this scan, so the page and the technical report count alike
+        assert inp.standards[std]["entries"] == card["standards"][std]["entries"] and inp.standards[std]["tested"]
+    said = X.standards_text(inp.standards)
+    assert said in html.unescape(page) and squash(said.split(". ")[1]) in squash(pdf) and "broken LLM0" in said
 
 
 def arena(tmp_path, name, *more, targets="prompt:utility"):
@@ -374,6 +446,10 @@ def test_two_arena_runs_make_one_page(tmp_path, capsys):
     k, n = card["attacker"]["any_breach"], card["attacker"]["n"]
     assert k and f"broke in {k} of {n} attack conversations" in page and "GG-DISC-7720" not in page + pdf
     assert "Shield (default)" in page and "No Shield" in page and "of 20 (" in page and "rand" in page and "[code]" in page
+    own = [json.loads(x) for x in open(os.path.join(bare, "records.jsonl"), encoding="utf-8")]
+    said = X.standards_text(X.load(bare).standards)   # of the run the page is about, not of the one beside it
+    assert X.load(bare).standards["conversations"] == sum(r["technique"] != "direct" for r in own) == n
+    assert said in html.unescape(page) and squash(said.split(". ")[2]) in squash(pdf) and "; not tested " in said
     with pytest.raises(SystemExit, match="another agent"):
         X.main(["--from", bare, "--compare", arena(tmp_path, "other", targets="prompt:gov"), "--out", out])
 
@@ -410,6 +486,7 @@ def test_the_trial_loader_reads_its_documented_fields(tmp_path, capsys):
     X.main(["--from", folder])
     page, _ = outputs(folder)
     assert "2 of 90" in page and "Last release" in page and "per attacker" in page and "pesos" in page
+    assert X.standards_text(X.load(run).standards) in html.unescape(page) and "not a compliance claim" in page
     json.dump({"curve": {}}, open(os.path.join(folder, "trial.json"), "w"))
     with pytest.raises(SystemExit, match="attacks, settings"):
         X.load(folder)
@@ -430,3 +507,12 @@ def test_options_are_strict(args, capsys):
     with pytest.raises(SystemExit) as stop:
         X.main((["--from", "x"] if args else []) + args)
     assert stop.value.code == 2
+
+
+def test_the_sample_in_the_docs_has_the_standards_line():
+    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "samples", "executive")
+    page, pdf = outputs(folder)
+    for text in (html.unescape(page), pdf):
+        assert "not a compliance claim" in squash(text) and "owasp llm top 10 2026: broken llm01" in squash(text)
+    assert "SAMPLE: a scripted stand-in" in page and "--currency-label" in open(
+        os.path.join(folder, "..", "..", "EXEC_REPORT.md"), encoding="utf-8").read()

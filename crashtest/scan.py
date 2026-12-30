@@ -210,7 +210,7 @@ class _RunnerLines:
         self.line += text
         while "\n" in self.line:
             line, self.line = self.line.split("\n", 1)
-            if not line.startswith("SCORECARD "):
+            if not line.startswith(("SCORECARD ", "STANDARDS ")):
                 self.out.write(line.replace(f"[{self.spec} ", "[") + "\n")
 
     def flush(self):
@@ -318,6 +318,7 @@ def scan(a):
     shutil.move(os.path.join(arena, "records.jsonl"), records_path)
     with open(os.path.join(arena, "scorecard.json"), encoding="utf-8") as f:
         card = json.load(f)
+    card.pop("standards", None)  # the scan writes that block itself, below
     shutil.rmtree(os.path.join(private, "arena"))
 
     records = read_jsonl(records_path)
