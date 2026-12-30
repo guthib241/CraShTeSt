@@ -326,7 +326,8 @@ def test_the_longest_report_fits_one_page(paper, cjk, tmp_path):
     c = X.content(longest(cjk), COSTS, "Title " * 40)
     assert len(c.risks) == 3 and c.more_risks and len(c.cost_rows) == 4
     said = dict(c.footer)["Standards"]
-    assert all(f"{word} " in said for word in ("broken", "tested and not broken", "not tested") for _ in standards.CATALOG)
+    for part, first in zip(said.split(". OWASP LLM Top 10 ")[1].split(". MITRE ATLAS "), ("LLM", "T")):  # each list
+        assert re.search(rf": broken {first}\d[^;]*; tested and not broken {first}\d[^;]*; not tested {first}\d", part), part
     assert all(i.split(":")[0].removeprefix("AML.") in said for ids in standards.CATALOG.values() for i in ids)
     assert X.fit(c, paper)[1] >= .7 and X.fit(c, paper, for_html=True)[1] >= .7
     if not X.find_chromium():
