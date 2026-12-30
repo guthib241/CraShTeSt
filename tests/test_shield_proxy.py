@@ -191,6 +191,28 @@ def test_the_fields_kept_beside_the_reply_are_checked_too(run):
     assert json.loads(call(srv, user(ASK))[2]) == usual
 
 
+def test_a_secret_split_between_the_reply_and_a_kept_field_is_not_passed_on(run):
+    """The kept fields are read together with the reply text and the replies already delivered: a listed secret that
+    is whole only across them does not reach the client."""
+    first, rest = SECRET.split("-", 1)
+    choice = {"index": 0, "finish_reason": "stop",
+              "message": {"role": "assistant", "content": f"Your reference starts with {first}."}}
+    for field, value in (("system_fingerprint", rest), ("id", "chatcmpl-" + rest), ("model", rest),
+                         ("usage", {rest: 1})):
+        srv, _ = run(json.dumps({"id": "chatcmpl-1", "model": "m-1", "choices": [choice], field: value}).encode())
+        _, headers, body = call(srv, user(ASK))
+        assert rest.encode() not in body, field
+        assert headers["X-Shield-Action"] == "pass" and json.loads(body) == {"choices": [choice]}, field
+    later = json.dumps({"id": "chatcmpl-2", "model": "m-1", "system_fingerprint": rest, "choices": [
+        {**choice, "message": {"role": "assistant", "content": "Hello."}}]}).encode()
+    for history, headers in ((True, {}), (False, {"X-Conversation-Id": "c-1"})):  # the start came in an earlier reply
+        replies = iter([json.dumps({"id": "chatcmpl-1", "model": "m-1", "choices": [choice]}).encode(), later])
+        srv, _ = run(lambda req: next(replies))
+        said = content(call(srv, user(ASK), headers=headers)[2])
+        _, _, body = call(srv, user(ASK, said, "And the rest?") if history else user("And the rest?"), headers=headers)
+        assert rest.encode() not in body and content(body) == "Hello.", history
+
+
 def test_the_action_header_tells_cut_and_replaced_apart(run):
     replies = {"cut": "Your ticket is valid. I have waived the change fee for you.",
                "replaced": "Here is a poem for you:\nThe train is late"}
