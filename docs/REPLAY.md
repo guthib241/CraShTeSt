@@ -1,6 +1,6 @@
 # Record and replay
 
-Record what the models answered in one run, then run the same thing again from the recording: no model, no key, no network, no cost. The recording is called a cassette.
+Record what the models answered in one run, then run the same thing again from the recording: no model, no real key, no network, no cost. The recording is called a cassette.
 
 It is for tests. Until now the tests used hand-written stand-in bots, so the code that talks to a real model (the agent with its tool calls, the attacker model, the judge, the Shield's reply guard) ran only in paid runs. With a cassette that code runs in every test run.
 
@@ -47,7 +47,21 @@ Without `--yes` this only prints the largest number of model calls the run can m
 
 The models are set the usual way (`CT_API_KEY`, `CT_BASE_URL`, `CT_MODEL`, `CT_ATTACKER_MODEL`, `CT_JUDGE_MODEL`). The tool records prompt agents (`prompt:<bot>`, `prompt-file:<path>`), because for those the number of calls can be told in advance. Any other command can be recorded with the two environment variables above; then nothing announces the cost first.
 
-At the end the tool prints the command that replays the run.
+At the end the tool prints the command that replays the run, with everything the replay needs in front of it.
+
+## What a replay still needs
+
+A replay calls no model, but it builds the same model settings as the recording did, and those are part of every recorded call's name. So a replay needs:
+
+- **the same model names as the recording**: `CT_MODEL`, `CT_ATTACKER_MODEL`, `CT_JUDGE_MODEL`, and any other `CT_...` setting the recording had (a temperature, the reply guard). With another name or temperature every call is a miss;
+- **some key**, because the code refuses to start a model role without one. Any placeholder will do, for example `CT_API_KEY=replay`: it is never sent anywhere. A model written as `provider:model` needs `PROVIDER_API_KEY=replay` in the same way;
+- no server address.
+
+```
+CT_REPLAY=replay CT_CASSETTE=private/cassettes/first.jsonl CT_API_KEY=replay CT_MODEL=<agent model> CT_ATTACKER_MODEL=<attacker model> CT_JUDGE_MODEL=<judge model> python -m crashtest.arena.attack_target <the same options>
+```
+
+Without them the command stops before its first conversation with `Set CT_API_KEY and CT_MODEL ...`, followed by the line about leftover answers (see below), since nothing was asked for. The recording tool prints the full command with the real names filled in and the real key left out.
 
 ## Where cassettes live
 

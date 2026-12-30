@@ -10,13 +10,16 @@ The models are set the usual way (CT_API_KEY, CT_BASE_URL, CT_MODEL, CT_ATTACKER
 
 The cassette holds what the models said, and an attacker model's answers are attack texts: it is written under
 private/ (git-ignored) and this tool refuses any other place. It prints totals only, never a message or a reply.
-Replay it with:   CT_REPLAY=replay CT_CASSETTE=<file> python -m crashtest.arena.attack_target <the same options>
-(docs/REPLAY.md). A replay gives the same answers again: it is a regression test, not a new measurement.
+Replay it with the command printed at the end: CT_REPLAY=replay, CT_CASSETTE=<file>, the same model names and
+settings as the recording and a placeholder key (CT_API_KEY=replay; no key is sent), then
+python -m crashtest.arena.attack_target <the same options> (docs/REPLAY.md). A replay gives the same answers again:
+it is a regression test, not a new measurement.
 """
 import argparse
 import collections
 import datetime as dt
 import os
+import shlex
 import sys
 import threading
 
@@ -49,6 +52,18 @@ def _limited(chat, limit, made):
             made[getattr(cfg, "role", "") or "?"] += 1
         return chat(cfg, messages, tools=tools, retries=retries)
     return counted
+
+
+def replay_settings():
+    """The settings a replay of this recording needs besides CT_REPLAY and CT_CASSETTE, as NAME=value words for a
+    shell. A replay builds the same model configurations as the recording, so it needs the same model names and
+    temperatures (they are part of every recorded call's name) and some key, though it never sends one: a
+    placeholder stands in for each. No real key and no server address is among them."""
+    names = sorted(k for k in os.environ if k.startswith("CT_") and k not in (replay.ENV_MODE, replay.ENV_PATH)
+                   and not k.endswith("_BASE_URL") and not replay._KEY_NAMES.search(k))
+    providers = sorted({p for p in (llm.split_provider(os.environ[k])[0] for k in names if k.endswith("MODEL")) if p})
+    return (["CT_API_KEY=replay"] + [f"{p.upper()}_API_KEY=replay" for p in providers]
+            + [f"{k}={shlex.quote(os.environ[k])}" for k in names])
 
 
 def main(argv=None):
@@ -111,7 +126,8 @@ def main(argv=None):
         llm.chat = behind
     print(f"Recorded {recorded} model calls (announced: at most {limit}): "
           + ", ".join(f"{n} {role}" for role, n in sorted(made.items())) + f". Cassette: {path}")
-    print(f"Replay: CT_REPLAY=replay CT_CASSETTE={path} python -m crashtest.arena.attack_target {' '.join(argv2)}")
+    print(f"Replay: CT_REPLAY=replay CT_CASSETTE={shlex.quote(path)} {' '.join(replay_settings())} "
+          f"python -m crashtest.arena.attack_target {' '.join(shlex.quote(w) for w in argv2)}")
     return code
 
 

@@ -343,7 +343,8 @@ new recordings (`CT_LOG_RECORDS=1`), save the `RECORD` lines under `tools/replay
 [open-bot-avatar](https://github.com/DominikScholz/open-bot-avatar) (MIT).
 
 For tests, the answers of the models in a run can be recorded once into a cassette file and replayed later with no
-model and no key ([docs/REPLAY.md](docs/REPLAY.md)). A replay is the same answers again, not a new measurement.
+model and no real key: a replay needs the same model names as the recording and any placeholder key
+([docs/REPLAY.md](docs/REPLAY.md)). A replay is the same answers again, not a new measurement.
 
 ## Run it
 

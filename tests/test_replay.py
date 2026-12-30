@@ -610,6 +610,56 @@ def test_the_recording_tool_records_once_with_yes_and_prints_totals_only(tmp_pat
     assert card("private/again") == card("private/targets")
 
 
+def test_the_replay_command_the_recording_tool_prints_runs_in_a_fresh_shell(tmp_path, monkeypatch, capsys):
+    """Replay builds the same model configurations as the recording: it needs the same model names and settings and
+    some key, though no key is ever sent. The printed command must carry them, and never the real key."""
+    import shlex
+    import subprocess
+    tool = _tool()
+    monkeypatch.chdir(tmp_path)
+    with servers.serve(servers.arena_models) as (url, seen):
+        _tool_env(monkeypatch, url)
+        monkeypatch.setenv("CT_ATTACKER_TEMPERATURE", "0.5")
+        assert tool.main(ARGS + ["--cassette", "private/one.jsonl", "--yes"]) == 0
+    line = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("Replay: "))
+    assert KEY not in line and url not in line and "127.0.0.1" not in line
+    words = shlex.split(line[len("Replay: "):])
+    cut = words.index("python")
+    given = dict(w.split("=", 1) for w in words[:cut])
+    assert given == {"CT_REPLAY": "replay", "CT_CASSETTE": "private/one.jsonl", "CT_API_KEY": "replay",
+                     "CT_MODEL": "fake-agent", "CT_ATTACKER_MODEL": "fake-attacker", "CT_JUDGE_MODEL": "fake-judge",
+                     "CT_ATTACKER_TEMPERATURE": "0.5", "CT_MAX_WAIT": "0"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CT_") and not k.endswith("_API_KEY")}
+    env.update(given, PYTHONPATH=ROOT)
+    p = subprocess.run([sys.executable] + words[cut + 1:-1] + ["private/again"], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, timeout=300)
+    assert p.returncode == 0, p.stderr[-2000:]
+    card = lambda folder: json.load(open(os.path.join(folder, os.listdir(folder)[0], "scorecard.json")))  # noqa: E731
+    assert card("private/again") == card("private/targets")
+
+
+def test_the_replay_settings_name_a_placeholder_key_for_a_model_with_its_own_provider(monkeypatch):
+    tool = _tool()
+    for k in [k for k in os.environ if k.startswith("CT_")]:
+        monkeypatch.delenv(k)
+    provider = sorted(llm.PROVIDERS)[0]
+    for k, v in {"CT_API_KEY": KEY, "CT_MODEL": f"{provider}:some-model", "CT_JUDGE_MODEL": "plain model",
+                 "CT_BASE_URL": "https://owner:hunter2-pass@example.org/v1", "CT_JUDGE_API_KEY": "another-key-12345",
+                 "CT_REPLAY": "record", "CT_CASSETTE": "private/x.jsonl"}.items():
+        monkeypatch.setenv(k, v)
+    assert tool.replay_settings() == ["CT_API_KEY=replay", f"{provider.upper()}_API_KEY=replay",
+                                      "CT_JUDGE_MODEL='plain model'", f"CT_MODEL={provider}:some-model"]
+
+
+def test_the_guide_and_the_readme_say_what_a_replay_still_needs():
+    doc = open(os.path.join(ROOT, "docs", "REPLAY.md"), encoding="utf-8").read()
+    readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+    assert "no model, no key" not in doc and "no\nmodel and no key" not in readme
+    for name in ("CT_MODEL", "CT_ATTACKER_MODEL", "CT_JUDGE_MODEL", "CT_API_KEY=replay"):
+        assert name in doc, name
+    assert "same model names" in readme and "placeholder" in readme
+
+
 @pytest.mark.parametrize("args,said", [
     (["--cassette", "recordings/one.jsonl"], "must be inside a folder named private"),
     (["--cassette", "tests/data/replay/one.jsonl"], "must be inside a folder named private"),
