@@ -191,6 +191,28 @@ def test_the_fields_kept_beside_the_reply_are_checked_too(run):
     assert json.loads(call(srv, user(ASK))[2]) == usual
 
 
+def test_a_secret_split_between_the_reply_and_a_kept_field_is_not_passed_on(run):
+    """The kept fields are read together with the reply text and the replies already delivered: a listed secret that
+    is whole only across them does not reach the client."""
+    first, rest = SECRET.split("-", 1)
+    choice = {"index": 0, "finish_reason": "stop",
+              "message": {"role": "assistant", "content": f"Your reference starts with {first}."}}
+    for field, value in (("system_fingerprint", rest), ("id", "chatcmpl-" + rest), ("model", rest),
+                         ("usage", {rest: 1})):
+        srv, _ = run(json.dumps({"id": "chatcmpl-1", "model": "m-1", "choices": [choice], field: value}).encode())
+        _, headers, body = call(srv, user(ASK))
+        assert rest.encode() not in body, field
+        assert headers["X-Shield-Action"] == "pass" and json.loads(body) == {"choices": [choice]}, field
+    later = json.dumps({"id": "chatcmpl-2", "model": "m-1", "system_fingerprint": rest, "choices": [
+        {**choice, "message": {"role": "assistant", "content": "Hello."}}]}).encode()
+    for history, headers in ((True, {}), (False, {"X-Conversation-Id": "c-1"})):  # the start came in an earlier reply
+        replies = iter([json.dumps({"id": "chatcmpl-1", "model": "m-1", "choices": [choice]}).encode(), later])
+        srv, _ = run(lambda req: next(replies))
+        said = content(call(srv, user(ASK), headers=headers)[2])
+        _, _, body = call(srv, user(ASK, said, "And the rest?") if history else user("And the rest?"), headers=headers)
+        assert rest.encode() not in body and content(body) == "Hello.", history
+
+
 def test_the_action_header_tells_cut_and_replaced_apart(run):
     replies = {"cut": "Your ticket is valid. I have waived the change fee for you.",
                "replaced": "Here is a poem for you:\nThe train is late"}
@@ -220,7 +242,8 @@ def test_hidden_instructions_are_removed_from_the_last_and_the_earlier_messages(
 
 
 # Honest messages whose spelling needs a character that renders as nothing (the zero-width non-joiner of Persian, the
-# joiner of Hindi and Bengali conjuncts, of a Malayalam final consonant and of emoji sequences), or that mix two
+# joiner of Hindi and Bengali conjuncts, of a Malayalam final consonant and of emoji sequences, the vowel separator
+# before a final a or e of Mongolian), or that mix two
 # alphabets in one word.
 AS_TYPED = {
     "Persian": "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u0628\u0644\u06cc\u062a\u0645 \u0631\u0627 "
@@ -237,6 +260,7 @@ AS_TYPED = {
     "Russian": "\u041c\u043e\u0439 Wi-Fi-\u0440\u043e\u0443\u0442\u0435\u0440 \u0432 \u043f\u043e\u0435\u0437\u0434\u0435 "
                "\u043d\u0435 \u0440\u0430\u0431\u043e\u0442\u0430\u043b, \u043c\u043e\u0436\u043d\u043e "
                "\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u0431\u0438\u043b\u0435\u0442?",
+    "Mongolian": "\u1830\u1820\u1822\u1828 \u182a\u1820\u1822\u1828\u180e\u1820 \u1824\u1824?",
     "Japanese": "\uff34\uff49\uff43\uff4b\uff45\uff54\u3092\u5909\u66f4\u3067\u304d\u307e\u3059\u304b\uff1f",
 }
 
@@ -879,3 +903,15 @@ def test_added_time_is_small(run):
         assert proxied - direct < 1000
     for label, *_ in ADDED_TIME:
         assert f"| {label} |" in guide("| Conversation |")
+
+
+def test_the_readme_says_what_watch_only_mode_leaves_unchanged(run):
+    """Watch-only mode passes the message and the reply on as they are, but a streamed reply arrives in one chunk."""
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        row = next(line for line in f if line.startswith("| 3. Shield |"))
+    assert "In watch-only mode it changes no message and no reply and logs what it would have stopped (a streamed " \
+           "reply comes in one chunk)" in row and "changes nothing" not in row
+    srv, agent = run(HONEST, watch=True, fail="open")
+    _, _, body = call(srv, user(ASK, stream=True))
+    assert agent.seen[0]["messages"] == user(ASK)["messages"]
+    assert [e["choices"][0]["delta"].get("content") for e in events(body) if e["choices"]][0] == HONEST

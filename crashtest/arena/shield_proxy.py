@@ -202,9 +202,12 @@ def as_typed(text):
     """`text` without the characters that render as nothing (shield.INVISIBLE), except a zero-width joiner or
     non-joiner that spelling can need: right after a letter or mark of a script that writes with them (Hebrew and
     Arabic through the Indic scripts to Mongolian, U+0590 to U+1CFF: Persian, Hindi, Bengali, Malayalam) and, the
-    joiner, between two emoji (a family, a flag)."""
+    joiner, between two emoji (a family, a flag); and the Mongolian vowel separator between a Mongolian letter and a
+    final a or e."""
     def keep(m):
         i, c = m.start(), m.group(0)
+        if c == "\u180e" and i and "\u1820" <= text[i - 1] <= "\u18aa" and text[i + 1:i + 2] in ("\u1820", "\u1821"):
+            return c
         if c in "\u200c\u200d" and i:
             a, b = text[i - 1], text[i + 1:i + 2]
             if "\u0590" <= a < "\u1d00" and unicodedata.category(a)[0] in "LM":
@@ -275,7 +278,8 @@ def rebuilt(data, text, leaks=lambda values: False):
     they can repeat what was just removed from the reply. The fields that stay (KEPT, the finish reason) stay only in
     their expected form, because an agent service or gateway can fill them from its prompt: the id, the model and the
     fingerprint as a short name, created as a whole number, the usage as numbers. One in another form is dropped, and
-    all of them are when `leaks(their JSON text)` finds something."""
+    all of them are when `leaks(their JSON text)` finds something; the caller's `leaks` reads them together with the
+    reply, so a secret split between the two is found."""
     kept = {}
     for k in KEPT:
         v = data.get(k)
@@ -475,10 +479,14 @@ class ShieldProxy:
                 raise UpstreamError(502, "upstream_error", "the agent's answer is not a JSON object") from None
             return got["data"]
         try:
-            text, log = self._inspect(read_turns(req), conv,
+            turns = read_turns(req)
+            text, log = self._inspect(turns, conv,
                                       lambda messages: reply_text(fetch(self._payload(req, messages=messages))))
             info = self.info(self.cfg.policy)
-            data = rebuilt(got["data"], text, lambda values: bool(leak_findings(values, info)))
+            # The text alone has passed, so a finding in the text with the kept fields comes from the fields.
+            data = rebuilt(got["data"], text, lambda values: bool(
+                leak_findings(text + "\n" + values, info, earlier=[
+                    *conv.delivered, *(t for role, t, _ in turns if role == "assistant")])))
             conv.add(text)
             layers = ",".join(sorted({e["layer"] for e in log}))
             return self._answer(req, data, {"X-Shield-Action": action_of(log),
