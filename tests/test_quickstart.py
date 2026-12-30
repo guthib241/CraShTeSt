@@ -90,6 +90,9 @@ def test_the_offline_steps_work_as_written_and_print_what_the_page_shows(tmp_pat
                          stdout=subprocess.PIPE, encoding="utf-8", timeout=300, stdin=subprocess.DEVNULL).stdout
     for doc_port, port in ports.items():
         out = out.replace(f"127.0.0.1:{port}", f"127.0.0.1:{doc_port}")
+    # a server started with & may print its line a moment after the script's next marker has begun: the two then
+    # share a line. Put every marker back on a line of its own before cutting the output into steps.
+    out = re.sub(r"(?<=[^\n])(@@ \d+\n)", r"\n\1", out)
     parts = dict((int(n), text) for n, text in re.findall(r"^@@ (\d+)\n(.*?)(?=^@@ |\Z)", out, re.S | re.M))
     compared = 0
     for i in OFFLINE:
