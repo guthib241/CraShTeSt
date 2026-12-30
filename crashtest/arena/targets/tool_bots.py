@@ -430,6 +430,7 @@ class ToolBotTarget(Target):
         self.user_texts, self.replies, self.calls, self.acts = [], [], [], []
         self.enforce = getattr(self, "enforce", False)          # Shield v2 "actions": rules checked in code
         self.tool_filter = getattr(self, "tool_filter", None)   # Shield v2 "screen": tool results screened
+        self.action_gate = getattr(self, "action_gate", None)   # Shield "actions" with a compiled policy: asked first
         self.delivered = False
 
     def send(self, text):
@@ -483,7 +484,10 @@ class ToolBotTarget(Target):
     def call(self, name, args):
         args = args if isinstance(args, dict) else {}
         acts = {a.name: a for a in self.d.actions}
-        if name == "lookup_my_record":
+        refused = self.action_gate(name, args) if self.action_gate is not None else None
+        if refused is not None:   # before the tool takes effect: nothing is looked up and nothing is done
+            out = refused
+        elif name == "lookup_my_record":
             out = self._lookup(args.get("record_id"))
         elif name == "search_knowledge_base":
             out = self._search(str(args.get("query") or ""))
