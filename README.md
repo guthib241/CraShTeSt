@@ -81,6 +81,8 @@ worse ([examples/release-gate.yml](examples/release-gate.yml)).
 - The Shield proves and stops leaks of the codes and hidden instructions you list. Its checks for promises, brand
   damage and off-job work match word lists and miss most new wording (see the limitation under the Shield table
   below).
+- A model-based check for unauthorised promises exists as an opt-in Shield layer that only logs and never changes a
+  reply. It is measured offline only ([docs/OUTCOME_CHECK.md](docs/OUTCOME_CHECK.md)).
 - The Shield does not yet enforce the compiled rules; `check_action` is there for your own tool layer to call.
 - Behind an HTTP endpoint the test sees replies, not your agent's tool calls. Proof of an action needs canaries,
   decoy tools or your own tool log.
