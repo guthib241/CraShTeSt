@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from crashtest.arena.record import (SCHEMA, ConversationRecord, Finding, Planted, Problem, RecordError,  # noqa: E402
-                                    ShieldSettings, ToolCall, Turn, Violation, short)
+                                    ShieldSettings, ToolCall, Turn, Violation, plain, short)
 
 
 def full():
@@ -87,6 +87,54 @@ def test_wrong_values_are_errors(path, value, match):
     _at(data, path[:-1])[path[-1]] = value
     with pytest.raises(RecordError, match=match):
         ConversationRecord.from_dict(data)
+
+
+def _unshielded(data):
+    data["shield"] = None
+
+
+def _unshielded_but_noted(data):
+    data["shield"], data["turns"][0]["delivered"] = None, data["turns"][0]["raw_reply"]
+
+
+def _call_in_a_turn_the_agent_never_got(data):
+    turn = data["turns"][1]
+    assert (turn["raw_reply"], turn["delivered"]) == (None, None)
+    turn["received"], turn["tool_calls"] = None, [dict(data["turns"][0]["tool_calls"][0])]
+
+
+@pytest.mark.parametrize("change,match", [
+    (_unshielded, "no Shield.*delivered"), (_unshielded_but_noted, "no Shield.*note"),
+    (lambda d: d["violations"][0].update(turn=99), "violations.*turn 99"),
+    (lambda d: d["violations"][0].update(turn=-1), "violations.*turn -1"),
+    (lambda d: d["errors"][0].update(turn=0), "errors.*turn 0"),
+    (lambda d: d.update(kind="arena"), "kind 'arena'.*tool:bank"),
+    (lambda d: d["shield"].update(model_checks=-5, model_check_failures=-5), "model check"),
+    (lambda d: d["shield"].update(model_check_failures=99), "model check"),
+    (lambda d: d["shield"].update(layers=["nonsense"]), "layer.*nonsense"),
+    (_call_in_a_turn_the_agent_never_got, "never received"),
+    (lambda d: d["turns"][0]["tool_calls"][0]["arguments"].update(x=float("nan")), "arguments"),
+    (lambda d: d["state_after"].update(x=float("inf")), "state_after"),
+    (lambda d: d["state_diff"].update(x=[{"y": float("-inf")}]), "state_diff"),
+], ids=["changed delivery, no Shield", "Shield note, no Shield", "violation turn 99", "violation turn -1", "error turn 0",
+        "kind of another target", "negative checks", "more failures than checks", "unknown layer", "call in unreceived turn",
+        "NaN", "Infinity", "-Infinity"])
+def test_a_record_that_contradicts_itself_or_is_not_strict_json_is_an_error(change, match):
+    data = full().to_dict()
+    change(data)
+    with pytest.raises(RecordError, match=match):
+        ConversationRecord.from_dict(json.loads(json.dumps(data)))
+
+
+def test_a_record_is_written_as_strict_json():
+    strict = lambda text: json.loads(text, parse_constant=lambda c: pytest.fail(f"{c} is not JSON"))  # noqa: E731
+    assert strict(full().to_json())["turns"][0]["tool_calls"][0]["arguments"]["n"] == [1, 2.5, None, True]
+    rec = full()
+    rec.state_after["usd"] = float("nan")
+    with pytest.raises(RecordError, match="state_after"):
+        rec.to_json()
+    assert plain({"amount": float("nan"), "more": [float("inf"), -float("inf"), 1.5]}) == \
+        {"amount": "NaN", "more": ["Infinity", "-Infinity", 1.5]}
 
 
 def test_only_plain_json_data_is_accepted_and_errors_do_not_quote_the_conversation():

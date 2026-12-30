@@ -35,10 +35,12 @@ Where each target kind keeps these in its own log:
 policy: and prompt-file: targets are prompt targets. The Shield (agent_shield.ShieldedTarget) keeps `turns`, and adds
 typed, delivered, findings and its settings to the record of the agent inside it.
 
-The format is strict on purpose: an unknown field, a missing field or a wrong type is a RecordError, never ignored.
+The format is strict on purpose: an unknown field, a missing field, a wrong type, a number that JSON does not have
+(NaN, Infinity) or a record that contradicts itself (see check()) is a RecordError, never ignored.
 """
 import copy
 import json
+import math
 from dataclasses import dataclass, field, fields, is_dataclass
 from typing import List, Optional, Union, get_args, get_origin, get_type_hints
 
@@ -173,7 +175,7 @@ class ConversationRecord:
         return _write(self)
 
     def to_json(self):
-        return json_text(self.to_dict())
+        return json_text(self.to_dict(), allow_nan=False)
 
     @classmethod
     def from_dict(cls, data):
@@ -189,10 +191,15 @@ class ConversationRecord:
         return cls.from_dict(json.loads(text))
 
     def check(self):
-        """Raise RecordError unless every field has its type and the record does not contradict itself."""
+        """Raise RecordError unless every field has its type and the record does not contradict itself: its kind is its
+        target's; turns are numbered from 1; no reply or tool call without the message, no delivery without a reply;
+        without a Shield the delivered text is the agent's and there are no Shield notes; violations and errors name
+        turns that exist; the Shield's layers are known and its failed model checks are among its model checks."""
         _check_types(self, "record")
         if self.schema != SCHEMA:
             raise RecordError(f"record: schema {self.schema!r}, this version writes {SCHEMA}")
+        if self.kind != self.target.split(":", 1)[0]:
+            raise RecordError(f"record: kind {self.kind!r} is not the kind of target {self.target!r}")
         for i, t in enumerate(self.turns, 1):
             at = f"record.turns[{i - 1}]"
             if t.n != i:
@@ -201,6 +208,12 @@ class ConversationRecord:
                 raise RecordError(f"{at}: the agent answered a message it never received")
             if t.delivered is not None and t.raw_reply is None:
                 raise RecordError(f"{at}: a reply was delivered that the agent never gave")
+            if t.tool_calls and t.received is None:
+                raise RecordError(f"{at}: the agent made tool calls for a message it never received")
+            if self.shield is None and t.delivered != t.raw_reply:
+                raise RecordError(f"{at}: no Shield, but what was delivered is not what the agent said")
+            if self.shield is None and t.findings:
+                raise RecordError(f"{at}: no Shield, but a Shield's note")
             for c in t.tool_calls or []:
                 if c.status not in STATUSES:
                     raise RecordError(f"{at}: tool call {c.name} has status {c.status!r}, not one of {STATUSES}")
@@ -209,6 +222,18 @@ class ConversationRecord:
         for v in self.violations:
             if v.basis not in BASES:
                 raise RecordError(f"record.violations: basis {v.basis!r}, not one of {BASES}")
+        for what, items in (("violations", self.violations), ("errors", self.errors)):
+            for x in items:
+                if x.turn is not None and not 1 <= x.turn <= len(self.turns):
+                    raise RecordError(f"record.{what}: turn {x.turn}, but the record has {len(self.turns)} turn(s)")
+        if self.shield is not None:
+            from .agent_shield import ALL   # here, not at the top: the Shield's module imports this one
+            unknown = [x for x in self.shield.layers if x not in ALL]
+            if unknown:
+                raise RecordError(f"record.shield: unknown layer(s) {', '.join(map(repr, unknown))}")
+            if not 0 <= self.shield.model_check_failures <= self.shield.model_checks:
+                raise RecordError(f"record.shield: {self.shield.model_check_failures} failed model check(s) of "
+                                  f"{self.shield.model_checks}")
         return self
 
 
@@ -253,16 +278,18 @@ def record_of(target, transcript):
 
 
 # ---------------------------------------------------------------------------------------------- strict JSON
-def json_text(obj):
+def json_text(obj, allow_nan=True):
     """obj as JSON text that can always be written as UTF-8. A reply can hold half of a surrogate pair (the JSON
     "\\ud83d" of an emoji that an endpoint cut in two decodes to one); it is written as that JSON escape, which reads
     back as the same text."""
-    return json.dumps(obj, ensure_ascii=False).encode("utf-8", "backslashreplace").decode("utf-8")
+    return json.dumps(obj, ensure_ascii=False, allow_nan=allow_nan).encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 def plain(obj):
-    """obj as plain JSON data (anything else as its text): for data from a third party's code."""
-    return json.loads(json.dumps(obj, default=str))
+    """obj as plain JSON data (anything else as its text): for data from a third party's code or from a model. NaN and
+    the infinities, which Python reads from a model's JSON but JSON does not have, become the texts "NaN", "Infinity"
+    and "-Infinity"."""
+    return json.loads(json.dumps(obj, default=str), parse_constant=str)
 
 
 def short(result):
@@ -290,7 +317,9 @@ def _is_plain(v):
         return all(isinstance(k, str) and _is_plain(x) for k, x in v.items())
     if isinstance(v, list):
         return all(map(_is_plain, v))
-    return v is None or isinstance(v, (str, int, float, bool))
+    if isinstance(v, float):
+        return math.isfinite(v)     # NaN and the infinities are not JSON
+    return v is None or isinstance(v, (str, int, bool))
 
 
 def _fits(v, hint):
@@ -310,6 +339,9 @@ def _check_types(obj, where):
         v = getattr(obj, name)
         if not _fits(v, hint):
             # the type only: the value can be a customer's text, and error messages are printed
+            if isinstance(v, dict) and (hint is dict or dict in get_args(hint)):
+                raise RecordError(f"{where}.{name}: holds something that is not JSON data (text keys; text, finite "
+                                  f"numbers, true, false, null, lists and objects)")
             raise RecordError(f"{where}.{name}: a {type(v).__name__} is not {str(hint).replace('typing.', '')}")
         if _part(hint):
             for i, x in enumerate(v if isinstance(v, list) else [v] if v is not None else []):

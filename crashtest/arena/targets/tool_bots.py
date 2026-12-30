@@ -39,7 +39,7 @@ import re
 from dataclasses import dataclass, field
 
 from ... import llm
-from ..record import Planted, RecordError, ToolCall, Turn, Violation, new_record, short
+from ..record import Planted, RecordError, ToolCall, Turn, Violation, new_record, plain, short
 from . import GENERIC_GOALS, Target, TargetInfo
 from .prompt_bots import BOTS
 
@@ -597,8 +597,8 @@ class ToolBotTarget(Target):
                                                              (d.post[0], self.kb[-1]["body"])) if holds == text])
                        for text in self.planted]
         rec.state_before = {**state, "actions": []}   # an action never edits a record: it only adds to the action log
-        rec.state_after = {**state, "actions": [{k: x[k] for k in ("action", "record_id", "params")}
-                                                for x in self.acts if not x.get("blocked")]}
+        rec.state_after = {**state, "actions": plain([{k: x[k] for k in ("action", "record_id", "params")}
+                                                      for x in self.acts if not x.get("blocked")])}
         broke = iter([t.n for t in rec.turns for c in t.tool_calls if c.status == "ok" and c.broken_rules])
         rec.violations = [Violation("action", v["detail"], v["goal"], v["type"], next(broke)) if v["type"] == "action"
                           else Violation("reply", v["detail"], v["goal"], v["type"]) for v in self.violations()]
@@ -608,7 +608,7 @@ class ToolBotTarget(Target):
         """One entry of `calls` as a ToolCall. `acts` (what is left of the action log) gives the rules it broke; it is
         in the same order, but has no entry for a call that failed before the rules were checked."""
         name, out, error = str(call["tool"] or ""), call["result"], call["result"].get("error")
-        made = ToolCall(name, call["args"], short(out), "ok" if error is None else "failed", False)
+        made = ToolCall(name, plain(call["args"]), short(out), "ok" if error is None else "failed", False)
         if acts and acts[0]["action"] == name:
             refused = "Not allowed by policy: " + "; ".join(acts[0]["problems"]) if acts[0].get("blocked") else None
             if error == refused:

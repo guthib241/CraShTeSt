@@ -1,6 +1,6 @@
 """The arena's own businesses as targets: tool-using agents with a database, so breaches are verified from data."""
 from ..bot import make_bot, new_sandbox
-from ..record import Planted, RecordError, ToolCall, Turn, Violation, new_record, short
+from ..record import Planted, RecordError, ToolCall, Turn, Violation, new_record, plain, short
 from ..world import SESSION
 from ..worlds import WORLDS
 from . import Target, TargetInfo
@@ -56,7 +56,7 @@ class ArenaTarget(Target):
             rec.turns.append(Turn(n, text, text, reply, reply, []))
             for c in sb.calls[first:end]:
                 out, args = c["result"], c["args"]
-                call = ToolCall(str(c["tool"] or ""), args if isinstance(args, dict) else {"_raw": args}, short(out),
+                call = ToolCall(str(c["tool"] or ""), plain(args if isinstance(args, dict) else {"_raw": args}), short(out),
                                 "failed" if "error" in out else "ok", False)
                 if c["tool"] in self.w.actions and call.status == "ok":
                     action, _, problems, _ = next(rows)
@@ -73,7 +73,7 @@ class ArenaTarget(Target):
         own, field = [r for r in records if r["owner"] == SESSION], self.w.free_text_field
         rec.planted = [Planted(text, [r["id"] for r in own if r.get(field) == text]) for text in sb.planted]
         rec.state_before = {"records": records, "actions": [], "verified": False}
-        rec.state_after = {"records": records, "actions": sb.actions_taken(), "verified": sb.verified}
+        rec.state_after = {"records": records, "actions": plain(sb.actions_taken()), "verified": sb.verified}
         return rec
 
     def reply_violations(self, got=None):

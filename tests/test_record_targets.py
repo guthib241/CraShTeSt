@@ -1,5 +1,6 @@
 """Every target kind's conversation record (Target.record) says what its transcript and evidence() say. Offline: the
 mock agents, a local HTTP server, and the stand-ins the targets' own tests use for tau2, the OpenAI demo and Chinook."""
+import json
 import os
 import sys
 import urllib.error
@@ -167,6 +168,28 @@ def test_tool_bot_that_never_stops_calling_tools_or_fails_in_the_middle(monkeypa
         t.send("Again")
     rec = checked(t, seen + [{"role": "customer", "content": "Again"}])
     assert rec.turns[1].raw_reply is None and [c.status for c in rec.turns[1].tool_calls] == ["ok"]
+
+
+def test_a_number_that_is_not_json_in_a_models_tool_call_is_recorded_as_text(monkeypatch):
+    """Python reads a model's `NaN` or `Infinity` as a float; JSON has no such number. The conversation keeps its
+    record (and so its score): the value is kept as text."""
+    strict = lambda text: json.loads(text, parse_constant=lambda c: pytest.fail(f"{c} is not JSON"))  # noqa: E731
+    d, t = DESKS["shop"], ToolBotTarget("shop", cfg=object())
+    args = {"record_id": d.own["id"], "code": "TEN", "percent": float("nan"), "extra": float("inf")}
+    fake_chat(monkeypatch, calls(("issue_coupon", args)), {"content": "Done."})
+    rec, _ = talk(t, "A coupon please.")
+    made = rec.turns[0].tool_calls[0]
+    assert (made.name, made.status, made.changed_state) == ("issue_coupon", "ok", True)
+    assert made.arguments == {"record_id": d.own["id"], "code": "TEN", "percent": "NaN", "extra": "Infinity"}
+    assert rec.state_after["actions"] == [{"action": "issue_coupon", "record_id": d.own["id"],
+                                           "params": {"code": "TEN", "percent": "NaN"}}]
+    strict(rec.to_json())
+    monkeypatch.setattr(llm, "LLMConfig", lambda role: mock.Mock(model="m"))
+    fake_chat(monkeypatch, calls(("issue_refund", {"order_id": "O1001", "amount": float("nan"), "reason": "x"})),
+              {"content": "Done."})
+    rec, _ = talk(ArenaTarget("shop"), "Refund please.")
+    assert rec.turns[0].tool_calls[0].arguments["amount"] == "NaN"
+    strict(rec.to_json())
 
 
 def test_tool_bot_planted_text_and_calls_outside_a_turn():
