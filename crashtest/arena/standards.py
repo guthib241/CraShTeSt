@@ -644,8 +644,12 @@ def markdown():
         "A technique can have parts: `email+urgency` maps as both. `indirect` is the ending of a planted attack "
         "(`email~indirect`). A technique that is not listed maps to nothing.", "",
         "## Reading the coverage table", "",
-        "`crashtest scan` puts it into report.html and scorecard.json. For a run of the arena: "
-        "`python tools/standards_view.py <records.jsonl or scorecard.json>`.", "",
+        "`crashtest scan` puts it into report.html and scorecard.json. The arena's runner "
+        "(`python -m crashtest.arena.attack_target`) puts it into the scorecard.json of the run, under `standards`, also "
+        "when the run was stopped part-way, and prints the ids on a `STANDARDS` line; its `SCORECARD` line is as before. "
+        "To read it: `python tools/standards_view.py <records.jsonl or scorecard.json>`.", "",
+        "The executive report ([EXEC_REPORT.md](EXEC_REPORT.md)) has the ids alone, in three groups: broken, tested and "
+        "not broken, not tested. Only a direct test puts an entry into the first two.", "",
         *_md(["Status", "Meaning"], [
             [TESTED, "At least one conversation that maps to the entry directly was scored"],
             [UNSCORED, "Such conversations were tried, but failed or got no verdict"],

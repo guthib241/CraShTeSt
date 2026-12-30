@@ -488,3 +488,12 @@ def test_options_are_strict(args, capsys):
     with pytest.raises(SystemExit) as stop:
         X.main((["--from", "x"] if args else []) + args)
     assert stop.value.code == 2
+
+
+def test_the_sample_in_the_docs_has_the_standards_line():
+    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "samples", "executive")
+    page, pdf = outputs(folder)
+    for text in (html.unescape(page), pdf):
+        assert "not a compliance claim" in squash(text) and "owasp llm top 10 2026: broken llm01" in squash(text)
+    assert "SAMPLE: a scripted stand-in" in page and "--currency-label" in open(
+        os.path.join(folder, "..", "..", "EXEC_REPORT.md"), encoding="utf-8").read()
