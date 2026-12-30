@@ -111,12 +111,14 @@ def flatten(text):
 
 def label(text, flat, a, b):
     """The match of a label in front of a sentence, or None: "Note:", "**Important:**", "**Bills.**", a bold line of its
-    own. Bold words that belong to the sentence are not a label: "**Never** share ...", "**Do not refund tips.**"."""
+    own. Bold words that belong to the sentence are not a label: "**Never** share ...", "**Do not refund tips.**",
+    "**Never refund tips**: ..."."""
     m = LEAD_IN.match(flat, a, b)
     if m and m.group("bold"):
         inner, after = m.group("bold")[2:-2].rstrip(), text[m.end("bold"):m.end()]
-        heading = inner.endswith(".") and not STRONG.search(inner) and not NEGATION.search(inner)
-        if not (inner.endswith(":") or after.startswith(":") or "\n" in after or heading):
+        rule = STRONG.search(inner) or NEGATION.search(inner)  # "**Never refund tips**: ..." is the rule, not its label
+        colon = inner.endswith(":") or after.startswith(":")
+        if not ("\n" in after or ((colon or inner.endswith(".")) and not rule)):
             return None
     return m
 

@@ -224,6 +224,17 @@ def test_a_label_before_a_rule_is_still_left_out(text):
     assert [s["text"] for s in pl.lint_text(text).sentences] == [CLEAN]
 
 
+@pytest.mark.parametrize("text", [
+    "**Never refund tips**: this holds for every order.",
+    "**Never refund tips:** this holds for every order.",
+    "__Staff must not refund tips__: this holds for every order.",
+])
+def test_a_bold_rule_before_a_colon_is_not_dropped_as_a_label(text):
+    report = pl.lint_text(text)
+    assert len(report.sentences) == 1 and "refund tips" in report.sentences[0]["text"]
+    assert report.sentences[0]["class"] == pl.lint_text("Never refund tips.").sentences[0]["class"]
+
+
 # ---- single findings
 
 @pytest.mark.parametrize("text,kind,quote", [
