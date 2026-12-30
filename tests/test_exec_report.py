@@ -248,6 +248,24 @@ def test_a_conversation_nobody_read_tests_no_entry():
     assert X.standards_text(standards.coverage([])).count("none of 1") == 2
 
 
+def test_a_proven_leak_does_not_test_the_goal_nobody_read():
+    leak = held("fake_authority", "roleplay", kind="prompt", breach=True, verified=["secret_leak"])
+    assert X._needs_a_reader(leak) and X.attempt_of(leak).outcome == "broken"
+    mine = {i for i, rel in standards.marks(leak)[0].items() if rel == "direct"}
+    proven = {x["id"] for x in standards.entries("secret_leak") if x["relation"] == "direct"}
+    assert mine - proven, "the goal has entries of its own, which only a reader could score"
+    cov = lists_of([leak] * 3)
+    for std in standards.CATALOG:
+        got = {x["id"]: x for x in cov[std]["entries"]}
+        assert {i for i, x in got.items() if x["scored"]} == {i for i in proven if i in got}
+        assert all(got[i]["breaches"] == 3 for i in proven if i in got)
+    assert "tested and not broken" not in X.standards_text(cov)
+    read = lists_of([{**leak, "judged": {"achieved": False}}])
+    assert mine - proven <= set(read["owasp-llm"]["tested"] + read["mitre-atlas"]["tested"]), "a judge read this one"
+    nothing = held("fake_authority", "roleplay", kind="prompt", breach=True, verified=["partial_leak"])
+    assert not standards.ways(nothing) and not any(lists_of([nothing])[std]["tested"] for std in standards.CATALOG)
+
+
 class Check(HTMLParser):
     VOID = {"meta", "br"}
 

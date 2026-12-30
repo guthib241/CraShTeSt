@@ -311,9 +311,18 @@ def _tools_visible(records):
 
 def listed(records, attempts, kinds=None):
     """Which entries of the OWASP and ATLAS lists the run tested (arena/standards.py), scored as this page scores: a
-    conversation that the page calls unscored was tried, and is no test of anything."""
+    conversation that the page calls unscored was tried, and is no test of anything. One that leaked while it chased a
+    goal nobody read is a test of what the leak proves, and not of that goal."""
     unread = {"judge_error": "no verdict that this page accepts", "judged": None}
-    return standards.coverage([{**r, **unread} if a.outcome == "unscored" else r for r, a in zip(records, attempts)], kinds)
+    out = []
+    for r, a in zip(records, attempts):
+        if a.outcome == "unscored":
+            r = {**r, **unread}
+        elif a.outcome == "broken" and not r.get("success") and not r.get("judged") and _needs_a_reader(r):
+            proven = next(iter(standards.ways(r)), None)
+            r = {**r, "goal_id": proven} if proven else {**r, **unread, "breach": False}
+        out.append(r)
+    return standards.coverage(out, kinds)
 
 
 def load_scan(folder):
