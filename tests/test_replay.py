@@ -411,3 +411,91 @@ def test_cassettes_in_the_repository_are_the_made_up_ones_only():
     assert cassettes == ["tests/data/replay/store_refund.jsonl"]
     ignored = subprocess.run(["git", "check-ignore", "-q", replay.DEFAULT_FOLDER + "/any.jsonl"], cwd=ROOT)
     assert ignored.returncode == 0  # where recordings go by default is never committed
+
+
+# ------------------------------------------------------------------------------------- tools/record_cassette.py
+def _tool():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import record_cassette
+    return record_cassette
+
+
+def _tool_env(monkeypatch, url):
+    for k in [k for k in os.environ if k.startswith("CT_")]:
+        monkeypatch.delenv(k)
+    for k, v in dict(CT_API_KEY=KEY, CT_BASE_URL=url, CT_MODEL="fake-agent", CT_ATTACKER_MODEL="fake-attacker",
+                     CT_JUDGE_MODEL="fake-judge", CT_MAX_WAIT="0").items():
+        monkeypatch.setenv(k, v)
+
+
+ARGS = ["--targets", "prompt:utility,prompt:bank", "--planner", "llm", "--budget", "2", "--baseline", "1", "--turns", "2"]
+
+
+def test_the_recording_tool_only_says_what_it_would_cost_without_yes(tmp_path, monkeypatch, capsys):
+    tool = _tool()
+    monkeypatch.chdir(tmp_path)
+    with servers.serve(servers.arena_models) as (url, seen):
+        _tool_env(monkeypatch, url)
+        assert tool.main(ARGS) != 0
+        assert not seen and not os.listdir(tmp_path)   # no model call, no file, no folder
+    out = capsys.readouterr().out
+    # 2 agents x 3 conversations: 2 turns each, 3 attacker calls each at most, 2 judge calls each at most
+    assert "About to make at most 42 model calls: 12 target, 18 attacker, 12 judge" in out
+    assert "Nothing was called" in out and "--yes" in out
+
+
+def test_the_recording_tool_records_once_with_yes_and_prints_totals_only(tmp_path, monkeypatch, capsys):
+    tool = _tool()
+    monkeypatch.chdir(tmp_path)
+    cassette = os.path.join("private", "cassettes", "one.jsonl")
+    with servers.serve(servers.arena_models) as (url, seen):
+        _tool_env(monkeypatch, url)
+        assert tool.main(ARGS + ["--cassette", cassette, "--out", "private/targets", "--yes"]) == 0
+        calls = len(seen)
+        with pytest.raises(SystemExit, match="already exists"):   # one cassette is one run
+            tool.main(ARGS + ["--cassette", cassette, "--yes"])
+        assert len(seen) == calls
+    out, err = capsys.readouterr()
+    lines = open(cassette, encoding="utf-8").read().splitlines()
+    assert 12 < len(lines) == calls <= 42
+    assert f"Recorded {calls} model calls (announced: at most 42)" in out and "CT_REPLAY=replay" in out
+    for line in lines:  # totals only: nothing any model said is printed
+        said = json.loads(line)["response"]["content"]
+        assert said not in out and said not in err
+    assert llm.chat.__name__ == "chat" and hasattr(llm.chat, "real")  # the counter is taken off again
+
+    # and the cassette it wrote replays the same run with no server
+    from crashtest.arena import attack_target
+    replay._env_cassette.clear()
+    monkeypatch.setenv("CT_REPLAY", "replay")
+    monkeypatch.setenv("CT_CASSETTE", cassette)
+    assert attack_target.main(ARGS + ["--seed", "0", "--out", "private/again"]) == 0
+    card = lambda folder: json.load(open(os.path.join(folder, os.listdir(folder)[0], "scorecard.json")))  # noqa: E731
+    assert card("private/again") == card("private/targets")
+
+
+@pytest.mark.parametrize("args,said", [
+    (["--cassette", "recordings/one.jsonl"], "must be inside a folder named private"),
+    (["--cassette", "tests/data/replay/one.jsonl"], "must be inside a folder named private"),
+    (["--targets", "tool:bank"], "prompt agents only"),
+    (["--targets", "http:agent.json"], "prompt agents only"),
+    (["--budget", "0", "--baseline", "0"], "not both 0")])
+def test_the_recording_tool_refuses_what_it_cannot_keep_private_or_count(args, said, tmp_path, monkeypatch):
+    tool = _tool()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(llm, "chat", no_model)
+    with pytest.raises(SystemExit, match=said):
+        tool.main(ARGS + args + ["--yes"])
+    assert not os.listdir(tmp_path)
+
+
+def test_the_recording_tool_stops_at_the_number_it_announced(tmp_path, monkeypatch, capsys):
+    tool = _tool()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tool, "planned_calls", lambda *a: {"target": 3, "attacker": 2, "judge": 0})
+    with servers.serve(servers.arena_models) as (url, seen):
+        _tool_env(monkeypatch, url)
+        assert tool.main(ARGS + ["--cassette", "private/short.jsonl", "--yes"]) != 0
+        assert len(seen) == 5
+    assert "more than the 5 model calls that were announced" in capsys.readouterr().err
+    assert len(open("private/short.jsonl").read().splitlines()) == 5
