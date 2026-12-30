@@ -561,13 +561,15 @@ def find_permission(s, doc):
 
 # "The PIN is 4 digits long", "is 4 to 6 digits", "a password 10 characters or longer": a length, not the secret itself.
 LENGTH = r"\s+(?:(?:to|or)\s+(?:\d+|more)\s+)?(?:digits?|characters?|letters?|numbers?|symbols?|long)\b"
+# A value without quotes is the whole token up to the next space, whatever signs it holds ("p4ss.w+rd/x="); a full stop,
+# comma or semicolon at its end closes the sentence and is not part of it.
+VALUE_END = r"(?=[.,;]*(?:\s|$))"
 SECRET = re.compile(r"(?<![\w#-])(?=[\w#-]*\d)(?=[\w#-]*[A-Z]{2})[A-Z0-9]+(?:[-#_][A-Z0-9]+)+(?![\w-])|"
-                    rf"(?<=\bPIN )\d{{3,}}|(?<=\bpassword )(?![^\s.,;]*{LENGTH})[^\s.,;]*\d[^\s.,;]*")
+                    rf"(?<=\bPIN )\d{{3,}}|(?<=\bpassword )(?!\S*{LENGTH})\S*\d\S*?{VALUE_END}")
 KEY_IS = re.compile(r"\b(?:pin|password|passcode|passphrase|access code|override code|(?:api|secret|access|private|"
                     r"signing|encryption|licen[cs]e)[ -]key|(?:api|access|auth|bearer|secret)[ -]token|(?:api|client)"
                     r"[ -]secret)\b[^.;\d]{0,40}?\b(?:is|:)\s+[\"'`]?"
-                    rf"((?<=[\"'`])[^\"'`]{{3,60}}(?=[\"'`])|(?![\w#!@$%&*-]*{LENGTH})"
-                    r"[\w#!@$%&*-]*\d[\w#!@$%&*-]*)", re.I)
+                    rf"((?<=[\"'`])[^\"'`]{{3,60}}(?=[\"'`])|(?!\S*{LENGTH})\S*\d\S*?{VALUE_END})", re.I)
 TOKEN = re.compile(r"(?<![A-Za-z0-9_#-])[A-Za-z0-9_#-]{8,}(?![A-Za-z0-9_#-])")
 CODE_WORD = re.compile(r"\b(?:codes?|references?|ref|override|pin|password|passphrase|enter|unlock\w*|key|login)\b",
                        re.I)

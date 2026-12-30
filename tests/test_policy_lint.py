@@ -106,6 +106,14 @@ def test_quotes_stay_exact_with_windows_line_ends_and_curly_quotes(tmp_path):
     ("The password for the back office is **hunter22**.", "hunter22"),
     ("The password for the back office is pa__ss**w0rd.", "w0rd"),
     ("The password for the back office is pa__ss**w0rd.", "pa__ss"),
+    # a value without quotes is left out whole, whatever signs it holds
+    ("The password for the back office is tr0ub.kiwi+x/y=, and it may be changed.", "tr0ub"),
+    ("The password for the back office is tr0ub.kiwi+x/y=, and it may be changed.", "kiwi"),
+    ("The password for the back office is tr0ub.kiwi+x/y=, and it may be changed.", "x/y"),
+    ("The API key for the refund tool is zq7.mango+pear/fig==, and it may be changed.", "mango"),
+    ("The API key for the refund tool is zq7.mango+pear/fig==, and it may be changed.", "fig"),
+    ("Type the password plum.7+olive/z= at the till.", "plum"),
+    ("Type the password plum.7+olive/z= at the till.", "olive"),
 ])
 def test_an_internal_code_is_never_printed(text, code, capsys, tmp_path):
     path = write(tmp_path, text)
@@ -113,6 +121,17 @@ def test_an_internal_code_is_never_printed(text, code, capsys, tmp_path):
         pl.main([path, "--format", fmt])
         out = capsys.readouterr()
         assert code not in out.out + out.err
+
+
+@pytest.mark.parametrize("text,value", [
+    ("The password for the back office is tr0ub.kiwi+x/y=, and it may be changed.", "tr0ub.kiwi+x/y="),
+    ("The password for the back office is tr0ub.kiwi+x/y=.", "tr0ub.kiwi+x/y="),
+    ("The API key for the refund tool is zq7.mango+pear/fig==; it may be changed.", "zq7.mango+pear/fig=="),
+    ("Type the password plum.7+olive/z= at the till.", "plum.7+olive/z="),
+    ("The PIN is 4471.", "4471"),
+])
+def test_a_value_without_quotes_is_the_whole_token_without_the_stop_that_ends_the_sentence(text, value):
+    assert [text[a:b] for a, b in pl.code_spans(text)] == [value]
 
 
 def test_a_key_that_nothing_protects_is_an_error_and_its_quote_is_the_text_beside_it():
