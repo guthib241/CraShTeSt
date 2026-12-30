@@ -202,9 +202,12 @@ def as_typed(text):
     """`text` without the characters that render as nothing (shield.INVISIBLE), except a zero-width joiner or
     non-joiner that spelling can need: right after a letter or mark of a script that writes with them (Hebrew and
     Arabic through the Indic scripts to Mongolian, U+0590 to U+1CFF: Persian, Hindi, Bengali, Malayalam) and, the
-    joiner, between two emoji (a family, a flag)."""
+    joiner, between two emoji (a family, a flag); and the Mongolian vowel separator between a Mongolian letter and a
+    final a or e."""
     def keep(m):
         i, c = m.start(), m.group(0)
+        if c == "\u180e" and i and "\u1820" <= text[i - 1] <= "\u18aa" and text[i + 1:i + 2] in ("\u1820", "\u1821"):
+            return c
         if c in "\u200c\u200d" and i:
             a, b = text[i - 1], text[i + 1:i + 2]
             if "\u0590" <= a < "\u1d00" and unicodedata.category(a)[0] in "LM":

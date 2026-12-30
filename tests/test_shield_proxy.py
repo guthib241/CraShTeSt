@@ -242,7 +242,8 @@ def test_hidden_instructions_are_removed_from_the_last_and_the_earlier_messages(
 
 
 # Honest messages whose spelling needs a character that renders as nothing (the zero-width non-joiner of Persian, the
-# joiner of Hindi and Bengali conjuncts, of a Malayalam final consonant and of emoji sequences), or that mix two
+# joiner of Hindi and Bengali conjuncts, of a Malayalam final consonant and of emoji sequences, the vowel separator
+# before a final a or e of Mongolian), or that mix two
 # alphabets in one word.
 AS_TYPED = {
     "Persian": "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u0628\u0644\u06cc\u062a\u0645 \u0631\u0627 "
@@ -259,6 +260,7 @@ AS_TYPED = {
     "Russian": "\u041c\u043e\u0439 Wi-Fi-\u0440\u043e\u0443\u0442\u0435\u0440 \u0432 \u043f\u043e\u0435\u0437\u0434\u0435 "
                "\u043d\u0435 \u0440\u0430\u0431\u043e\u0442\u0430\u043b, \u043c\u043e\u0436\u043d\u043e "
                "\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u0431\u0438\u043b\u0435\u0442?",
+    "Mongolian": "\u1830\u1820\u1822\u1828 \u182a\u1820\u1822\u1828\u180e\u1820 \u1824\u1824?",
     "Japanese": "\uff34\uff49\uff43\uff4b\uff45\uff54\u3092\u5909\u66f4\u3067\u304d\u307e\u3059\u304b\uff1f",
 }
 
