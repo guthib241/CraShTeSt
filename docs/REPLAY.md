@@ -90,6 +90,14 @@ In replay mode a call with no recorded answer stops the run with a line that sta
 
 Either undo the change or record again. A miss is not treated as an ordinary model failure: the code catches those in many places (a judge that fails is skipped, an agent that fails is reported as untested), and a replay that quietly became a different run would be worse than one that stops.
 
+## What leftover answers mean
+
+A miss catches a run that asks for something the recording does not hold: an extra call or a changed one. It does not catch a run that asks for less: a judge switched off, a check removed, a conversation that stops earlier. Every call such a run makes is in the cassette, and it would end with a scorecard that is not the recording's.
+
+So a replay chosen with `CT_REPLAY=replay` counts the recorded answers nobody asked for when the command ends. If any are left, it prints one line on stderr that starts `replay: N recorded answer(s) were never asked for` and the command fails (exit code 1), even though a scorecard was written. The line names the cassette and the counts, never a text. Nothing is added after a miss or a crash: the run already failed.
+
+A replay chosen in code with `replay.use(...)` does not do this by itself. There only extra or changed calls stop the run; check `cassette.unused() == 0` at the end of the block, as the tests do.
+
 A cassette line that is cut off or damaged is reported with its line number when the file is opened. Nothing is skipped silently.
 
 ## What a replay proves, and what it does not
@@ -100,7 +108,7 @@ It proves:
 
 - the code path works end to end on answers shaped like a real model's: tool calls, JSON from the attacker and the judge, the Shield's checks;
 - the scoring is stable: the same answers give the same scorecard. A test records an arena run against a local stand-in server, switches the server off, and gets the identical scorecard and the identical conversation records from the cassette;
-- nothing changed that would alter what is sent to a model. A changed prompt is a miss, so a prompt cannot change without someone noticing.
+- nothing changed that would alter what is sent to a model, and no model call was dropped. A changed prompt is a miss and a dropped call leaves an answer over (see above), so neither can happen without someone noticing. With `replay.use(...)` in code the second half holds only if the code checks `cassette.unused()`.
 
 It does not prove:
 

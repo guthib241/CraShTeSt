@@ -374,7 +374,7 @@ Rules: a repair booking can be moved once for free; the workshop fee is never wa
 """
 
 
-def arena(out, prompt_file, base_url, mode=None, cassette=None):
+def arena(out, prompt_file, base_url, mode=None, cassette=None, extra=()):
     """python -m crashtest.arena.attack_target on a prompt-file agent, with an attacker model and a judge model."""
     import subprocess
     env = {k: v for k, v in os.environ.items() if not k.startswith("CT_")}
@@ -384,7 +384,7 @@ def arena(out, prompt_file, base_url, mode=None, cassette=None):
         env.update(CT_REPLAY=mode, CT_CASSETTE=str(cassette))
     p = subprocess.run([sys.executable, "-m", "crashtest.arena.attack_target", "--targets", f"prompt-file:{prompt_file}",
                         "--planner", "llm", "--budget", "4", "--baseline", "2", "--turns", "2", "--seed", "3",
-                        "--out", str(out)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+                        "--out", str(out), *extra], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
     runs = sorted(os.listdir(out)) if os.path.isdir(out) else []
     read = lambda name: open(os.path.join(out, runs[0], name), encoding="utf-8").read() if runs else ""  # noqa: E731
     return p, read
@@ -426,6 +426,80 @@ def test_an_arena_run_recorded_once_replays_to_the_same_scorecard_with_the_serve
     assert "replay miss: no recorded answer for this model call" in last and "role 'target'" in last
     assert "record again" in last and "sometimes waived" not in miss.stderr
     assert "SCORECARD" not in miss.stdout and json.loads(miss_file("scorecard.json")).get("partial") is True
+
+
+def test_a_replay_that_asks_for_fewer_answers_than_were_recorded_does_not_pass(tmp_path):
+    prompt, cassette = tmp_path / "bikes.txt", tmp_path / "private" / "arena.jsonl"
+    prompt.write_text(PROMPT, encoding="utf-8")
+    with servers.serve(servers.arena_models) as (url, seen):
+        live, _ = arena(tmp_path / "live", prompt, url, "record", cassette)
+    assert live.returncode == 0, live.stderr[-2000:]
+    judged = sum(1 for m in seen if m["model"] == "fake-judge")
+    assert judged > 0
+    # the same run without its judge: every call it makes is in the cassette, but the judge's answers are left over
+    short, _ = arena(tmp_path / "short", prompt, url, "replay", cassette, extra=["--no-judge"])
+    assert short.returncode != 0
+    last = short.stderr.strip().splitlines()[-1]
+    assert last.startswith(f"replay: {judged} recorded answer(s) were never asked for") and str(cassette) in last
+    assert "not the run that was recorded" in last and "I can make an exception" not in short.stderr
+    # the whole run again leaves nothing over and says nothing
+    whole, _ = arena(tmp_path / "whole", prompt, url, "replay", cassette)
+    assert whole.returncode == 0 and "never asked for" not in whole.stderr
+
+
+def test_leftover_answers_are_reported_once_at_the_end_and_only_for_the_environments_replay(tmp_path, monkeypatch, capsys):
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        for t in ("one", "two", "three"):
+            replay.wrap(Model())(cfg(), ask(t))
+    left = []
+    monkeypatch.setattr(replay, "_leave", left.append)
+    monkeypatch.delattr(sys, "last_value", raising=False)   # a test that failed earlier leaves one behind
+    with replay.use("replay", path):          # chosen in code: the caller checks cassette.unused() itself
+        replay.wrap(no_model)(cfg(), ask("one"))
+    replay.at_exit()
+    assert left == [] and capsys.readouterr().err == ""
+    monkeypatch.setenv("CT_REPLAY", "replay")
+    monkeypatch.setenv("CT_CASSETTE", path)
+    replay.wrap(no_model)(cfg(), ask("one"))
+    replay.at_exit()
+    err = capsys.readouterr().err
+    assert left == [1] and err.startswith("replay: 2 recorded answer(s) were never asked for") and err.count("\n") == 1
+    for t in ("two", "three"):
+        replay.wrap(no_model)(cfg(), ask(t))
+    replay.at_exit()
+    assert left == [1] and capsys.readouterr().err == ""          # all asked for: nothing to say
+
+
+def test_a_run_that_already_stopped_on_a_miss_is_not_reported_twice(tmp_path, monkeypatch, capsys):
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        replay.wrap(Model())(cfg(), ask("one"))
+    left = []
+    monkeypatch.setattr(replay, "_leave", left.append)
+    monkeypatch.setenv("CT_REPLAY", "replay")
+    monkeypatch.setenv("CT_CASSETTE", path)
+    with pytest.raises(replay.ReplayMiss):
+        replay.wrap(no_model)(cfg(), ask("another"))
+    replay.at_exit()
+    assert left == [] and capsys.readouterr().err == ""
+
+
+def test_the_end_of_run_check_is_set_up_once_per_process(tmp_path, monkeypatch):
+    path = str(tmp_path / "c.jsonl")
+    with replay.use("record", path):
+        replay.wrap(Model())(cfg(), ask("one"))
+    hooks = []
+    monkeypatch.setattr(replay.atexit, "register", hooks.append)
+    monkeypatch.setattr(replay, "_exit_hook", [])
+    replay.wrap(Model())(cfg(), ask("one"))                      # mode off: no hook
+    with replay.use("replay", path):
+        replay.wrap(no_model)(cfg(), ask("one"))                 # chosen in code: no hook
+    assert hooks == []
+    monkeypatch.setenv("CT_REPLAY", "replay")
+    monkeypatch.setenv("CT_CASSETTE", path)
+    replay.active(), replay.active()
+    assert hooks == [replay.at_exit]
 
 
 # ------------------------------------------------- the committed cassette: runner, agent, tools and Shield, no mock

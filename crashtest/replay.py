@@ -18,6 +18,7 @@ without any text (role, model, temperature, counts). The address of the model se
 header are never written. A recorded cassette holds model replies, and with an attacker model these are attack texts:
 keep it under private/ (git-ignored). Standard library only.
 """
+import atexit
 import contextlib
 import copy
 import functools
@@ -25,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import urllib.parse
 
@@ -133,6 +135,7 @@ class Cassette:
         self._next = {}      # key -> how many of them this replay has handed out
         self._dropped = set()  # (role, model) whose temperature the provider refused while recording
         self.calls = {"recorded": 0, "replayed": 0}
+        self.missed = 0      # replay calls the cassette could not answer
         if mode == "replay" and not os.path.isfile(self.path):
             raise CassetteError(f"replay: cassette {self.path!r} does not exist (record it first: docs/REPLAY.md)")
         if os.path.isfile(self.path):
@@ -224,6 +227,8 @@ class Cassette:
             else:
                 entry = None
         if entry is None:
+            with self._lock:
+                self.missed += 1
             raise ReplayMiss(self._miss(cfg, messages, tools, key, len(have)))
         if "error" in entry:
             raise RuntimeError(entry["error"])
@@ -246,6 +251,7 @@ class Cassette:
 _explicit = []                # stack of [cassette] (or [None] for "off") set by use(); the innermost wins
 _explicit_lock = threading.Lock()
 _env_cassette = {}            # (mode, path) -> Cassette, for the environment-chosen mode of this process
+_exit_hook = []               # [True] once at_exit is registered for this process
 
 
 def env_settings():
@@ -283,7 +289,38 @@ def active():
         c = _env_cassette.get((mode, path))
         if c is None:
             c = _env_cassette[(mode, path)] = Cassette(path, mode)
+        if mode == "replay" and not _exit_hook:
+            _exit_hook.append(True)
+            atexit.register(at_exit)
         return c
+
+
+def _leave(code):
+    """End the process with `code` from inside an exit hook (sys.exit has no effect there)."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
+def at_exit():
+    """The end-of-run check of a replay chosen with CT_REPLAY=replay: recorded answers nobody asked for mean the run
+    made fewer model calls than the recording (a judge switched off, a check removed, an earlier stop), so it is not
+    the recorded run. One line on stderr, and the command fails. Nothing is said after a miss (the run already
+    stopped with its own line) or after a crash. A replay chosen in code with use() checks cassette.unused()
+    itself."""
+    try:
+        mode, path = env_settings()
+    except SystemExit:
+        return
+    c = _env_cassette.get((mode, path))
+    if mode != "replay" or c is None or c.missed or getattr(sys, "last_value", None) is not None:
+        return
+    left = c.unused()
+    if left:
+        print(f"replay: {left} recorded answer(s) were never asked for in {c.path!r} ({c.calls['replayed']} of "
+              f"{len(c)} were): this is not the run that was recorded. Its numbers are not the recording's: undo the "
+              f"change or record again (docs/REPLAY.md).", file=sys.stderr)
+        _leave(1)
 
 
 @contextlib.contextmanager
